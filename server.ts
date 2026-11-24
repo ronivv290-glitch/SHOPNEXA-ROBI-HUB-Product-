@@ -3014,7 +3014,7 @@ function resolvePublicBaseUrl(req: express.Request): string {
   const envAppUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
   const rawProto = req.get('x-forwarded-proto') || req.protocol || 'https';
   const proto = rawProto.split(',')[0].trim() === 'http' ? 'http' : 'https';
-  const host = (req.get('x-forwarded-host') || req.get('host') || 'shopnexa-robi-hub.onrender.com').split(',')[0].trim();
+  const host = (req.get('x-forwarded-host') || req.get('host') || 'shopnexa-robi-hub-product.onrender.com').split(',')[0].trim();
   if (host.includes('onrender.com')) {
     return `https://${host}`;
   }

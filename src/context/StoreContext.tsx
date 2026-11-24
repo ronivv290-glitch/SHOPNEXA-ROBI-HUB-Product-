@@ -281,6 +281,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     void refreshStore();
   }, [refreshStore]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const { protocol, hostname, origin, pathname } = window.location;
+    if (protocol !== 'https:' || hostname === 'localhost' || hostname === '127.0.0.1') return;
+    const canonicalUrl = `${origin}${pathname}`;
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl) canonicalEl.setAttribute('href', canonicalUrl);
+    const ogUrlEl = document.querySelector('meta[property="og:url"]');
+    if (ogUrlEl) ogUrlEl.setAttribute('content', canonicalUrl);
+  }, [route]);
+
   const refreshNotifications = useCallback(async () => {
     if (!authToken) {
       setNotifications([]);
