@@ -1,6 +1,6 @@
 # SHOPNEXA ROBI HUB – Project Continuity & Deployment Guide
 
-> **Live Domain:** `https://shopnexa-2.onrender.com/`  
+> **Live Domain:** `https://shopnexa-robi-hub.onrender.com/`  
 > **Primary Brand:** `SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING`
 
 ---
@@ -14,7 +14,7 @@ If this codebase is opened in a new chat, imported from a ZIP package, or pushed
 2. **NO DEMO / PRE-SEEDED PRODUCTS:**  
    `server/db.ts` intentionally keeps the product catalog empty (`0` pre-seeded demo products, `0` pre-seeded category images). Only products uploaded by the store owner in the Admin Dashboard must appear on the storefront.
 3. **PRESERVE GOOGLE SEARCH CONSOLE & SEO ASSETS:**  
-   - Keep `<meta name="google-site-verification" content="iNIjZg67P6fK6as5coq-C_ejOFTji61G6Z1LEty3Eok" />` in `index.html`.
+   - Keep both `<meta name="google-site-verification" content="M91qwCYajGeNDgSYKtLK3p34i7VEoSkGGPhk1DxLux0" />` and `<meta name="google-site-verification" content="iNIjZg67P6fK6as5coq-C_ejOFTji61G6Z1LEty3Eok" />` in `index.html`.
    - Keep `public/google34bbea4330855c4c.html`, `public/sitemap.xml`, `public/robots.txt`, and dynamic `/sitemap.xml` & `/robots.txt` routes in `server.ts`.
 4. **PRESERVE CORE STORE FEATURES:**  
    - 100% Bilingual toggle (English `en` & Bengali `bn`) across storefront and Admin Dashboard.
