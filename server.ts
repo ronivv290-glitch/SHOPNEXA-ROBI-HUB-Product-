@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import zlib from 'zlib';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { ZipArchive, type ArchiverError } from 'archiver';
@@ -10,6 +11,9 @@ import { createServer as createViteServer } from 'vite';
 import {
   db,
   DB_PATH,
+  DATA_DIR,
+  UPLOADS_DIR,
+  LEGACY_UPLOADS_DIR,
   initDatabase,
   getAllProducts,
   getProductById,
@@ -43,15 +47,45 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '20mb' }));
 app.use(attachOptionalAuth);
 
-// Secure uploads directory
-const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
-if (!fs.existsSync(UPLOADS_DIR)) {
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+// Lightweight gzip compression for GET JSON API responses > 2KB
+app.use('/api', (req, res, next) => {
+  if (req.method !== 'GET') {
+    next();
+    return;
+  }
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (!/\bgzip\b/i.test(acceptEncoding)) {
+    next();
+    return;
+  }
+  const origJson = res.json.bind(res);
+  res.json = ((body: unknown) => {
+    try {
+      const jsonStr = JSON.stringify(body);
+      if (jsonStr && jsonStr.length > 2048 && !res.headersSent) {
+        const compressed = zlib.gzipSync(jsonStr);
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.send(compressed);
+      }
+    } catch {
+      // fall back to uncompressed JSON
+    }
+    return origJson(body);
+  }) as typeof res.json;
+  next();
+});
+
+// Serve uploaded media with aggressive immutable browser caching (unique random filenames)
+const staticUploadOpts = { maxAge: '30d', immutable: true, etag: true } as const;
+app.use('/uploads', express.static(UPLOADS_DIR, staticUploadOpts));
+if (UPLOADS_DIR !== LEGACY_UPLOADS_DIR && fs.existsSync(LEGACY_UPLOADS_DIR)) {
+  app.use('/uploads', express.static(LEGACY_UPLOADS_DIR, staticUploadOpts));
 }
-app.use('/uploads', express.static(UPLOADS_DIR));
 
 const ALLOWED_MIME = new Set([
   'image/jpeg',
@@ -107,7 +141,8 @@ const backupUpload = multer({
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 600,
+  max: 2500,
+  skip: (req) => Boolean((req as AuthenticatedRequest).auth?.role === 'admin'),
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -203,12 +238,12 @@ app.get('/api/store/bootstrap', (_req, res) => {
   const settings = getSiteSettings();
   const categories = db
     .prepare(
-      `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.status != 'draft' AND p.product_type = 'own') AS product_count
+      `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.status != 'draft') AS product_count
        FROM categories c
        ORDER BY c.sort_order ASC, c.id ASC`
     )
     .all();
-  const products = getAllProducts().filter((p) => p.status !== 'draft' && p.product_type === 'own');
+  const products = getAllProducts({ excludeDrafts: true });
   const paymentSettings = (db.prepare(`SELECT * FROM payment_settings ORDER BY id ASC`).all() as any[]).map((p) => ({
     ...p,
     is_enabled: p.is_enabled === 1,
@@ -936,15 +971,16 @@ app.post('/api/cart/sync', requireAuth, (req: AuthenticatedRequest, res) => {
   res.json({ success: true });
 });
 
-// ---------- AFFILIATE CLICK TRACKING (Admin Dashboard Only) ----------
-app.post('/api/affiliate/track', requireAdmin, (req: AuthenticatedRequest, res) => {
-  const productId = Number(req.body.product_id);
+// ---------- AFFILIATE CLICK TRACKING & DIRECT REDIRECT (Public Storefront) ----------
+app.post('/api/affiliate/track', (req: AuthenticatedRequest, res) => {
+  const productId = Number(req.body?.product_id);
   const product = getProductById(productId);
   if (!product || product.product_type !== 'affiliate' || !product.affiliate_url) {
     res.status(404).json({ error: 'Affiliate product or URL not found' });
     return;
   }
-  if (!isValidSafeUrl(product.affiliate_url)) {
+  const cleanUrl = product.affiliate_url.trim();
+  if (!isValidSafeUrl(cleanUrl) || !/^https?:\/\//i.test(cleanUrl)) {
     res.status(400).json({ error: 'Invalid affiliate URL' });
     return;
   }
@@ -955,14 +991,43 @@ app.post('/api/affiliate/track', requireAdmin, (req: AuthenticatedRequest, res) 
   ).run(
     product.id,
     req.auth?.userId ?? null,
-    sanitizeString(req.body.selected_color, 80),
-    sanitizeString(req.body.selected_size, 80),
-    sanitizeString(req.body.selected_model, 120),
-    product.affiliate_url,
+    sanitizeString(req.body?.selected_color, 80),
+    sanitizeString(req.body?.selected_size, 80),
+    sanitizeString(req.body?.selected_model, 120),
+    cleanUrl,
     sanitizeString(req.headers.referer || '', 240)
   );
 
-  res.json({ redirectUrl: product.affiliate_url });
+  res.json({ redirectUrl: cleanUrl });
+});
+
+app.get('/api/affiliate/go/:id', (req: AuthenticatedRequest, res) => {
+  const productId = Number(req.params.id);
+  const product = getProductById(productId);
+  if (!product || product.product_type !== 'affiliate' || !product.affiliate_url) {
+    res.status(404).send('Affiliate product or URL not found');
+    return;
+  }
+  const cleanUrl = product.affiliate_url.trim();
+  if (!isValidSafeUrl(cleanUrl) || !/^https?:\/\//i.test(cleanUrl)) {
+    res.status(400).send('Invalid affiliate URL');
+    return;
+  }
+
+  db.prepare(
+    `INSERT INTO affiliate_clicks (product_id, user_id, selected_color, selected_size, selected_model, destination_url, referrer)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    product.id,
+    req.auth?.userId ?? null,
+    sanitizeString(req.query.color, 80),
+    sanitizeString(req.query.size, 80),
+    sanitizeString(req.query.model, 120),
+    cleanUrl,
+    sanitizeString(req.headers.referer || '', 240)
+  );
+
+  res.redirect(302, cleanUrl);
 });
 
 // ---------- COUPONS & SHIPPING CALCULATION ----------
@@ -1689,6 +1754,159 @@ function upsertProductChildren(productId: number, b: any): void {
   recalculateProductMetrics(productId);
 }
 
+function getStorageSnapshot() {
+  let mediaFilesCount = 0;
+  let mediaBytes = 0;
+  const dirsToScan = UPLOADS_DIR === LEGACY_UPLOADS_DIR ? [UPLOADS_DIR] : [UPLOADS_DIR, LEGACY_UPLOADS_DIR];
+  for (const dir of dirsToScan) {
+    if (!fs.existsSync(dir)) continue;
+    try {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        const st = fs.statSync(path.join(dir, entry.name));
+        mediaFilesCount += 1;
+        mediaBytes += st.size;
+      }
+    } catch {
+      // ignore unreadable directory
+    }
+  }
+
+  let dbBytes = 0;
+  try {
+    if (fs.existsSync(DB_PATH)) dbBytes += fs.statSync(DB_PATH).size;
+    if (fs.existsSync(`${DB_PATH}-wal`)) dbBytes += fs.statSync(`${DB_PATH}-wal`).size;
+  } catch {
+    // ignore stat failure
+  }
+
+  let diskFreeBytes: number | null = null;
+  let diskTotalBytes: number | null = null;
+  try {
+    const statfs = fs.statfsSync(DATA_DIR);
+    diskFreeBytes = Number(statfs.bavail) * Number(statfs.bsize);
+    diskTotalBytes = Number(statfs.blocks) * Number(statfs.bsize);
+  } catch {
+    // statfsSync may be unsupported on some containers
+  }
+
+  return {
+    mediaFilesCount,
+    mediaBytes,
+    dbBytes,
+    diskFreeBytes,
+    diskTotalBytes,
+  };
+}
+
+function collectReferencedUploadFilenames(): Set<string> {
+  const referenced = new Set<string>();
+  const addUrl = (raw?: string | null) => {
+    if (!raw || typeof raw !== 'string') return;
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('/uploads/')) {
+      referenced.add(path.basename(trimmed.split('?')[0]));
+    }
+  };
+  const addJsonList = (jsonStr?: string | null) => {
+    if (!jsonStr) return;
+    try {
+      const parsed = JSON.parse(jsonStr);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) addUrl(typeof item === 'string' ? item : null);
+      }
+    } catch {
+      // ignore invalid json
+    }
+  };
+
+  for (const row of db.prepare(`SELECT images_json, video_url FROM products`).all() as any[]) {
+    addJsonList(row.images_json);
+    addUrl(row.video_url);
+  }
+  for (const row of db.prepare(`SELECT images_json FROM product_colors`).all() as any[]) {
+    addJsonList(row.images_json);
+  }
+  for (const row of db.prepare(`SELECT image_url FROM product_variations`).all() as any[]) {
+    addUrl(row.image_url);
+  }
+  for (const row of db.prepare(`SELECT image_url FROM categories`).all() as any[]) {
+    addUrl(row.image_url);
+  }
+  for (const row of db.prepare(`SELECT product_image FROM order_items`).all() as any[]) {
+    addUrl(row.product_image);
+  }
+  const settings = getSiteSettings();
+  addUrl(settings.hero_image);
+  addUrl(settings.logo_url);
+  return referenced;
+}
+
+function cleanupUnusedMediaUrls(candidateUrls: string[]): number {
+  const candidates = new Set<string>();
+  for (const url of candidateUrls) {
+    if (typeof url === 'string' && url.trim().startsWith('/uploads/')) {
+      candidates.add(path.basename(url.trim().split('?')[0]));
+    }
+  }
+  if (candidates.size === 0) return 0;
+
+  const stillReferenced = collectReferencedUploadFilenames();
+  let removed = 0;
+  const dirsToCheck = UPLOADS_DIR === LEGACY_UPLOADS_DIR ? [UPLOADS_DIR] : [UPLOADS_DIR, LEGACY_UPLOADS_DIR];
+
+  for (const fname of candidates) {
+    if (!fname || fname === '.' || fname === '..' || stillReferenced.has(fname)) continue;
+    for (const baseDir of dirsToCheck) {
+      const resolved = path.resolve(baseDir, fname);
+      if (!resolved.startsWith(baseDir + path.sep)) continue;
+      try {
+        if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+          fs.unlinkSync(resolved);
+          removed += 1;
+        }
+      } catch {
+        // ignore unlink errors
+      }
+    }
+  }
+  return removed;
+}
+
+app.get('/api/admin/storage-stats', requireAdmin, (_req, res) => {
+  const counts = db
+    .prepare(
+      `SELECT
+        COUNT(*) AS total_products,
+        COALESCE(SUM(CASE WHEN product_type = 'own' THEN 1 ELSE 0 END), 0) AS own_products,
+        COALESCE(SUM(CASE WHEN product_type = 'affiliate' THEN 1 ELSE 0 END), 0) AS affiliate_products,
+        COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END), 0) AS active_products,
+        COALESCE(SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END), 0) AS draft_products
+      FROM products`
+    )
+    .get() as {
+      total_products: number;
+      own_products: number;
+      affiliate_products: number;
+      active_products: number;
+      draft_products: number;
+    };
+
+  const snap = getStorageSnapshot();
+  res.json({
+    ...counts,
+    product_limit: null,
+    unlimited_products: true,
+    max_file_size_mb: 20,
+    media_files_count: snap.mediaFilesCount,
+    media_bytes: snap.mediaBytes,
+    db_bytes: snap.dbBytes,
+    disk_free_bytes: snap.diskFreeBytes,
+    disk_total_bytes: snap.diskTotalBytes,
+    uploads_dir: UPLOADS_DIR,
+  });
+});
+
 app.get('/api/admin/upload-diagnostics', requireAdmin, (_req, res) => {
   let dbConnected = false;
   let categoriesCount = 0;
@@ -1716,14 +1934,21 @@ app.get('/api/admin/upload-diagnostics', requireAdmin, (_req, res) => {
     uploadsWritable = false;
   }
 
+  const snap = getStorageSnapshot();
+
   res.json({
     ok: dbConnected && uploadsWritable && categoriesCount > 0,
     db_connected: dbConnected,
     uploads_writable: uploadsWritable,
     max_file_size_mb: 20,
+    unlimited_products: true,
     categories_count: categoriesCount,
     products_count: productsCount,
     recent_upload_errors: recentUploadErrors,
+    media_files_count: snap.mediaFilesCount,
+    media_bytes: snap.mediaBytes,
+    db_bytes: snap.dbBytes,
+    disk_free_bytes: snap.diskFreeBytes,
     supported_formats: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'],
   });
 });
@@ -1787,7 +2012,8 @@ function validateProductInput(
     };
   }
 
-  const productType = (b.product_type ?? existingProduct?.product_type) === 'affiliate' ? 'affiliate' : 'own';
+  const rawType = sanitizeString(b.product_type ?? existingProduct?.product_type ?? 'own', 20).toLowerCase();
+  const productType: 'own' | 'affiliate' = rawType === 'affiliate' ? 'affiliate' : 'own';
   const rawStatus = sanitizeString(b.status ?? existingProduct?.status ?? 'active', 20);
   const status: 'active' | 'draft' | 'out_of_stock' =
     rawStatus === 'draft' || rawStatus === 'out_of_stock' ? rawStatus : 'active';
@@ -1891,7 +2117,7 @@ function validateProductInput(
   const salePrice = rawSale > 0 ? rawSale : sellingPrice;
   const originalPrice = rawOriginal >= salePrice ? rawOriginal : sellingPrice;
 
-  const affiliateUrl = sanitizeString(b.affiliate_url ?? existingProduct?.affiliate_url ?? '', 1000);
+  let affiliateUrl = sanitizeString(b.affiliate_url ?? existingProduct?.affiliate_url ?? '', 4000);
   if (productType === 'affiliate') {
     if (!affiliateUrl || !isValidSafeUrl(affiliateUrl) || !/^https?:\/\//i.test(affiliateUrl)) {
       return {
@@ -1903,15 +2129,9 @@ function validateProductInput(
         fixHint: 'সম্পূর্ণ সঠিক লিংক দিন, যেমন: https://s.click.aliexpress.com/...',
       };
     }
-  } else if (affiliateUrl && !isValidSafeUrl(affiliateUrl)) {
-    return {
-      ok: false,
-      status: 400,
-      field: 'affiliate_url',
-      code: 'INVALID_URL',
-      error: 'প্রদত্ত অ্যাফিলিয়েট লিংকটি সঠিক নয়।',
-      fixHint: 'সঠিক http:// বা https:// লিংক দিন।',
-    };
+  } else {
+    // Strictly separate Own SHOPNEXA products from affiliate links
+    affiliateUrl = '';
   }
 
   const imagesRaw = Array.isArray(b.images) ? b.images : existingProduct?.images ?? [];
@@ -2369,8 +2589,119 @@ app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
   }
 });
 
+app.post('/api/admin/products/bulk-status', requireAdmin, (req, res) => {
+  try {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = Array.from(
+      new Set(rawIds.map((v: unknown) => Number(v)).filter((n: number) => Number.isInteger(n) && n > 0))
+    ) as number[];
+    const status = sanitizeString(req.body?.status, 20);
+    if (!ids.length || !['active', 'draft', 'out_of_stock'].includes(status)) {
+      res.status(400).json({ error: 'Valid product IDs and status are required.' });
+      return;
+    }
+
+    const placeholders = ids.map(() => '?').join(',');
+    const result = db
+      .prepare(`UPDATE products SET status = ?, updated_at = datetime('now') WHERE id IN (${placeholders})`)
+      .run(status, ...ids);
+
+    res.json({ success: true, updatedCount: result.changes, status });
+  } catch (err) {
+    logServerError('/api/admin/products/bulk-status POST', err);
+    res.status(500).json({ error: 'অনেকগুলো পণ্যের স্ট্যাটাস একসাথে আপডেট করা যায়নি।' });
+  }
+});
+
+app.post('/api/admin/products/bulk-delete', requireAdmin, (req, res) => {
+  try {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = Array.from(
+      new Set(rawIds.map((v: unknown) => Number(v)).filter((n: number) => Number.isInteger(n) && n > 0))
+    ) as number[];
+    if (!ids.length) {
+      res.status(400).json({ error: 'Select at least one product to delete.' });
+      return;
+    }
+
+    const candidateUrls: string[] = [];
+    const deletedIds: number[] = [];
+    const skippedOrderIds: number[] = [];
+
+    db.transaction(() => {
+      const checkOrderStmt = db.prepare(`SELECT 1 FROM order_items WHERE product_id = ? LIMIT 1`);
+      const getProdMediaStmt = db.prepare(`SELECT images_json, video_url FROM products WHERE id = ?`);
+      const getColorMediaStmt = db.prepare(`SELECT images_json FROM product_colors WHERE product_id = ?`);
+      const getVarMediaStmt = db.prepare(`SELECT image_url FROM product_variations WHERE product_id = ?`);
+      const delCartStmt = db.prepare(`DELETE FROM cart_items WHERE product_id = ?`);
+      const delWishStmt = db.prepare(`DELETE FROM wishlist_items WHERE product_id = ?`);
+      const delRevStmt = db.prepare(`DELETE FROM reviews WHERE product_id = ?`);
+      const delAffStmt = db.prepare(`DELETE FROM affiliate_clicks WHERE product_id = ?`);
+      const delProdStmt = db.prepare(`DELETE FROM products WHERE id = ?`);
+
+      for (const pid of ids) {
+        if (checkOrderStmt.get(pid)) {
+          skippedOrderIds.push(pid);
+          continue;
+        }
+        const pRow = getProdMediaStmt.get(pid) as { images_json?: string; video_url?: string } | undefined;
+        if (pRow) {
+          try {
+            const imgs = JSON.parse(pRow.images_json || '[]');
+            if (Array.isArray(imgs)) candidateUrls.push(...imgs.filter((u) => typeof u === 'string'));
+          } catch {
+            // ignore
+          }
+          if (pRow.video_url) candidateUrls.push(pRow.video_url);
+        }
+        for (const cRow of getColorMediaStmt.all(pid) as Array<{ images_json?: string }>) {
+          try {
+            const imgs = JSON.parse(cRow.images_json || '[]');
+            if (Array.isArray(imgs)) candidateUrls.push(...imgs.filter((u) => typeof u === 'string'));
+          } catch {
+            // ignore
+          }
+        }
+        for (const vRow of getVarMediaStmt.all(pid) as Array<{ image_url?: string }>) {
+          if (vRow.image_url) candidateUrls.push(vRow.image_url);
+        }
+
+        delCartStmt.run(pid);
+        delWishStmt.run(pid);
+        delRevStmt.run(pid);
+        delAffStmt.run(pid);
+        const info = delProdStmt.run(pid);
+        if (info.changes > 0) deletedIds.push(pid);
+      }
+    })();
+
+    const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
+    res.json({
+      success: true,
+      deletedCount: deletedIds.length,
+      deletedIds,
+      skippedOrderIds,
+      cleanedMediaCount,
+    });
+  } catch (err) {
+    logServerError('/api/admin/products/bulk-delete POST', err);
+    res.status(500).json({ error: 'নির্বাচিত পণ্যগুলো মুছে ফেলা যায়নি।' });
+  }
+});
+
 app.delete('/api/admin/products/all', requireAdmin, (_req, res) => {
   try {
+    const candidateUrls: string[] = [];
+    for (const row of db.prepare(`SELECT images_json, video_url FROM products WHERE id NOT IN (SELECT DISTINCT product_id FROM order_items)`).all() as any[]) {
+      try {
+        const imgs = JSON.parse(row.images_json || '[]');
+        if (Array.isArray(imgs)) candidateUrls.push(...imgs.filter((u: unknown) => typeof u === 'string'));
+      } catch {
+        // ignore
+      }
+      if (row.video_url) candidateUrls.push(row.video_url);
+    }
+
     const result = db.transaction(() => {
       db.prepare(`DELETE FROM cart_items`).run();
       db.prepare(`DELETE FROM wishlist_items`).run();
@@ -2380,7 +2711,8 @@ app.delete('/api/admin/products/all', requireAdmin, (_req, res) => {
       const remaining = (db.prepare(`SELECT COUNT(*) AS cnt FROM products`).get() as { cnt: number }).cnt;
       return { deletedCount: del.changes, remainingCount: remaining };
     })();
-    res.json({ success: true, ...result });
+    const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
+    res.json({ success: true, ...result, cleanedMediaCount });
   } catch (err) {
     logServerError('/api/admin/products/all DELETE', err);
     res.status(500).json({ error: 'সব পণ্য মুছে ফেলা যায়নি।' });
@@ -2402,8 +2734,16 @@ app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
       );
       return;
     }
+    const candidateUrls = [
+      ...(existing.images || []),
+      existing.video_url || '',
+      ...existing.colors.flatMap((c) => c.images || []),
+      ...existing.variations.map((v) => v.image_url || ''),
+    ].filter(Boolean);
+
     db.prepare(`DELETE FROM products WHERE id = ?`).run(id);
-    res.json({ success: true, deletedId: id });
+    const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
+    res.json({ success: true, deletedId: id, cleanedMediaCount });
   } catch (err) {
     logServerError('/api/admin/products DELETE', err);
     productError(
@@ -2851,12 +3191,18 @@ app.get('/api/admin/export-zip', (req, res) => {
   archive.pipe(res);
 
   const rootDir = process.cwd();
-  const topDirs = ['src', 'server', 'public', 'uploads'];
+  const topDirs = ['src', 'server', 'public'];
   for (const dirName of topDirs) {
     const absDir = path.join(rootDir, dirName);
     if (fs.existsSync(absDir)) {
       archive.directory(absDir, dirName);
     }
+  }
+  if (fs.existsSync(UPLOADS_DIR)) {
+    archive.directory(UPLOADS_DIR, 'uploads');
+  }
+  if (UPLOADS_DIR !== LEGACY_UPLOADS_DIR && fs.existsSync(LEGACY_UPLOADS_DIR)) {
+    archive.directory(LEGACY_UPLOADS_DIR, 'uploads');
   }
 
   const rootFiles = [
@@ -3160,7 +3506,7 @@ app.get(/^\/+sitemap\.xml$/i, (req, res) => {
        FROM products
        WHERE status = 'active'
        ORDER BY updated_at DESC, id DESC
-       LIMIT 1000`
+       LIMIT 50000`
     )
     .all() as Array<{ id: number; name: string; images_json: string; updated_at?: string }>;
 
@@ -3243,9 +3589,13 @@ async function startServer(): Promise<void> {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = app.listen(PORT, '0.0.0.0', () => {
     console.log(`SHOPNEXA ROBI HUB server listening on port ${PORT}`);
   });
+  // Keep sockets open longer than upstream Cloud Run / reverse-proxy idle pools (prevents ECONNRESET drops)
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
+  httpServer.requestTimeout = 120_000;
 }
 
 void startServer();

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Search, SlidersHorizontal, X } from 'lucide-react';
+import { Search, SlidersHorizontal, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { t, tr, translateCategory } from '../i18n.ts';
 import { ProductCard } from './ProductCard.tsx';
@@ -10,19 +10,22 @@ interface ShopCatalogViewProps {
   initialSearch?: string;
 }
 
+const CATALOG_PAGE_SIZE = 24;
+
 export function ShopCatalogView({
   initialFilter = 'all',
   initialCategoryId,
   initialSearch = '',
 }: ShopCatalogViewProps) {
   const { products, categories, toBaseUsd, language } = useStore();
-  const [filter, setFilter] = useState(initialFilter && initialFilter !== 'affiliate' ? initialFilter : 'all');
+  const [filter, setFilter] = useState(initialFilter || 'all');
   const [categoryId, setCategoryId] = useState<number | 'all'>(initialCategoryId ?? 'all');
   const [search, setSearch] = useState(initialSearch);
   const [sortBy, setSortBy] = useState<'newest' | 'price-asc' | 'price-desc' | 'discount'>('newest');
+  const [page, setPage] = useState(1);
 
   React.useEffect(() => {
-    setFilter(initialFilter && initialFilter !== 'affiliate' ? initialFilter : 'all');
+    setFilter(initialFilter || 'all');
   }, [initialFilter]);
 
   React.useEffect(() => {
@@ -33,10 +36,15 @@ export function ShopCatalogView({
     setSearch(initialSearch || '');
   }, [initialSearch]);
 
+  React.useEffect(() => {
+    setPage(1);
+  }, [filter, categoryId, search, sortBy]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = products.filter((p) => {
-      if (p.product_type !== 'own') return false;
+      if (filter === 'own' && p.product_type !== 'own') return false;
+      if (filter === 'affiliate' && p.product_type !== 'affiliate') return false;
       if (filter === 'discount' && p.discount_percentage <= 0 && !p.is_special_offer) return false;
       if (filter === 'new' && !p.is_new_arrival) return false;
       if (filter === 'featured' && !p.is_featured) return false;
@@ -58,9 +66,26 @@ export function ShopCatalogView({
     });
   }, [products, filter, categoryId, search, sortBy, toBaseUsd]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / CATALOG_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * CATALOG_PAGE_SIZE;
+  const paginated = useMemo(
+    () => filtered.slice(startIdx, startIdx + CATALOG_PAGE_SIZE),
+    [filtered, startIdx]
+  );
+
+  const changePage = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    setPage(clamped);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const filterTabs = [
     { id: 'all', label: t(language, 'allProducts') },
-    { id: 'own', label: tr(language, 'Direct Vault', 'সরাসরি নিজস্ব ভল্ট') },
+    { id: 'own', label: tr(language, 'Own Products', 'নিজস্ব পণ্য') },
+    { id: 'affiliate', label: t(language, 'affiliateProducts') },
     { id: 'discount', label: t(language, 'discountProducts') },
     { id: 'new', label: t(language, 'newCollections') },
     { id: 'featured', label: t(language, 'featuredCollections') },
@@ -82,11 +107,13 @@ export function ShopCatalogView({
             {activeCategoryName}
           </h1>
           <p className="text-xs text-zinc-400 mt-1 font-mono tabular-nums">
-            {tr(
-              language,
-              `Showing ${filtered.length} product${filtered.length === 1 ? '' : 's'}`,
-              `মোট ${filtered.length}টি পণ্য দেখানো হচ্ছে`
-            )}
+            {filtered.length === 0
+              ? tr(language, 'Showing 0 products', '০টি পণ্য পাওয়া গেছে')
+              : tr(
+                  language,
+                  `Showing ${startIdx + 1}–${Math.min(startIdx + paginated.length, filtered.length)} of ${filtered.length} product${filtered.length === 1 ? '' : 's'}`,
+                  `মোট ${filtered.length}টি পণ্যের মধ্যে ${startIdx + 1}–${Math.min(startIdx + paginated.length, filtered.length)} দেখানো হচ্ছে`
+                )}
           </p>
         </div>
 
@@ -184,12 +211,73 @@ export function ShopCatalogView({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((prod) => (
-            <ProductCard key={prod.id} product={prod} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {paginated.map((prod) => (
+              <ProductCard key={prod.id} product={prod} />
+            ))}
+          </div>
+
+          {totalPages > 1 && (
+            <div className="mt-10 pt-6 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-4 text-xs">
+              <span className="text-zinc-400 font-mono tabular-nums">
+                {tr(language, `Page ${safePage} of ${totalPages}`, `পৃষ্ঠা ${safePage} / ${totalPages}`)}
+              </span>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => changePage(safePage - 1)}
+                  className="px-3 py-2 border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-[#C9A227] disabled:opacity-40 inline-flex items-center gap-1 transition-colors"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>{tr(language, 'Prev', 'আগে')}</span>
+                </button>
+
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1)
+                  .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                  .reduce<Array<number | 'dots'>>((acc, p, idx, arr) => {
+                    if (idx > 0 && p - arr[idx - 1] > 1) acc.push('dots');
+                    acc.push(p);
+                    return acc;
+                  }, [])
+                  .map((item, idx) =>
+                    item === 'dots' ? (
+                      <span key={`dots-${idx}`} className="px-2 text-zinc-500">
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => changePage(item)}
+                        className={`px-3 py-2 font-mono tabular-nums border transition-colors ${
+                          item === safePage
+                            ? 'bg-[#C9A227] border-[#C9A227] text-black font-semibold'
+                            : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-[#C9A227]'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    )
+                  )}
+
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => changePage(safePage + 1)}
+                  className="px-3 py-2 border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-[#C9A227] disabled:opacity-40 inline-flex items-center gap-1 transition-colors"
+                >
+                  <span>{tr(language, 'Next', 'পরের')}</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
 }
+

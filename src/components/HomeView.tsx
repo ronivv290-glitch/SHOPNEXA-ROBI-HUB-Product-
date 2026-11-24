@@ -28,8 +28,10 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
   const [submittingNews, setSubmittingNews] = useState(false);
 
   useEffect(() => {
-    void refreshStore();
-  }, [refreshStore]);
+    if (!settings && products.length === 0) {
+      void refreshStore();
+    }
+  }, [settings, products.length, refreshStore]);
 
   useEffect(() => {
     if (
@@ -48,6 +50,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
 
   const featuredCats = categories.filter((c) => c.is_featured === 1).slice(0, 8);
   const ownProducts = products.filter((p) => p.product_type === 'own').slice(0, 12);
+  const affiliateProducts = products.filter((p) => p.product_type === 'affiliate').slice(0, 12);
   const recommendedProducts = products.filter((p) => p.is_recommended).slice(0, 6);
 
   const tabProducts = products.filter((p) => {
@@ -204,6 +207,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
                     src={displayHeroImg}
                     alt={settings?.brand_name || 'SHOPNEXA ROBI HUB'}
                     className="w-full h-full object-cover"
+                    priority
                   />
                 );
               }
@@ -409,6 +413,42 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
           </div>
         )}
       </section>
+
+      {/* 4B. ALIEXPRESS AFFILIATE COLLECTION (Direct Partner Redirect) */}
+      {affiliateProducts.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 border-b border-zinc-800">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div>
+              <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
+                {tr(language, 'GLOBAL PARTNER FINDS', 'গ্লোবাল পার্টনার কালেকশন')}
+              </p>
+              <h2 className="font-display text-3xl sm:text-4xl font-semibold text-white mt-1">
+                {t(language, 'affiliateProducts')}
+              </h2>
+              <p className="text-sm text-zinc-300 mt-1">
+                {tr(
+                  language,
+                  'Curated AliExpress partner products — click Buy Now to complete your purchase directly on AliExpress.',
+                  'বাছাইকৃত AliExpress পার্টনার পণ্য — Buy Now-এ ক্লিক করলে সরাসরি AliExpress-এ কেনাকাটা সম্পন্ন করতে পারবেন।'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate({ page: 'shop', filter: 'affiliate' })}
+              className="px-4 py-2 border border-[#C9A227] text-[#E4C76B] text-xs font-semibold hover:bg-[#C9A227] hover:text-black transition-colors whitespace-nowrap shrink-0"
+            >
+              {tr(language, 'View All Affiliate Products', 'সকল অ্যাফিলিয়েট পণ্য দেখুন')}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {affiliateProducts.map((prod) => (
+              <ProductCard key={prod.id} product={prod} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 5. PROMOTIONAL & APP DOWNLOAD SECTION */}
       <AppDownloadSection />

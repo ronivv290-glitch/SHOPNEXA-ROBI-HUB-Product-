@@ -9,11 +9,37 @@ interface ProductCardProps {
   product: Product;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
-  const { formatPrice, navigate, wishlistIds, toggleWishlist, language, currency } = useStore();
+export const ProductCard = React.memo(function ProductCard({ product }: ProductCardProps) {
+  const { formatPrice, navigate, wishlistIds, toggleWishlist, language, currency, authToken } = useStore();
   const isWishlisted = wishlistIds.includes(product.id);
   const currentPrice = product.sale_price > 0 ? product.sale_price : product.selling_price;
   const hasDiscount = product.original_price > currentPrice && product.discount_percentage > 0;
+  const isAffiliate = product.product_type === 'affiliate';
+  const safeAffiliateUrl =
+    isAffiliate && typeof product.affiliate_url === 'string' && /^https?:\/\/.+/i.test(product.affiliate_url.trim())
+      ? product.affiliate_url.trim()
+      : '';
+
+  const trackAffiliateClick = () => {
+    try {
+      void fetch('/api/affiliate/track', {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({
+          product_id: product.id,
+          selected_color: '',
+          selected_size: '',
+          selected_model: '',
+        }),
+      });
+    } catch {
+      // ignore non-blocking tracking errors
+    }
+  };
 
   return (
     <article className="group bg-white text-zinc-950 border border-zinc-200 hover:border-[#C9A227] shadow-lg shadow-black/40 transition-all duration-200 flex flex-col">
@@ -61,11 +87,11 @@ export function ProductCard({ product }: ProductCardProps) {
               {product.brand || 'SHOPNEXA ROBI HUB'}
             </span>
             <span
-              className={`shrink-0 font-medium flex items-center gap-1 ${
-                product.product_type === 'affiliate' ? 'text-[#9C7A16]' : 'text-zinc-900'
+              className={`shrink-0 font-semibold flex items-center gap-1 ${
+                isAffiliate ? 'text-[#9C7A16]' : 'text-zinc-900'
               }`}
             >
-              {product.product_type === 'affiliate' ? (
+              {isAffiliate ? (
                 <>
                   <span>{t(language, 'affiliateProductLabel')}</span>
                   <ExternalLink className="w-3 h-3" />
@@ -129,7 +155,7 @@ export function ProductCard({ product }: ProductCardProps) {
           </div>
         </div>
 
-        {/* Price Baseline & View Details CTA */}
+        {/* Price Baseline & Action CTA */}
         <div className="pt-3 border-t border-zinc-100 flex items-center justify-between gap-3">
           <div>
             <div className="flex items-baseline gap-2">
@@ -154,15 +180,37 @@ export function ProductCard({ product }: ProductCardProps) {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate({ page: 'product', productId: product.id })}
-            className="px-3.5 py-2 bg-zinc-950 hover:bg-[#C9A227] text-white hover:text-black text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-          >
-            {t(language, 'viewDetails')}
-          </button>
+          {safeAffiliateUrl ? (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate({ page: 'product', productId: product.id })}
+                className="px-2.5 py-2 border border-zinc-300 hover:border-zinc-900 text-zinc-800 text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                {tr(language, 'Details', 'বিস্তারিত')}
+              </button>
+              <a
+                href={safeAffiliateUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={trackAffiliateClick}
+                className="px-3 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors whitespace-nowrap inline-flex items-center gap-1"
+              >
+                <span>{tr(language, 'Buy Now', 'কিনুন')}</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate({ page: 'product', productId: product.id })}
+              className="px-3.5 py-2 bg-zinc-950 hover:bg-[#C9A227] text-white hover:text-black text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              {t(language, 'viewDetails')}
+            </button>
+          )}
         </div>
       </div>
     </article>
   );
-}
+});

@@ -130,25 +130,31 @@ export function ProductDetailView({ productId }: { productId: number }) {
     .filter((p) => p.id !== product.id && (p.category_id === product.category_id || p.product_type === product.product_type))
     .slice(0, 3);
 
-  const handleAffiliateBuyNow = async () => {
-    const res = await fetch('/api/affiliate/track', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-      },
-      body: JSON.stringify({
-        product_id: product.id,
-        selected_color: selectedColor?.name || '',
-        selected_size: selectedSize?.label || '',
-        selected_model: selectedVariation?.model_name || selectedVariation?.variant_name || '',
-      }),
-    });
-    const data = await res.json();
-    if (res.ok && data.redirectUrl) {
-      window.open(data.redirectUrl, '_blank', 'noopener,noreferrer');
-    } else {
-      window.open(product.affiliate_url, '_blank', 'noopener,noreferrer');
+  const safeAffiliateUrl =
+    product.product_type === 'affiliate' &&
+    typeof product.affiliate_url === 'string' &&
+    /^https?:\/\/.+/i.test(product.affiliate_url.trim())
+      ? product.affiliate_url.trim()
+      : '';
+
+  const handleTrackAffiliateClick = () => {
+    try {
+      void fetch('/api/affiliate/track', {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({
+          product_id: product.id,
+          selected_color: selectedColor?.name || '',
+          selected_size: selectedSize?.label || '',
+          selected_model: selectedVariation?.model_name || selectedVariation?.variant_name || '',
+        }),
+      });
+    } catch {
+      // ignore non-blocking tracking failure
     }
   };
 
@@ -541,14 +547,36 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 </p>
               </div>
               <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => void handleAffiliateBuyNow()}
-                  className="flex-1 py-3.5 px-5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold tracking-wide flex items-center justify-center gap-2 transition-colors"
-                >
-                  <span>{t(language, 'buyOnAliExpress')}</span>
-                  <ExternalLink className="w-4 h-4" />
-                </button>
+                {safeAffiliateUrl ? (
+                  <a
+                    href={safeAffiliateUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={handleTrackAffiliateClick}
+                    className="flex-1 py-3.5 px-5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold tracking-wide flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <span>{t(language, 'buyOnAliExpress')}</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      showToast(
+                        tr(
+                          language,
+                          'Affiliate link is unavailable for this product.',
+                          'এই অ্যাফিলিয়েট পণ্যের লিংকটি বর্তমানে পাওয়া যাচ্ছে না।'
+                        ),
+                        'error'
+                      )
+                    }
+                    className="flex-1 py-3.5 px-5 bg-zinc-700 text-zinc-300 text-xs font-semibold tracking-wide flex items-center justify-center gap-2 cursor-not-allowed"
+                  >
+                    <span>{t(language, 'buyOnAliExpress')}</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void toggleWishlist(product.id)}

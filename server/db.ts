@@ -15,14 +15,27 @@ import type {
   ProductUploadVerification,
 } from '../src/types.ts';
 
-const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(process.cwd(), 'data');
+export const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(process.cwd(), 'data');
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+export const LEGACY_UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
+export const UPLOADS_DIR = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : process.env.DATA_DIR
+  ? path.join(DATA_DIR, 'uploads')
+  : LEGACY_UPLOADS_DIR;
+if (!fs.existsSync(UPLOADS_DIR)) {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
 export const DB_PATH = path.join(DATA_DIR, 'shopnexa.db');
 export const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
+db.pragma('synchronous = NORMAL');
+db.pragma('cache_size = -32000');
+db.pragma('temp_store = MEMORY');
 db.pragma('foreign_keys = ON');
 
 export function initDatabase(): void {
@@ -415,7 +428,21 @@ export function initDatabase(): void {
   if (!prodCols.some((c) => c.name === 'request_id')) {
     db.exec(`ALTER TABLE products ADD COLUMN request_id TEXT DEFAULT ''`);
   }
-  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_products_request_id ON products(request_id) WHERE request_id IS NOT NULL AND request_id != ''`);
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_products_request_id ON products(request_id) WHERE request_id IS NOT NULL AND request_id != '';
+    CREATE INDEX IF NOT EXISTS idx_products_status_id ON products(status, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_products_type_status ON products(product_type, status);
+    CREATE INDEX IF NOT EXISTS idx_products_category_status ON products(category_id, status);
+    CREATE INDEX IF NOT EXISTS idx_product_colors_pid ON product_colors(product_id);
+    CREATE INDEX IF NOT EXISTS idx_product_sizes_pid ON product_sizes(product_id);
+    CREATE INDEX IF NOT EXISTS idx_product_variations_pid ON product_variations(product_id);
+    CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(order_status, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
+    CREATE INDEX IF NOT EXISTS idx_order_items_product_id ON order_items(product_id);
+    CREATE INDEX IF NOT EXISTS idx_affiliate_clicks_pid ON affiliate_clicks(product_id, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_reviews_pid_status ON reviews(product_id, status);
+  `);
 
   const addrCols = db.prepare(`PRAGMA table_info(addresses)`).all() as Array<{ name: string }>;
   if (!addrCols.some((c) => c.name === 'post_office')) {
@@ -564,8 +591,14 @@ export function verifyProductUpload(
   for (const img of imagesToVerify) {
     if (img.startsWith('/uploads/')) {
       const filename = path.basename(img);
-      const absPath = path.join(uploadsDir, filename);
-      if (!fs.existsSync(absPath) || fs.statSync(absPath).size <= 0) {
+      const primaryPath = path.join(uploadsDir, filename);
+      const legacyPath = path.join(LEGACY_UPLOADS_DIR, filename);
+      const existsPrimary = fs.existsSync(primaryPath) && fs.statSync(primaryPath).size > 0;
+      const existsLegacy =
+        uploadsDir !== LEGACY_UPLOADS_DIR &&
+        fs.existsSync(legacyPath) &&
+        fs.statSync(legacyPath).size > 0;
+      if (!existsPrimary && !existsLegacy) {
         imagesOk = false;
         brokenImages.push(img);
       }
@@ -652,7 +685,7 @@ export function verifyProductUpload(
     detail: `স্ট্যাটাস: ${product.status === 'active' ? 'সক্রিয় (Active)' : product.status === 'draft' ? 'খসড়া (Draft)' : 'স্টক শেষ (Out of Stock)'}`,
   });
 
-  const inAdminList = getAllProducts().some((p) => p.id === product.id);
+  const inAdminList = Boolean(db.prepare(`SELECT 1 FROM products WHERE id = ?`).get(product.id));
   checks.push({
     key: 'admin_list',
     label: '৯. অ্যাডমিন প্রোডাক্ট লিস্ট',
@@ -660,22 +693,26 @@ export function verifyProductUpload(
     detail: inAdminList ? 'অ্যাডমিন তালিকায় পণ্যটি দৃশ্যমান' : 'অ্যাডমিন তালিকায় পাওয়া যায়নি',
   });
 
-  const publicProducts = getAllProducts().filter((p) => p.status !== 'draft' && p.product_type === 'own');
+  const isPublishedRow = Boolean(db.prepare(`SELECT 1 FROM products WHERE id = ? AND status != 'draft'`).get(product.id));
+  const affiliateUrlValid =
+    product.product_type !== 'affiliate' || /^https?:\/\/.+/i.test((product.affiliate_url || '').trim());
   const onPublicSite =
-    product.status === 'draft' || product.product_type !== 'own'
+    product.status === 'draft'
       ? true
-      : publicProducts.some((p) => p.id === product.id);
+      : isPublishedRow && affiliateUrlValid;
   checks.push({
     key: 'public_website',
-    label: '১০. মূল ওয়েবসাইটে প্রদর্শন',
+    label: '১০. মূল ওয়েবসাইটে প্রদর্শন ও ধরন যাচাই',
     passed: onPublicSite,
     detail:
       product.status === 'draft'
         ? 'ড্রাফট হিসেবে সংরক্ষিত (পাবলিক পেজে লুকানো)'
-        : product.product_type !== 'own'
-        ? 'অ্যাফিলিয়েট ভল্টে সংরক্ষিত'
+        : product.product_type === 'affiliate'
+        ? affiliateUrlValid
+          ? 'AliExpress অ্যাফিলিয়েট পণ্য হিসেবে মূল পেজে প্রকাশিত (Buy Now সরাসরি AliExpress-এ পাঠাবে)'
+          : 'অ্যাফিলিয়েট লিংক অনুপস্থিত বা অকার্যকর!'
         : onPublicSite
-        ? 'মূল ওয়েবসাইটে সফলভাবে প্রকাশিত'
+        ? 'SHOPNEXA নিজস্ব পণ্য হিসেবে মূল পেজে প্রকাশিত (সরাসরি চেকআউট সক্রিয়)'
         : 'মূল ওয়েবসাইটের তালিকায় পাওয়া যায়নি',
   });
 
@@ -776,11 +813,12 @@ export function saveSiteSettings(settings: Partial<SiteSettings>): SiteSettings 
   return merged;
 }
 
-function hydrateProduct(row: any): Product {
-  const colorsRaw = db.prepare(`SELECT * FROM product_colors WHERE product_id = ?`).all(row.id) as any[];
-  const sizesRaw = db.prepare(`SELECT * FROM product_sizes WHERE product_id = ?`).all(row.id) as any[];
-  const varsRaw = db.prepare(`SELECT * FROM product_variations WHERE product_id = ?`).all(row.id) as any[];
-
+function mapProductRow(
+  row: any,
+  colorsRaw: any[],
+  sizesRaw: any[],
+  varsRaw: any[]
+): Product {
   const colors: ProductColor[] = colorsRaw.map((c) => ({
     id: c.id,
     product_id: c.product_id,
@@ -895,16 +933,55 @@ function hydrateProduct(row: any): Product {
   };
 }
 
-export function getAllProducts(): Product[] {
+function hydrateProduct(row: any): Product {
+  const colorsRaw = db.prepare(`SELECT * FROM product_colors WHERE product_id = ?`).all(row.id) as any[];
+  const sizesRaw = db.prepare(`SELECT * FROM product_sizes WHERE product_id = ?`).all(row.id) as any[];
+  const varsRaw = db.prepare(`SELECT * FROM product_variations WHERE product_id = ?`).all(row.id) as any[];
+  return mapProductRow(row, colorsRaw, sizesRaw, varsRaw);
+}
+
+export function getAllProducts(options?: { excludeDrafts?: boolean }): Product[] {
+  const whereClause = options?.excludeDrafts ? `WHERE p.status != 'draft'` : '';
   const rows = db
     .prepare(
       `SELECT p.*, c.name AS category_name
        FROM products p
        LEFT JOIN categories c ON c.id = p.category_id
+       ${whereClause}
        ORDER BY p.id DESC`
     )
     .all() as any[];
-  return rows.map(hydrateProduct);
+
+  if (rows.length === 0) return [];
+
+  const colorsByProd = new Map<number, any[]>();
+  const sizesByProd = new Map<number, any[]>();
+  const varsByProd = new Map<number, any[]>();
+
+  for (const c of db.prepare(`SELECT * FROM product_colors`).all() as any[]) {
+    const arr = colorsByProd.get(c.product_id);
+    if (arr) arr.push(c);
+    else colorsByProd.set(c.product_id, [c]);
+  }
+  for (const s of db.prepare(`SELECT * FROM product_sizes`).all() as any[]) {
+    const arr = sizesByProd.get(s.product_id);
+    if (arr) arr.push(s);
+    else sizesByProd.set(s.product_id, [s]);
+  }
+  for (const v of db.prepare(`SELECT * FROM product_variations`).all() as any[]) {
+    const arr = varsByProd.get(v.product_id);
+    if (arr) arr.push(v);
+    else varsByProd.set(v.product_id, [v]);
+  }
+
+  return rows.map((row) =>
+    mapProductRow(
+      row,
+      colorsByProd.get(row.id) || [],
+      sizesByProd.get(row.id) || [],
+      varsByProd.get(row.id) || []
+    )
+  );
 }
 
 export function getProductById(id: number): Product | null {

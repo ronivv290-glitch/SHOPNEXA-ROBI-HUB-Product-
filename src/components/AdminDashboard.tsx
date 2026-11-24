@@ -23,6 +23,11 @@ import {
   KeyRound,
   Eye,
   Globe,
+  Search,
+  Copy,
+  HardDrive,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import type {
@@ -44,6 +49,8 @@ import {
 } from '../i18n.ts';
 import { AdminProductEditor } from './AdminProductEditor.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
+import { SmartImage } from './SmartImage.tsx';
+import { formatBytes } from '../utils/imageOptimizer.ts';
 
 type AdminTab =
   | 'overview'
@@ -101,7 +108,31 @@ export function AdminDashboard() {
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [daysFilter, setDaysFilter] = useState(30);
   const [analytics, setAnalytics] = useState<any>(null);
+  const [storageStats, setStorageStats] = useState<{
+    total_products: number;
+    own_products: number;
+    affiliate_products: number;
+    active_products: number;
+    draft_products: number;
+    unlimited_products: boolean;
+    max_file_size_mb: number;
+    media_files_count: number;
+    media_bytes: number;
+    db_bytes: number;
+    disk_free_bytes: number | null;
+    disk_total_bytes: number | null;
+  } | null>(null);
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
+  const [prodSearch, setProdSearch] = useState('');
+  const [prodTypeFilter, setProdTypeFilter] = useState<'all' | 'own' | 'affiliate'>('all');
+  const [prodStatusFilter, setProdStatusFilter] = useState<'all' | 'active' | 'draft' | 'out_of_stock'>('all');
+  const [prodCategoryFilter, setProdCategoryFilter] = useState<number | 'all'>('all');
+  const [prodPage, setProdPage] = useState(1);
+  const [prodPageSize, setProdPageSize] = useState<25 | 50 | 100>(25);
+  const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]);
+  const [confirmBulkDeleteSelected, setConfirmBulkDeleteSelected] = useState(false);
+  const [bulkActionBusy, setBulkActionBusy] = useState(false);
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [affiliateReports, setAffiliateReports] = useState<{ clicks: any[]; byProduct: any[] }>({
@@ -122,9 +153,15 @@ export function AdminDashboard() {
   const [blockedGmails, setBlockedGmails] = useState<any[]>([]);
   const [blockedNotice, setBlockedNotice] = useState('');
 
-  const [editingProduct, setEditingProduct] = useState<{ open: boolean; product: Product | null; defaultType: 'own' | 'affiliate' }>({
+  const [editingProduct, setEditingProduct] = useState<{
+    open: boolean;
+    product: Product | null;
+    cloneFrom?: Product | null;
+    defaultType: 'own' | 'affiliate';
+  }>({
     open: false,
     product: null,
+    cloneFrom: null,
     defaultType: 'own',
   });
 
@@ -174,22 +211,35 @@ export function AdminDashboard() {
   const loadAllAdminData = useCallback(async () => {
     if (!adminToken) return;
     const headers = { Authorization: `Bearer ${adminToken}` };
-    const [an, pr, or, cu, af, cp, rv, sh, py, lg, bg, me] = await Promise.all([
-      fetch(`/api/admin/analytics?days=${daysFilter}`, { headers }).then((r) => (r.ok ? r.json() : null)),
-      fetch('/api/admin/products', { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch('/api/admin/orders', { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch('/api/admin/customers', { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch('/api/admin/affiliate-reports', { headers }).then((r) => (r.ok ? r.json() : { clicks: [], byProduct: [] })),
-      fetch('/api/admin/coupons', { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch('/api/admin/reviews', { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch('/api/admin/shipping', { headers }).then((r) => (r.ok ? r.json() : { zones: [], couriers: [] })),
-      fetch('/api/admin/payments', { headers }).then((r) => (r.ok ? r.json() : { settings: [], records: [] })),
-      fetch('/api/admin/error-logs', { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch('/api/admin/blocked-gmails', { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch('/api/admin/auth/me', { headers }).then((r) => (r.ok ? r.json() : null)),
+    const safeJson = <T,>(url: string, fallback: T): Promise<T> =>
+      fetch(url, { headers })
+        .then((r) => (r.ok ? r.json() : fallback))
+        .catch(() => fallback);
+
+    const [an, pr, or, cu, af, cp, rv, sh, py, lg, bg, me, st] = await Promise.all([
+      safeJson<any>(`/api/admin/analytics?days=${daysFilter}`, null),
+      safeJson<Product[]>('/api/admin/products', []),
+      safeJson<Order[]>('/api/admin/orders', []),
+      safeJson<any[]>('/api/admin/customers', []),
+      safeJson<{ clicks: any[]; byProduct: any[] }>('/api/admin/affiliate-reports', { clicks: [], byProduct: [] }),
+      safeJson<Coupon[]>('/api/admin/coupons', []),
+      safeJson<Review[]>('/api/admin/reviews', []),
+      safeJson<{ zones: ShippingZone[]; couriers: CourierService[] }>('/api/admin/shipping', {
+        zones: [],
+        couriers: [],
+      }),
+      safeJson<{ settings: PaymentSetting[]; records: any[] }>('/api/admin/payments', {
+        settings: [],
+        records: [],
+      }),
+      safeJson<any[]>('/api/admin/error-logs', []),
+      safeJson<any[]>('/api/admin/blocked-gmails', []),
+      safeJson<any>('/api/admin/auth/me', null),
+      safeJson<any>('/api/admin/storage-stats', null),
     ]);
     if (an) setAnalytics(an);
     if (me?.username) setAdminDisplayName(me.username);
+    if (st) setStorageStats(st);
     setAdminProducts(pr);
     setOrders(or);
     setCustomers(cu);
@@ -205,6 +255,15 @@ export function AdminDashboard() {
   useEffect(() => {
     void loadAllAdminData();
   }, [loadAllAdminData]);
+
+  useEffect(() => {
+    setProdPage(1);
+  }, [prodSearch, prodTypeFilter, prodStatusFilter, prodCategoryFilter, prodPageSize]);
+
+  useEffect(() => {
+    const idSet = new Set(adminProducts.map((p) => p.id));
+    setSelectedProductIds((prev) => prev.filter((id) => idSet.has(id)));
+  }, [adminProducts]);
 
   const handleAdminAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -880,7 +939,68 @@ export function AdminDashboard() {
           )}
 
           {/* 2. PRODUCTS */}
-          {tab === 'products' && (
+          {tab === 'products' && (() => {
+            const q = prodSearch.trim().toLowerCase();
+            const filteredAdminProducts = adminProducts.filter((p) => {
+              if (prodTypeFilter !== 'all' && p.product_type !== prodTypeFilter) return false;
+              if (prodStatusFilter !== 'all' && p.status !== prodStatusFilter) return false;
+              if (prodCategoryFilter !== 'all' && p.category_id !== prodCategoryFilter) return false;
+              if (q) {
+                const hay = `${p.name} ${p.product_code} ${p.sku} ${p.brand} ${p.category_name || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+              }
+              return true;
+            });
+            const totalProdPages = Math.max(1, Math.ceil(filteredAdminProducts.length / prodPageSize));
+            const safeProdPage = Math.min(prodPage, totalProdPages);
+            const prodStart = (safeProdPage - 1) * prodPageSize;
+            const visibleAdminProducts = filteredAdminProducts.slice(prodStart, prodStart + prodPageSize);
+            const allVisibleSelected =
+              visibleAdminProducts.length > 0 &&
+              visibleAdminProducts.every((p) => selectedProductIds.includes(p.id));
+
+            const toggleSelectAllVisible = () => {
+              const visibleIds = visibleAdminProducts.map((p) => p.id);
+              if (allVisibleSelected) {
+                const visSet = new Set(visibleIds);
+                setSelectedProductIds((prev) => prev.filter((id) => !visSet.has(id)));
+              } else {
+                setSelectedProductIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+              }
+            };
+
+            const handleBulkStatusUpdate = async (newStatus: 'active' | 'draft') => {
+              if (selectedProductIds.length === 0 || bulkActionBusy) return;
+              setBulkActionBusy(true);
+              try {
+                const res = await fetch('/api/admin/products/bulk-status', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${adminToken}`,
+                  },
+                  body: JSON.stringify({ ids: selectedProductIds, status: newStatus }),
+                });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok) {
+                  setSelectedProductIds([]);
+                  await Promise.all([loadAllAdminData(), refreshStore()]);
+                  const updatedN = d.updatedCount ?? d.updated ?? 0;
+                  showToast(
+                    newStatus === 'active'
+                      ? tr(language, `${updatedN} product(s) published LIVE!`, `${updatedN}টি পণ্য মেইন পেজে লাইভ হয়েছে!`)
+                      : tr(language, `${updatedN} product(s) moved to Draft`, `${updatedN}টি পণ্য খসড়া (Draft)-এ নেওয়া হয়েছে`),
+                    'success'
+                  );
+                } else {
+                  showToast(d.error || tr(language, 'Bulk status update failed', 'স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে'), 'error');
+                }
+              } finally {
+                setBulkActionBusy(false);
+              }
+            };
+
+            return (
             <div className="bg-zinc-900 border border-zinc-800 p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -890,8 +1010,8 @@ export function AdminDashboard() {
                   <p className="text-xs text-zinc-400 mt-0.5">
                     {tr(
                       language,
-                      'Upload, edit, and run 10-point auto-verification for all own & affiliate products. Active own products appear immediately on the main page.',
-                      'সকল নিজস্ব ও অ্যাফিলিয়েট পণ্য আপলোড, এডিট এবং ১০-পয়েন্ট অটো-ভেরিফিকেশন — সক্রিয় নিজস্ব পণ্য সাথে সাথেই মেইন পেজে চলে আসে।'
+                      'Unlimited capacity · Smart compressed media storage · Search, filter, duplicate & bulk-manage products effortlessly.',
+                      'সীমাহীন পণ্য আপলোড · স্বয়ংক্রিয় ছবি অপ্টিমাইজেশন ও স্টোরেজ মনিটর · সহজেই সার্চ, কপি, এডিট ও একসাথে ডিলিট করুন।'
                     )}
                   </p>
                 </div>
@@ -907,8 +1027,8 @@ export function AdminDashboard() {
                         showToast(
                           tr(
                             language,
-                            `Upload System Ready: DB & Storage OK · ${d.categories_count} categories, ${d.products_count} products`,
-                            `সিস্টেম সচল: ডাটাবেজ ও স্টোরেজ (Uploads) ঠিক আছে · ${d.categories_count}টি ক্যাটাগরি, ${d.products_count}টি পণ্য`
+                            `Upload System Ready: DB & Storage OK · Unlimited Capacity · ${d.categories_count} categories, ${d.products_count} products`,
+                            `সিস্টেম সচল: ডাটাবেজ ও স্টোরেজ (Uploads) ঠিক আছে · সীমাহীন পণ্য ক্ষমতা · ${d.categories_count}টি ক্যাটাগরি, ${d.products_count}টি পণ্য`
                           ),
                           'success'
                         );
@@ -929,19 +1049,19 @@ export function AdminDashboard() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEditingProduct({ open: true, product: null, defaultType: 'own' })}
+                    onClick={() => setEditingProduct({ open: true, product: null, cloneFrom: null, defaultType: 'own' })}
                     className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>{tr(language, 'Upload Product (Main Page)', 'নতুন পণ্য আপলোড (মেইন পেজ)')}</span>
+                    <span>{tr(language, 'Upload Own Product', 'নিজস্ব পণ্য আপলোড')}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEditingProduct({ open: true, product: null, defaultType: 'affiliate' })}
-                    className="px-4 py-2 bg-zinc-950 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                    onClick={() => setEditingProduct({ open: true, product: null, cloneFrom: null, defaultType: 'affiliate' })}
+                    className="px-4 py-2 bg-zinc-950 border border-[#C9A227]/60 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>{tr(language, 'Affiliate (Private Vault)', 'অ্যাফিলিয়েট (প্রাইভেট)')}</span>
+                    <span>{tr(language, 'Upload AliExpress Affiliate Product', 'AliExpress অ্যাফিলিয়েট পণ্য আপলোড')}</span>
                   </button>
                   {adminProducts.length > 0 && (
                     <button
@@ -953,6 +1073,61 @@ export function AdminDashboard() {
                       <span>{tr(language, 'Delete All Products', 'সব পণ্য ডিলিট')}</span>
                     </button>
                   )}
+                </div>
+              </div>
+
+              {/* Unlimited Capacity & Media Storage Telemetry Bar */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-zinc-950 border border-zinc-800 p-3.5 text-xs">
+                <div className="flex items-start gap-2.5">
+                  <Package className="w-4 h-4 text-[#E4C76B] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-[11px] text-zinc-400">{tr(language, 'Product Capacity', 'পণ্য আপলোড ক্ষমতা')}</p>
+                    <p className="font-mono font-semibold text-white">
+                      {storageStats?.total_products ?? adminProducts.length} / ∞ {tr(language, 'Unlimited', 'সীমাহীন')}
+                    </p>
+                    <p className="text-[10px] text-emerald-400">
+                      {storageStats?.active_products ?? adminProducts.filter((x) => x.status !== 'draft').length} {tr(language, 'Live', 'লাইভ')} ·{' '}
+                      {storageStats?.draft_products ?? adminProducts.filter((x) => x.status === 'draft').length} {tr(language, 'Draft', 'খসড়া')}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <HardDrive className="w-4 h-4 text-[#E4C76B] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-[11px] text-zinc-400">{tr(language, 'Media Storage', 'ছবি ও মিডিয়া স্টোরেজ')}</p>
+                    <p className="font-mono font-semibold text-white">
+                      {formatBytes(storageStats?.media_bytes)}
+                    </p>
+                    <p className="text-[10px] text-zinc-400">
+                      {storageStats?.media_files_count ?? 0} {tr(language, 'uploaded files (auto-optimized)', 'টি ফাইল (অটো-অপ্টিমাইজড)')}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <Shield className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-[11px] text-zinc-400">{tr(language, 'Database Engine', 'ডাটাবেজ সাইজ')}</p>
+                    <p className="font-mono font-semibold text-white">
+                      {formatBytes(storageStats?.db_bytes)}
+                    </p>
+                    <p className="text-[10px] text-zinc-400">
+                      {tr(language, 'WAL Indexed · Fast Search', 'WAL ইনডেক্সড · সুপার ফাস্ট')}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <Globe className="w-4 h-4 text-[#E4C76B] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-[11px] text-zinc-400">{tr(language, 'Available Server Disk', 'খালি ডিস্ক স্পেস')}</p>
+                    <p className="font-mono font-semibold text-white">
+                      {storageStats?.disk_free_bytes != null
+                        ? formatBytes(storageStats.disk_free_bytes)
+                        : tr(language, 'Ready', 'প্রস্তুত')}
+                    </p>
+                    <p className="text-[10px] text-zinc-400">
+                      {tr(language, `Max ${storageStats?.max_file_size_mb ?? 20}MB / photo`, `প্রতি ছবি সর্বোচ্চ ${storageStats?.max_file_size_mb ?? 20}MB`)}
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -978,6 +1153,7 @@ export function AdminDashboard() {
                           });
                           if (res.ok) {
                             setConfirmDeleteAll(false);
+                            setSelectedProductIds([]);
                             await Promise.all([loadAllAdminData(), refreshStore()]);
                             showToast(
                               tr(language, 'All products deleted cleanly!', 'সব পণ্য সফলভাবে মুছে ফেলা হয়েছে!'),
@@ -1008,11 +1184,185 @@ export function AdminDashboard() {
                 </div>
               )}
 
+              {/* Search, Filters & Page Size Controls */}
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={prodSearch}
+                    onChange={(e) => setProdSearch(e.target.value)}
+                    placeholder={tr(language, 'Search products by name, code, SKU, brand...', 'নাম, কোড, SKU বা ব্র্যান্ড দিয়ে খুঁজুন...')}
+                    className="w-full bg-zinc-950 border border-zinc-700 text-white placeholder:text-zinc-500 pl-8 pr-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                  />
+                </div>
+                <select
+                  value={prodTypeFilter}
+                  onChange={(e) => setProdTypeFilter(e.target.value as 'all' | 'own' | 'affiliate')}
+                  className="bg-zinc-950 border border-zinc-700 text-white px-2.5 py-2 focus:border-[#C9A227] focus:outline-none"
+                >
+                  <option value="all">{tr(language, 'All Types', 'সব ধরন')}</option>
+                  <option value="own">{tr(language, 'Own Products', 'নিজস্ব পণ্য')}</option>
+                  <option value="affiliate">{tr(language, 'AliExpress Affiliate', 'AliExpress অ্যাফিলিয়েট')}</option>
+                </select>
+                <select
+                  value={prodStatusFilter}
+                  onChange={(e) => setProdStatusFilter(e.target.value as 'all' | 'active' | 'draft' | 'out_of_stock')}
+                  className="bg-zinc-950 border border-zinc-700 text-white px-2.5 py-2 focus:border-[#C9A227] focus:outline-none"
+                >
+                  <option value="all">{tr(language, 'All Statuses', 'সব অবস্থা')}</option>
+                  <option value="active">{tr(language, 'Active (Live)', 'সক্রিয় (লাইভ)')}</option>
+                  <option value="draft">{tr(language, 'Draft (Hidden)', 'খসড়া (গোপন)')}</option>
+                  <option value="out_of_stock">{tr(language, 'Out of Stock', 'স্টক শেষ')}</option>
+                </select>
+                <select
+                  value={prodCategoryFilter === 'all' ? 'all' : String(prodCategoryFilter)}
+                  onChange={(e) => setProdCategoryFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+                  className="bg-zinc-950 border border-zinc-700 text-white px-2.5 py-2 max-w-[180px] focus:border-[#C9A227] focus:outline-none"
+                >
+                  <option value="all">{tr(language, 'All Categories', 'সব ক্যাটাগরি')}</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {translateCategory(c.name, language)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={prodPageSize}
+                  onChange={(e) => setProdPageSize(Number(e.target.value) as 25 | 50 | 100)}
+                  className="bg-zinc-950 border border-zinc-700 text-white px-2.5 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
+                >
+                  <option value={25}>25 / {tr(language, 'page', 'পৃষ্ঠা')}</option>
+                  <option value={50}>50 / {tr(language, 'page', 'পৃষ্ঠা')}</option>
+                  <option value={100}>100 / {tr(language, 'page', 'পৃষ্ঠা')}</option>
+                </select>
+              </div>
+
+              {/* Multi-Select Bulk Action Bar */}
+              {selectedProductIds.length > 0 && (
+                <div className="border border-[#C9A227]/60 bg-[#C9A227]/10 p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <span className="font-semibold text-[#E4C76B] font-mono">
+                    {tr(language, `${selectedProductIds.length} product(s) selected`, `${selectedProductIds.length}টি পণ্য নির্বাচিত`)}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={bulkActionBusy}
+                      onClick={() => void handleBulkStatusUpdate('active')}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                    >
+                      {tr(language, 'Publish Selected', 'নির্বাচিতগুলো লাইভ করুন')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkActionBusy}
+                      onClick={() => void handleBulkStatusUpdate('draft')}
+                      className="px-3 py-1.5 border border-amber-500/70 text-amber-200 hover:bg-amber-950/60 font-semibold"
+                    >
+                      {tr(language, 'Set Draft', 'খসড়া (Draft) করুন')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkActionBusy}
+                      onClick={() => setConfirmBulkDeleteSelected(true)}
+                      className="px-3 py-1.5 bg-red-700 hover:bg-red-600 text-white font-semibold flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{tr(language, 'Delete Selected', 'নির্বাচিত ডিলিট')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkActionBusy}
+                      onClick={() => {
+                        setSelectedProductIds([]);
+                        setConfirmBulkDeleteSelected(false);
+                      }}
+                      className="px-2.5 py-1.5 border border-zinc-700 text-zinc-300 hover:text-white"
+                    >
+                      {tr(language, 'Clear', 'বাতিল')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {confirmBulkDeleteSelected && selectedProductIds.length > 0 && (
+                <div className="border border-red-500/70 bg-red-950/60 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <span className="text-red-100 font-semibold">
+                    {tr(
+                      language,
+                      `Delete ${selectedProductIds.length} selected product(s)? (Products attached to existing orders will be preserved automatically.)`,
+                      `নির্বাচিত ${selectedProductIds.length}টি পণ্য কি মুছে ফেলতে চান? (পুরোনো অর্ডারে থাকা পণ্য স্বয়ংক্রিয়ভাবে সুরক্ষিত থাকবে।)`
+                    )}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={bulkActionBusy}
+                      onClick={async () => {
+                        setBulkActionBusy(true);
+                        try {
+                          const res = await fetch('/api/admin/products/bulk-delete', {
+                            method: 'POST',
+                            headers: {
+                              'Content-Type': 'application/json',
+                              Authorization: `Bearer ${adminToken}`,
+                            },
+                            body: JSON.stringify({ ids: selectedProductIds }),
+                          });
+                          const d = await res.json().catch(() => ({}));
+                          if (res.ok) {
+                            setConfirmBulkDeleteSelected(false);
+                            setSelectedProductIds([]);
+                            await Promise.all([loadAllAdminData(), refreshStore()]);
+                            const deletedN = d.deletedCount ?? d.deleted ?? 0;
+                            const skippedN = Array.isArray(d.skippedOrderIds) ? d.skippedOrderIds.length : (d.skipped_ordered ?? 0);
+                            showToast(
+                              tr(
+                                language,
+                                `Deleted ${deletedN} product(s)${skippedN ? `, ${skippedN} kept (has orders)` : ''}`,
+                                `${deletedN}টি পণ্য মুছে ফেলা হয়েছে${skippedN ? `, ${skippedN}টি অর্ডার থাকায় রাখা হয়েছে` : ''}`
+                              ),
+                              'success'
+                            );
+                          } else {
+                            showToast(d.error || tr(language, 'Bulk delete failed', 'ডিলিট করা যায়নি'), 'error');
+                          }
+                        } finally {
+                          setBulkActionBusy(false);
+                        }
+                      }}
+                      className="px-3.5 py-1.5 bg-red-600 hover:bg-red-500 text-white font-semibold"
+                    >
+                      {bulkActionBusy
+                        ? tr(language, 'Deleting...', 'মুছে ফেলা হচ্ছে...')
+                        : tr(language, 'Confirm Delete Selected', 'হ্যাঁ, নির্বাচিত মুছুন')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkActionBusy}
+                      onClick={() => setConfirmBulkDeleteSelected(false)}
+                      className="px-3 py-1.5 border border-zinc-700 text-zinc-200 hover:text-white"
+                    >
+                      {tr(language, 'Cancel', 'বাতিল')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="overflow-x-auto border border-zinc-800">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-zinc-950 text-[#E4C76B] border-b border-zinc-800">
                     <tr>
-                      <th className="px-3 py-2.5">{tr(language, 'Code / SKU', 'কোড / SKU')}</th>
+                      <th className="px-3 py-2.5 w-8">
+                        <input
+                          type="checkbox"
+                          aria-label={tr(language, 'Select all on page', 'পৃষ্ঠার সব পণ্য নির্বাচন করুন')}
+                          checked={allVisibleSelected}
+                          onChange={toggleSelectAllVisible}
+                          className="accent-[#C9A227]"
+                        />
+                      </th>
+                      <th className="px-3 py-2.5">{tr(language, 'Image / Code', 'ছবি / কোড')}</th>
                       <th className="px-3 py-2.5">{tr(language, 'Product Name', 'পণ্যের নাম')}</th>
                       <th className="px-3 py-2.5">{tr(language, 'Main Page Status', 'মেইন পেজ অবস্থা')}</th>
                       <th className="px-3 py-2.5">{tr(language, 'Price (Saved Currency)', 'দাম (আসল কারেন্সি)')}</th>
@@ -1022,38 +1372,118 @@ export function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800">
-                    {adminProducts.length === 0 ? (
+                    {visibleAdminProducts.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-4 py-8 text-center text-zinc-400">
-                          {tr(
-                            language,
-                            'No products yet. Click "Upload Product (Main Page)" above to add your first live product.',
-                            'কোনো পণ্য নেই — উপরের "নতুন পণ্য আপলোড (মেইন পেজ)" বাটনে চাপ দিয়ে আপনার নিজের পণ্য যোগ করুন।'
-                          )}
+                        <td colSpan={8} className="px-4 py-8 text-center text-zinc-400">
+                          {adminProducts.length === 0
+                            ? tr(
+                                language,
+                                'No products yet. Click "Upload Own Product" above to add your first live product.',
+                                'কোনো পণ্য নেই — উপরের "নিজস্ব পণ্য আপলোড" বাটনে চাপ দিয়ে আপনার নিজের পণ্য যোগ করুন।'
+                              )
+                            : tr(
+                                language,
+                                'No products match the current search or filters.',
+                                'আপনার সার্চ বা ফিল্টারের সাথে মিলে এমন কোনো পণ্য পাওয়া যায়নি।'
+                              )}
                         </td>
                       </tr>
                     ) : (
-                      adminProducts.map((p) => {
-                        const isLiveOnMainPage = p.product_type === 'own' && p.status !== 'draft';
+                      visibleAdminProducts.map((p) => {
+                        const isLiveOnMainPage = p.status !== 'draft';
+                        const isSelected = selectedProductIds.includes(p.id);
                         return (
-                          <tr key={p.id} className="hover:bg-zinc-950/60">
-                            <td className="px-3 py-2.5 font-mono text-zinc-300">{p.product_code}</td>
-                            <td className="px-3 py-2.5 font-semibold text-white">{p.name}</td>
-                            <td className="px-3 py-2.5 text-zinc-300 space-y-0.5">
-                              <div className="uppercase font-semibold">
+                          <tr key={p.id} className={`hover:bg-zinc-950/60 ${isSelected ? 'bg-[#C9A227]/5' : ''}`}>
+                            <td className="px-3 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() =>
+                                  setSelectedProductIds((prev) =>
+                                    prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]
+                                  )
+                                }
+                                className="accent-[#C9A227]"
+                              />
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="flex items-center gap-2.5">
+                                <div className="w-10 h-10 bg-zinc-950 border border-zinc-800 overflow-hidden shrink-0">
+                                  <SmartImage src={p.images?.[0]} alt={p.name} className="w-full h-full object-cover" />
+                                </div>
+                                <span className="font-mono text-zinc-300 text-[11px]">{p.product_code}</span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="font-semibold text-white">{p.name}</div>
+                              <div className="text-[10px] text-zinc-400">
+                                {p.brand || 'SHOPNEXA ROBI HUB'} · {translateCategory(p.category_name, language)}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 text-zinc-300 space-y-1">
+                              <div className={`uppercase font-semibold ${p.product_type === 'affiliate' ? 'text-[#E4C76B]' : 'text-white'}`}>
                                 {p.product_type === 'affiliate'
-                                  ? tr(language, 'Affiliate (Private)', 'অ্যাফিলিয়েট (প্রাইভেট)')
+                                  ? tr(language, 'AliExpress Affiliate', 'AliExpress অ্যাফিলিয়েট')
                                   : tr(language, 'Own Product', 'নিজস্ব পণ্য')}
                               </div>
                               <div className={`text-[10px] font-semibold ${isLiveOnMainPage ? 'text-emerald-400' : 'text-amber-300'}`}>
                                 {isLiveOnMainPage
                                   ? p.status === 'out_of_stock'
                                     ? tr(language, 'Live (Out of Stock)', 'মেইন পেজে (স্টক শেষ)')
-                                    : tr(language, 'Live on Main Page ✓', 'মেইন পেজে লাইভ ✓')
-                                  : p.product_type !== 'own'
-                                  ? tr(language, 'Hidden (Private Affiliate Vault)', 'মেইন পেজে নেই (প্রাইভেট ভল্ট)')
+                                    : p.product_type === 'affiliate'
+                                    ? tr(language, 'Live · Buy Now -> AliExpress ✓', 'লাইভ · Buy Now -> AliExpress ✓')
+                                    : tr(language, 'Live · SHOPNEXA Checkout ✓', 'লাইভ · নিজস্ব চেকআউট ✓')
                                   : tr(language, 'Draft (Hidden from Main Page)', 'খসড়া — মেইন পেজে নেই')}
                               </div>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const nextStatus = isLiveOnMainPage ? 'draft' : 'active';
+                                  const res = await fetch(`/api/admin/products/${p.id}`, {
+                                    method: 'PUT',
+                                    headers: {
+                                      'Content-Type': 'application/json',
+                                      Authorization: `Bearer ${adminToken}`,
+                                    },
+                                    body: JSON.stringify({ status: nextStatus }),
+                                  });
+                                  if (res.ok) {
+                                    await Promise.all([loadAllAdminData(), refreshStore()]);
+                                    showToast(
+                                      nextStatus === 'active'
+                                        ? tr(language, `"${p.name}" is now LIVE!`, `"${p.name}" এখন লাইভ হয়েছে!`)
+                                        : tr(language, `"${p.name}" set to Draft`, `"${p.name}" খসড়া করা হয়েছে`),
+                                      'success'
+                                    );
+                                  } else {
+                                    const d = await res.json().catch(() => ({}));
+                                    showToast(d.error || tr(language, 'Status update failed', 'আপডেট ব্যর্থ হয়েছে'), 'error');
+                                  }
+                                }}
+                                className={`px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
+                                  isLiveOnMainPage
+                                    ? 'border-zinc-700 text-zinc-300 hover:border-amber-400 hover:text-amber-300'
+                                    : 'border-emerald-600 bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600 hover:text-white'
+                                }`}
+                              >
+                                {isLiveOnMainPage
+                                  ? tr(language, 'Move to Draft', 'খসড়া করুন')
+                                  : tr(language, 'Publish Live', 'লাইভ করুন')}
+                              </button>
+                              {p.product_type === 'affiliate' && p.affiliate_url && (
+                                <div>
+                                  <a
+                                    href={p.affiliate_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-[10px] font-mono text-[#E4C76B] hover:underline inline-flex items-center gap-1 max-w-[180px] truncate"
+                                    title={p.affiliate_url}
+                                  >
+                                    <span className="truncate">{p.affiliate_url}</span>
+                                    <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                                  </a>
+                                </div>
+                              )}
                             </td>
                             <td className="px-3 py-2.5 font-mono tabular-nums text-white">
                               <div>{formatPrice(p.sale_price || p.selling_price, p.currency || 'USD')}</div>
@@ -1066,44 +1496,22 @@ export function AdminDashboard() {
                             </td>
                             <td className="px-3 py-2.5 font-mono tabular-nums text-white">{p.total_stock}</td>
                             <td className="px-3 py-2.5 text-right space-x-2 whitespace-nowrap">
-                              {!isLiveOnMainPage && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const res = await fetch(`/api/admin/products/${p.id}`, {
-                                      method: 'PUT',
-                                      headers: {
-                                        'Content-Type': 'application/json',
-                                        Authorization: `Bearer ${adminToken}`,
-                                      },
-                                      body: JSON.stringify({
-                                        product_type: 'own',
-                                        status: 'active',
-                                        is_featured: true,
-                                        is_new_arrival: true,
-                                        is_recommended: true,
-                                      }),
-                                    });
-                                    if (res.ok) {
-                                      await Promise.all([loadAllAdminData(), refreshStore()]);
-                                      showToast(
-                                        tr(
-                                          language,
-                                          `"${p.name}" is now LIVE on the Main Page!`,
-                                          `"${p.name}" এখন মেইন পেজে লাইভ হয়েছে!`
-                                        ),
-                                        'success'
-                                      );
-                                    } else {
-                                      const d = await res.json().catch(() => ({}));
-                                      showToast(d.error || tr(language, 'Could not publish product', 'প্রকাশ করা যায়নি'), 'error');
-                                    }
-                                  }}
-                                  className="px-2 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold inline-flex items-center gap-1"
-                                >
-                                  <span>{tr(language, 'Publish to Main Page', 'মেইন পেজে দিন')}</span>
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingProduct({
+                                    open: true,
+                                    product: null,
+                                    cloneFrom: p,
+                                    defaultType: p.product_type,
+                                  })
+                                }
+                                title={tr(language, 'Duplicate / Clone Product', 'এই পণ্যের কপি তৈরি করুন')}
+                                className="text-zinc-300 hover:text-[#E4C76B] inline-flex items-center gap-1"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>{tr(language, 'Copy', 'কপি')}</span>
+                              </button>
                               {isLiveOnMainPage && (
                                 <button
                                   type="button"
@@ -1144,7 +1552,14 @@ export function AdminDashboard() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setEditingProduct({ open: true, product: p, defaultType: p.product_type })}
+                                onClick={() =>
+                                  setEditingProduct({
+                                    open: true,
+                                    product: p,
+                                    cloneFrom: null,
+                                    defaultType: p.product_type,
+                                  })
+                                }
                                 className="text-zinc-200 hover:text-[#E4C76B] inline-flex items-center gap-1"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -1178,8 +1593,47 @@ export function AdminDashboard() {
                   </tbody>
                 </table>
               </div>
+
+              {/* Pagination Footer */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-zinc-400">
+                <span className="font-mono tabular-nums">
+                  {filteredAdminProducts.length === 0
+                    ? tr(language, 'Showing 0 products', '০টি পণ্য')
+                    : tr(
+                        language,
+                        `Showing ${prodStart + 1}–${Math.min(prodStart + visibleAdminProducts.length, filteredAdminProducts.length)} of ${filteredAdminProducts.length} product(s)`,
+                        `মোট ${filteredAdminProducts.length}টি পণ্যের মধ্যে ${prodStart + 1}–${Math.min(prodStart + visibleAdminProducts.length, filteredAdminProducts.length)} দেখাচ্ছে`
+                      )}
+                </span>
+                {totalProdPages > 1 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safeProdPage <= 1}
+                      onClick={() => setProdPage((p) => Math.max(1, p - 1))}
+                      className="px-2.5 py-1.5 border border-zinc-700 bg-zinc-950 text-zinc-200 hover:border-[#C9A227] disabled:opacity-40 inline-flex items-center gap-1"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>{tr(language, 'Prev', 'আগে')}</span>
+                    </button>
+                    <span className="px-2 font-mono tabular-nums text-white">
+                      {safeProdPage} / {totalProdPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeProdPage >= totalProdPages}
+                      onClick={() => setProdPage((p) => Math.min(totalProdPages, p + 1))}
+                      className="px-2.5 py-1.5 border border-zinc-700 bg-zinc-950 text-zinc-200 hover:border-[#C9A227] disabled:opacity-40 inline-flex items-center gap-1"
+                    >
+                      <span>{tr(language, 'Next', 'পরের')}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* 3. CATEGORIES */}
           {tab === 'categories' && (
@@ -1245,19 +1699,19 @@ export function AdminDashboard() {
             </div>
           )}
 
-          {/* 4. PRIVATE AFFILIATE CATALOG & REPORTS (Admin Only) */}
+          {/* 4. ALIEXPRESS AFFILIATE PRODUCTS & REPORTS */}
           {tab === 'affiliates' && (
             <div className="bg-zinc-900 border border-zinc-800 p-6 space-y-6 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-2xl font-semibold text-white">
-                    {tr(language, 'Private Affiliate Products & Reports', 'প্রাইভেট অ্যাফিলিয়েট পণ্য ও রিপোর্ট')}
+                    {tr(language, 'AliExpress Affiliate Products & Click Reports', 'AliExpress অ্যাফিলিয়েট পণ্য ও ক্লিক রিপোর্ট')}
                   </h2>
                   <p className="text-zinc-300 mt-0.5">
                     {tr(
                       language,
-                      'Private Admin Vault: affiliate products added here are visible only inside your Admin Dashboard and never shown to public visitors.',
-                      'প্রাইভেট অ্যাডমিন ভল্ট: এখানে যোগ করা অ্যাফিলিয়েট পণ্য শুধু আপনার অ্যাডমিন ড্যাশবোর্ডেই দেখা যাবে, সাধারণ ক্রেতাদের পেজে নয়।'
+                      'Active AliExpress affiliate products appear live on SHOPNEXA. Clicking Buy Now redirects shoppers directly to your AliExpress link.',
+                      'সক্রিয় AliExpress অ্যাফিলিয়েট পণ্যগুলো ওয়েবসাইটে লাইভ প্রদর্শিত হয় এবং ক্রেতা Buy Now চাপলে সরাসরি আপনার AliExpress লিংকে চলে যায়।'
                     )}
                   </p>
                 </div>
@@ -1266,7 +1720,7 @@ export function AdminDashboard() {
                   onClick={() => setEditingProduct({ open: true, product: null, defaultType: 'affiliate' })}
                   className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold"
                 >
-                  {tr(language, '+ Add Affiliate Product', '+ অ্যাফিলিয়েট পণ্য যোগ')}
+                  {tr(language, '+ Add AliExpress Affiliate Product', '+ AliExpress অ্যাফিলিয়েট পণ্য যোগ')}
                 </button>
               </div>
 
@@ -2666,10 +3120,18 @@ export function AdminDashboard() {
 
       {editingProduct.open && (
         <AdminProductEditor
+          key={
+            editingProduct.product
+              ? `edit-${editingProduct.product.id}`
+              : editingProduct.cloneFrom
+              ? `clone-${editingProduct.cloneFrom.id}`
+              : `new-${editingProduct.defaultType}`
+          }
           initialProduct={editingProduct.product}
+          cloneSource={editingProduct.cloneFrom || null}
           defaultType={editingProduct.defaultType}
           categories={categories}
-          onClose={() => setEditingProduct({ open: false, product: null, defaultType: 'own' })}
+          onClose={() => setEditingProduct({ open: false, product: null, cloneFrom: null, defaultType: 'own' })}
           onSaved={async () => {
             await loadAllAdminData();
             await refreshStore();

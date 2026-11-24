@@ -1,14 +1,24 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Package } from 'lucide-react';
 
 interface SmartImageProps {
   src?: string | null;
   alt: string;
   className?: string;
+  priority?: boolean;
 }
 
-export function SmartImage({ src, alt, className = 'w-full h-full object-cover' }: SmartImageProps) {
+export function SmartImage({
+  src,
+  alt,
+  className = 'w-full h-full object-cover',
+  priority = false,
+}: SmartImageProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (!src || failed) {
     return (
@@ -27,9 +37,12 @@ export function SmartImage({ src, alt, className = 'w-full h-full object-cover' 
     <img
       src={src}
       alt={alt}
+      loading={priority ? 'eager' : 'lazy'}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}
     />
   );
 }
+

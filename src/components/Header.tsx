@@ -57,6 +57,7 @@ export function Header() {
   const shopItems = [
     { label: t(language, 'allProducts'), action: () => navigate({ page: 'shop', filter: 'all' }) },
     { label: t(language, 'ownProducts'), action: () => navigate({ page: 'shop', filter: 'own' }) },
+    { label: t(language, 'affiliateProducts'), action: () => navigate({ page: 'shop', filter: 'affiliate' }) },
     { label: t(language, 'discountProducts'), action: () => navigate({ page: 'shop', filter: 'discount' }) },
     { label: t(language, 'newCollections'), action: () => navigate({ page: 'shop', filter: 'new' }) },
     { label: t(language, 'featuredCollections'), action: () => navigate({ page: 'shop', filter: 'featured' }) },

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   X,
   Plus,
@@ -30,9 +30,11 @@ import {
   translateCategory,
   type LanguageCode,
 } from '../i18n.ts';
+import { optimizeProductImage } from '../utils/imageOptimizer.ts';
 
 interface AdminProductEditorProps {
   initialProduct?: Product | null;
+  cloneSource?: Product | null;
   defaultType?: 'own' | 'affiliate';
   categories: Category[];
   onClose: () => void;
@@ -150,6 +152,7 @@ function parseNum(val: string | number, fallback = 0): number {
 
 export function AdminProductEditor({
   initialProduct,
+  cloneSource = null,
   defaultType = 'own',
   categories,
   onClose,
@@ -158,75 +161,82 @@ export function AdminProductEditor({
   const { language, adminToken, showToast, exchangeRates, navigate } = useStore();
   const scrollContainerRef = useRef<HTMLFormElement | null>(null);
   const requestIdRef = useRef<string>(createRequestId());
+  const seed = initialProduct || cloneSource;
 
   const [productType, setProductType] = useState<'own' | 'affiliate'>(
-    initialProduct?.product_type || defaultType
+    seed?.product_type || defaultType
   );
-  const [name, setName] = useState(initialProduct?.name || '');
+  const [name, setName] = useState(
+    initialProduct
+      ? initialProduct.name
+      : cloneSource
+      ? `${cloneSource.name} (Copy)`
+      : ''
+  );
   const [productCode, setProductCode] = useState(initialProduct?.product_code || '');
   const [sku, setSku] = useState(initialProduct?.sku || '');
-  const [brand, setBrand] = useState(initialProduct?.brand || '');
-  const [manufacturer, setManufacturer] = useState(initialProduct?.manufacturer || '');
-  const [categoryId, setCategoryId] = useState<number>(initialProduct?.category_id || categories[0]?.id || 1);
-  const [subcategory, setSubcategory] = useState(initialProduct?.subcategory || '');
+  const [brand, setBrand] = useState(seed?.brand || '');
+  const [manufacturer, setManufacturer] = useState(seed?.manufacturer || '');
+  const [categoryId, setCategoryId] = useState<number>(seed?.category_id || categories[0]?.id || 1);
+  const [subcategory, setSubcategory] = useState(seed?.subcategory || '');
   const [countryOfOrigin, setCountryOfOrigin] = useState(
-    initialProduct?.country_of_origin || (language === 'bn' ? 'বাংলাদেশ' : 'Bangladesh')
+    seed?.country_of_origin || (language === 'bn' ? 'বাংলাদেশ' : 'Bangladesh')
   );
-  const [status, setStatus] = useState<'active' | 'draft' | 'out_of_stock'>(initialProduct?.status || 'active');
-  const [shortDescription, setShortDescription] = useState(initialProduct?.short_description || '');
-  const [fullDescription, setFullDescription] = useState(initialProduct?.full_description || '');
-  const [highlightsText, setHighlightsText] = useState((initialProduct?.highlights || []).join('\n'));
-  const [images, setImages] = useState<string[]>(initialProduct?.images || []);
+  const [status, setStatus] = useState<'active' | 'draft' | 'out_of_stock'>(seed?.status || 'active');
+  const [shortDescription, setShortDescription] = useState(seed?.short_description || '');
+  const [fullDescription, setFullDescription] = useState(seed?.full_description || '');
+  const [highlightsText, setHighlightsText] = useState((seed?.highlights || []).join('\n'));
+  const [images, setImages] = useState<string[]>(seed?.images || []);
   const [newImageUrl, setNewImageUrl] = useState('');
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
-  const [videoUrl, setVideoUrl] = useState(initialProduct?.video_url || '');
+  const [videoUrl, setVideoUrl] = useState(seed?.video_url || '');
 
   // Default ON for new products so newly uploaded products appear immediately everywhere
-  const [isFeatured, setIsFeatured] = useState(initialProduct ? initialProduct.is_featured : true);
-  const [isNewArrival, setIsNewArrival] = useState(initialProduct ? initialProduct.is_new_arrival : true);
-  const [isTrending, setIsTrending] = useState(initialProduct?.is_trending ?? false);
-  const [isBestSeller, setIsBestSeller] = useState(initialProduct?.is_best_seller ?? false);
-  const [isSpecialOffer, setIsSpecialOffer] = useState(initialProduct?.is_special_offer ?? false);
-  const [isRecommended, setIsRecommended] = useState(initialProduct ? initialProduct.is_recommended : true);
-  const [collectionTag, setCollectionTag] = useState(initialProduct?.collection_tag || '');
+  const [isFeatured, setIsFeatured] = useState(seed ? seed.is_featured : true);
+  const [isNewArrival, setIsNewArrival] = useState(seed ? seed.is_new_arrival : true);
+  const [isTrending, setIsTrending] = useState(seed?.is_trending ?? false);
+  const [isBestSeller, setIsBestSeller] = useState(seed?.is_best_seller ?? false);
+  const [isSpecialOffer, setIsSpecialOffer] = useState(seed?.is_special_offer ?? false);
+  const [isRecommended, setIsRecommended] = useState(seed ? seed.is_recommended : true);
+  const [collectionTag, setCollectionTag] = useState(seed?.collection_tag || '');
 
   // Base currency defaults to BDT (৳) for new uploads so entering 1081 shows ৳1,081 with zero inflation
-  const [productCurrency, setProductCurrency] = useState<string>(initialProduct?.currency || 'BDT');
+  const [productCurrency, setProductCurrency] = useState<string>(seed?.currency || 'BDT');
   const [originalPrice, setOriginalPrice] = useState(
-    initialProduct ? String(initialProduct.original_price) : ''
+    seed ? String(seed.original_price) : ''
   );
   const [sellingPrice, setSellingPrice] = useState(
-    initialProduct ? String(initialProduct.selling_price) : ''
+    seed ? String(seed.selling_price) : ''
   );
   const [salePrice, setSalePrice] = useState(
-    initialProduct ? String(initialProduct.sale_price) : ''
+    seed ? String(seed.sale_price) : ''
   );
-  const [wholesalePrice, setWholesalePrice] = useState(String(initialProduct?.wholesale_price ?? 0));
-  const [shippingCost, setShippingCost] = useState(String(initialProduct?.shipping_cost ?? 0));
-  const [taxInfo, setTaxInfo] = useState(initialProduct?.tax_info || '');
-  const [totalStock, setTotalStock] = useState(String(initialProduct?.total_stock ?? 20));
-  const [lowStockThreshold, setLowStockThreshold] = useState(String(initialProduct?.low_stock_threshold ?? 5));
+  const [wholesalePrice, setWholesalePrice] = useState(String(seed?.wholesale_price ?? 0));
+  const [shippingCost, setShippingCost] = useState(String(seed?.shipping_cost ?? 0));
+  const [taxInfo, setTaxInfo] = useState(seed?.tax_info || '');
+  const [totalStock, setTotalStock] = useState(String(seed?.total_stock ?? 20));
+  const [lowStockThreshold, setLowStockThreshold] = useState(String(seed?.low_stock_threshold ?? 5));
 
-  const [packageContents, setPackageContents] = useState(initialProduct?.package_contents || '');
-  const [numberOfPieces, setNumberOfPieces] = useState(String(initialProduct?.number_of_pieces ?? 1));
-  const [packageQuantity, setPackageQuantity] = useState(String(initialProduct?.package_quantity ?? 1));
-  const [packageLength, setPackageLength] = useState(initialProduct?.package_length || '');
-  const [packageWidth, setPackageWidth] = useState(initialProduct?.package_width || '');
-  const [packageHeight, setPackageHeight] = useState(initialProduct?.package_height || '');
-  const [packageWeight, setPackageWeight] = useState(initialProduct?.package_weight || '');
-  const [shippingWeight, setShippingWeight] = useState(initialProduct?.shipping_weight || '');
-  const [includedAccessories, setIncludedAccessories] = useState(initialProduct?.included_accessories || '');
+  const [packageContents, setPackageContents] = useState(seed?.package_contents || '');
+  const [numberOfPieces, setNumberOfPieces] = useState(String(seed?.number_of_pieces ?? 1));
+  const [packageQuantity, setPackageQuantity] = useState(String(seed?.package_quantity ?? 1));
+  const [packageLength, setPackageLength] = useState(seed?.package_length || '');
+  const [packageWidth, setPackageWidth] = useState(seed?.package_width || '');
+  const [packageHeight, setPackageHeight] = useState(seed?.package_height || '');
+  const [packageWeight, setPackageWeight] = useState(seed?.package_weight || '');
+  const [shippingWeight, setShippingWeight] = useState(seed?.shipping_weight || '');
+  const [includedAccessories, setIncludedAccessories] = useState(seed?.included_accessories || '');
 
-  const [affiliateUrl, setAffiliateUrl] = useState(initialProduct?.affiliate_url || '');
-  const [estimatedDelivery, setEstimatedDelivery] = useState(initialProduct?.estimated_delivery || '');
-  const [shippingInfo, setShippingInfo] = useState(initialProduct?.shipping_info || '');
-  const [returnPolicy, setReturnPolicy] = useState(initialProduct?.return_policy || '');
+  const [affiliateUrl, setAffiliateUrl] = useState(seed?.affiliate_url || '');
+  const [estimatedDelivery, setEstimatedDelivery] = useState(seed?.estimated_delivery || '');
+  const [shippingInfo, setShippingInfo] = useState(seed?.shipping_info || '');
+  const [returnPolicy, setReturnPolicy] = useState(seed?.return_policy || '');
 
-  const [colors, setColors] = useState<ProductColor[]>(initialProduct?.colors || []);
-  const [sizes, setSizes] = useState<ProductSize[]>(initialProduct?.sizes || []);
-  const [variations, setVariations] = useState<ProductVariation[]>(initialProduct?.variations || []);
+  const [colors, setColors] = useState<ProductColor[]>(seed?.colors || []);
+  const [sizes, setSizes] = useState<ProductSize[]>(seed?.sizes || []);
+  const [variations, setVariations] = useState<ProductVariation[]>(seed?.variations || []);
   const [specsList, setSpecsList] = useState<Array<{ key: string; value: string }>>(
-    Object.entries(initialProduct?.specs || {}).map(([key, value]) => ({ key, value }))
+    Object.entries(seed?.specs || {}).map(([key, value]) => ({ key, value }))
   );
 
   // Shoe range builder states
@@ -240,9 +250,109 @@ export function AdminProductEditor({
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadLabel, setUploadLabel] = useState('');
   const [saving, setSaving] = useState(false);
+  const [retryStatusText, setRetryStatusText] = useState('');
   const [errorReport, setErrorReport] = useState<UploadErrorReport | null>(null);
   const [verificationResult, setVerificationResult] = useState<ProductUploadVerification | null>(null);
   const [savedProductId, setSavedProductId] = useState<number | null>(initialProduct?.id ?? null);
+
+  const DRAFT_KEY = 'shopnexa_product_editor_draft_v1';
+
+  // Restore unsaved draft automatically for brand new uploads if user had a connection/page reload
+  useEffect(() => {
+    if (initialProduct || cloneSource) return;
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (!d || typeof d !== 'object') return;
+      if (typeof d.name === 'string' && d.name) setName(d.name);
+      if (d.productType === 'own' || d.productType === 'affiliate') setProductType(d.productType);
+      if (typeof d.productCode === 'string') setProductCode(d.productCode);
+      if (typeof d.sku === 'string') setSku(d.sku);
+      if (typeof d.brand === 'string') setBrand(d.brand);
+      if (typeof d.manufacturer === 'string') setManufacturer(d.manufacturer);
+      if (typeof d.categoryId === 'number' && d.categoryId > 0) setCategoryId(d.categoryId);
+      if (typeof d.subcategory === 'string') setSubcategory(d.subcategory);
+      if (typeof d.shortDescription === 'string') setShortDescription(d.shortDescription);
+      if (typeof d.fullDescription === 'string') setFullDescription(d.fullDescription);
+      if (typeof d.highlightsText === 'string') setHighlightsText(d.highlightsText);
+      if (Array.isArray(d.images) && d.images.length > 0) setImages(d.images);
+      if (typeof d.videoUrl === 'string') setVideoUrl(d.videoUrl);
+      if (typeof d.productCurrency === 'string') setProductCurrency(d.productCurrency);
+      if (typeof d.originalPrice === 'string') setOriginalPrice(d.originalPrice);
+      if (typeof d.sellingPrice === 'string') setSellingPrice(d.sellingPrice);
+      if (typeof d.salePrice === 'string') setSalePrice(d.salePrice);
+      if (typeof d.affiliateUrl === 'string') setAffiliateUrl(d.affiliateUrl);
+      if (typeof d.totalStock === 'string') setTotalStock(d.totalStock);
+    } catch {
+      // ignore corrupted draft
+    }
+  }, [initialProduct, cloneSource]);
+
+  // Auto-save new upload draft locally so mobile network drops never lose typed work
+  useEffect(() => {
+    if (initialProduct || cloneSource || verificationResult) return;
+    if (!name.trim() && images.length === 0 && !sellingPrice.trim() && !affiliateUrl.trim()) return;
+    try {
+      localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({
+          productType,
+          name,
+          productCode,
+          sku,
+          brand,
+          manufacturer,
+          categoryId,
+          subcategory,
+          shortDescription,
+          fullDescription,
+          highlightsText,
+          images,
+          videoUrl,
+          productCurrency,
+          originalPrice,
+          sellingPrice,
+          salePrice,
+          affiliateUrl,
+          totalStock,
+        })
+      );
+    } catch {
+      // ignore storage quota
+    }
+  }, [
+    initialProduct,
+    cloneSource,
+    verificationResult,
+    productType,
+    name,
+    productCode,
+    sku,
+    brand,
+    manufacturer,
+    categoryId,
+    subcategory,
+    shortDescription,
+    fullDescription,
+    highlightsText,
+    images,
+    videoUrl,
+    productCurrency,
+    originalPrice,
+    sellingPrice,
+    salePrice,
+    affiliateUrl,
+    totalStock,
+  ]);
+
+  const clearSavedDraft = () => {
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // ignore
+    }
+  };
 
   const variationStats = useMemo(() => {
     const availColors = colors.filter((c) => c.is_available && c.stock > 0).length;
@@ -289,12 +399,13 @@ export function AdminProductEditor({
     }
   };
 
-  // Upload a single file with XHR progress & explicit validation
-  const uploadSingleFile = (file: File, expectedKind: 'image' | 'video'): Promise<string> => {
+  // Upload a single file with XHR progress, explicit validation & automatic retry on transient network drops
+  const uploadSingleFileAttempt = (file: File, expectedKind: 'image' | 'video'): Promise<string> => {
     return new Promise((resolve, reject) => {
       if (!adminToken) {
         reject({
           field: 'auth',
+          fatal: true,
           error: tr(language, 'Admin session not found.', 'অ্যাডমিন সেশন পাওয়া যায়নি।'),
           fixHint: tr(language, 'Please sign in as admin again.', 'পুনরায় অ্যাডমিন হিসেবে লগইন করুন।'),
         });
@@ -303,6 +414,7 @@ export function AdminProductEditor({
       if (file.size === 0) {
         reject({
           field: expectedKind === 'video' ? 'video_url' : 'images',
+          fatal: true,
           error: tr(language, `"${file.name}" is empty (0 bytes).`, `"${file.name}" ফাইলটি খালি (0 বাইট)।`),
           fixHint: tr(language, 'Choose a valid non-empty file.', 'সঠিক ও কার্যকরী একটি ফাইল নির্বাচন করুন।'),
         });
@@ -311,6 +423,7 @@ export function AdminProductEditor({
       if (file.size > MAX_FILE_BYTES) {
         reject({
           field: expectedKind === 'video' ? 'video_url' : 'images',
+          fatal: true,
           error: tr(
             language,
             `"${file.name}" exceeds 20 MB (${(file.size / 1024 / 1024).toFixed(1)} MB).`,
@@ -324,6 +437,7 @@ export function AdminProductEditor({
       if (file.type && !allowedSet.has(file.type.toLowerCase())) {
         reject({
           field: expectedKind === 'video' ? 'video_url' : 'images',
+          fatal: true,
           error: tr(
             language,
             `"${file.name}" format (${file.type}) is not supported.`,
@@ -342,7 +456,7 @@ export function AdminProductEditor({
 
       const xhr = new XMLHttpRequest();
       xhr.open('POST', '/api/upload', true);
-      xhr.timeout = 60000;
+      xhr.timeout = 75000;
       xhr.setRequestHeader('Authorization', `Bearer ${adminToken}`);
 
       xhr.upload.onprogress = (evt) => {
@@ -357,8 +471,10 @@ export function AdminProductEditor({
           if (xhr.status >= 200 && xhr.status < 300 && data?.ok && data?.url) {
             resolve(data.url as string);
           } else {
+            const transient = xhr.status === 502 || xhr.status === 503 || xhr.status === 504 || xhr.status === 0;
             reject({
               field: data.field || (expectedKind === 'video' ? 'video_url' : 'images'),
+              fatal: !transient,
               code: data.code,
               error: data.error || tr(language, `File upload failed (status ${xhr.status}).`, `ফাইল আপলোড ব্যর্থ হয়েছে (কোড: ${xhr.status})।`),
               fixHint:
@@ -367,8 +483,10 @@ export function AdminProductEditor({
             });
           }
         } catch {
+          const transient = xhr.status >= 500 || xhr.status === 0;
           reject({
             field: expectedKind === 'video' ? 'video_url' : 'images',
+            fatal: !transient,
             error: tr(
               language,
               `Unexpected server response (status ${xhr.status}).`,
@@ -382,6 +500,7 @@ export function AdminProductEditor({
       xhr.onerror = () => {
         reject({
           field: 'network',
+          fatal: false,
           error: tr(language, 'Network disconnected during upload.', 'নেটওয়ার্ক বিচ্ছিন্ন হওয়ায় ফাইল আপলোড সম্পন্ন হয়নি।'),
           fixHint: tr(language, 'Check your internet connection and retry.', 'আপনার ইন্টারনেট সংযোগ পরীক্ষা করে পুনরায় ছবি আপলোড করুন।'),
         });
@@ -390,13 +509,29 @@ export function AdminProductEditor({
       xhr.ontimeout = () => {
         reject({
           field: 'network',
-          error: tr(language, 'Upload timed out after 60 seconds.', 'ফাইল আপলোড করতে ৬০ সেকেন্ডের বেশি সময় লেগেছে (সার্ভার টাইমআউট)।'),
+          fatal: false,
+          error: tr(language, 'Upload timed out after 75 seconds.', 'ফাইল আপলোড করতে ৭৫ সেকেন্ডের বেশি সময় লেগেছে (সার্ভার টাইমআউট)।'),
           fixHint: tr(language, 'Use a smaller file or check connection speed.', 'ছোট সাইজের ছবি ব্যবহার করুন অথবা ইন্টারনেট গতি পরীক্ষা করুন।'),
         });
       };
 
       xhr.send(fd);
     });
+  };
+
+  const uploadSingleFile = async (file: File, expectedKind: 'image' | 'video'): Promise<string> => {
+    let lastErr: any = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        return await uploadSingleFileAttempt(file, expectedKind);
+      } catch (err: any) {
+        lastErr = err;
+        if (err?.fatal || attempt === 3) throw err;
+        await fetch('/api/health', { cache: 'no-store' }).catch(() => null);
+        await new Promise((r) => setTimeout(r, attempt * 900));
+      }
+    }
+    throw lastErr;
   };
 
   const handleUploadMedia = async (
@@ -415,16 +550,17 @@ export function AdminProductEditor({
     try {
       let uploadedCount = 0;
       for (let i = 0; i < files.length; i++) {
-        const file = files[i];
+        const rawFile = files[i];
         setUploadLabel(
           tr(
             language,
-            `Uploading (${i + 1}/${files.length}): ${file.name}`,
-            `আপলোড হচ্ছে (${i + 1}/${files.length}): ${file.name}`
+            `Optimizing & uploading (${i + 1}/${files.length}): ${rawFile.name}`,
+            `অপ্টিমাইজ ও আপলোড হচ্ছে (${i + 1}/${files.length}): ${rawFile.name}`
           )
         );
         setUploadProgress(5);
-        const url = await uploadSingleFile(file, target === 'video' ? 'video' : 'image');
+        const preparedFile = target === 'video' ? rawFile : await optimizeProductImage(rawFile);
+        const url = await uploadSingleFile(preparedFile, target === 'video' ? 'video' : 'image');
 
         if (target === 'image') {
           setImages((prev) => (prev.includes(url) ? prev : [...prev, url]));
@@ -618,7 +754,36 @@ export function AdminProductEditor({
     setSpecsList((prev) => [...prev, ...additions]);
   };
 
-  const submitProduct = async () => {
+  const resetForNextProduct = () => {
+    requestIdRef.current = createRequestId();
+    setName('');
+    setProductCode('');
+    setSku('');
+    setShortDescription('');
+    setFullDescription('');
+    setHighlightsText('');
+    setImages([]);
+    setNewImageUrl('');
+    setBrokenImages({});
+    setVideoUrl('');
+    setOriginalPrice('');
+    setSellingPrice('');
+    setSalePrice('');
+    setAffiliateUrl('');
+    setColors([]);
+    setSizes([]);
+    setVariations([]);
+    setSpecsList([]);
+    setErrorReport(null);
+    setVerificationResult(null);
+    setSavedProductId(null);
+    setStatus('active');
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const submitProduct = async (keepAdding = false) => {
     if (saving) return;
     setErrorReport(null);
 
@@ -752,8 +917,7 @@ export function AdminProductEditor({
     }
 
     setSaving(true);
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 30000);
+    setRetryStatusText('');
 
     try {
       const specsObj: Record<string, string> = {};
@@ -812,6 +976,8 @@ export function AdminProductEditor({
         estimated_delivery: estimatedDelivery.trim(),
         shipping_info: shippingInfo.trim(),
         return_policy: returnPolicy.trim(),
+        tax_rate: initialProduct?.tax_rate ?? 0,
+        size_chart: initialProduct?.size_chart || [],
         specs: specsObj,
         colors: colors.map((c) => ({
           ...c,
@@ -840,16 +1006,64 @@ export function AdminProductEditor({
 
       const url = initialProduct ? `/api/admin/products/${initialProduct.id}` : '/api/admin/products';
       const method = initialProduct ? 'PUT' : 'POST';
+      const serializedBody = JSON.stringify(payload);
 
-      const res = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
+      let res: Response | null = null;
+      let lastFetchErr: any = null;
+      const MAX_SAVE_ATTEMPTS = 3;
+
+      for (let attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 60000);
+        try {
+          res = await fetch(url, {
+            method,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminToken}`,
+            },
+            body: serializedBody,
+            signal: controller.signal,
+            keepalive: false,
+          });
+          window.clearTimeout(timeoutId);
+
+          // Automatically retry on temporary proxy/gateway/wakeup responses
+          if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < MAX_SAVE_ATTEMPTS) {
+            setRetryStatusText(
+              tr(
+                language,
+                `Reconnecting to server (attempt ${attempt + 1}/${MAX_SAVE_ATTEMPTS})...`,
+                `সার্ভারের সাথে পুনরায় সংযোগ করা হচ্ছে (চেষ্টা ${attempt + 1}/${MAX_SAVE_ATTEMPTS})...`
+              )
+            );
+            await fetch('/api/health', { cache: 'no-store' }).catch(() => null);
+            await new Promise((r) => setTimeout(r, attempt * 1000));
+            continue;
+          }
+          break;
+        } catch (err: any) {
+          window.clearTimeout(timeoutId);
+          lastFetchErr = err;
+          if (attempt < MAX_SAVE_ATTEMPTS) {
+            setRetryStatusText(
+              tr(
+                language,
+                `Connection interrupted — auto-retrying (${attempt + 1}/${MAX_SAVE_ATTEMPTS})...`,
+                `সংযোগ সাময়িক বিচ্ছিন্ন হয়েছে — স্বয়ংক্রিয়ভাবে আবার চেষ্টা হচ্ছে (${attempt + 1}/${MAX_SAVE_ATTEMPTS})...`
+              )
+            );
+            await fetch('/api/health', { cache: 'no-store' }).catch(() => null);
+            await new Promise((r) => setTimeout(r, attempt * 1000));
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      if (!res) {
+        throw lastFetchErr || new Error('Network error');
+      }
 
       let data: any = null;
       try {
@@ -877,34 +1091,69 @@ export function AdminProductEditor({
         return;
       }
 
+      // Product is now safely saved in database! Clear local draft & isolate dashboard UI refresh
+      clearSavedDraft();
       setSavedProductId(data.id ?? initialProduct?.id ?? null);
-      if (data.verification) {
-        setVerificationResult(data.verification as ProductUploadVerification);
+
+      try {
+        await onSaved();
+      } catch {
+        // Non-blocking: product already persisted in DB; do not alarm user with save failure
       }
 
-      await onSaved();
-      const willShowOnMainPage = productType === 'own' && status !== 'draft';
+      const willShowOnMainPage = status !== 'draft';
       showToast(
         willShowOnMainPage
-          ? initialProduct
-            ? tr(language, 'Product updated & live on Main Page!', 'পণ্যটি আপডেট হয়ে মূল পেজে লাইভ আছে!')
-            : tr(language, 'New product published & live on Main Page!', 'নতুন পণ্যটি সফলভাবে প্রকাশিত হয়ে মূল পেজে চলে এসেছে!')
+          ? productType === 'affiliate'
+            ? initialProduct
+              ? tr(
+                  language,
+                  'Affiliate product updated & live on Website (Buy Now redirects to AliExpress)!',
+                  'অ্যাফিলিয়েট পণ্য আপডেট হয়ে ওয়েবসাইটে লাইভ আছে (Buy Now সরাসরি AliExpress-এ যাবে)!'
+                )
+              : tr(
+                  language,
+                  'AliExpress Affiliate product published & live on Website!',
+                  'AliExpress অ্যাফিলিয়েট পণ্য সফলভাবে প্রকাশিত হয়ে ওয়েবসাইটে লাইভ হয়েছে!'
+                )
+            : initialProduct
+            ? tr(language, 'Own product updated & live on Main Page!', 'নিজস্ব পণ্য আপডেট হয়ে মূল পেজে লাইভ আছে!')
+            : tr(language, 'Own product published & live on Main Page!', 'নিজস্ব পণ্যটি সফলভাবে প্রকাশিত হয়ে মূল পেজে চলে এসেছে!')
           : tr(
               language,
-              'Product saved in Admin only (Draft or Affiliate mode). Switch to Own Product + Active to show on Main Page.',
-              'পণ্যটি শুধু অ্যাডমিন ড্যাশবোর্ডে সেভ হয়েছে (খসড়া বা অ্যাফিলিয়েট মোড)। মূল পেজে দেখাতে "নিজস্ব পণ্য" এবং "সক্রিয়" করুন।'
+              'Product saved as Draft (Admin Only). Change Publish Status to Active to show on Website.',
+              'পণ্যটি খসড়া (Draft) হিসেবে সেভ হয়েছে। ওয়েবসাইটে দেখাতে স্ট্যাটাস "সক্রিয় (Active)" করুন।'
             ),
         'success'
       );
 
-      if (!data.verification) {
+      if (keepAdding && !initialProduct) {
+        resetForNextProduct();
+      } else if (data.verification) {
+        setVerificationResult(data.verification as ProductUploadVerification);
+      } else {
         onClose();
       }
     } catch (err: any) {
-      if (err?.name === 'AbortError') {
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      if (isOffline) {
         reportError(
           'network',
-          tr(language, 'Server timed out after 30 seconds.', 'সার্ভার থেকে উত্তর আসতে ৩০ সেকেন্ডের বেশি সময় লেগেছে (টাইমআউট)।'),
+          tr(
+            language,
+            'Your device appears offline. Your typed product details are safely saved as a local draft.',
+            'আপনার ডিভাইসে ইন্টারনেট সংযোগ বন্ধ রয়েছে। আপনার লেখা সব তথ্য নিরাপদে সংরক্ষিত আছে।'
+          ),
+          tr(
+            language,
+            'Turn on mobile data or Wi-Fi and click Retry Save.',
+            'মোবাইল ডেটা বা Wi-Fi চালু করে "আবার চেষ্টা করুন" বোতামে চাপ দিন।'
+          )
+        );
+      } else if (err?.name === 'AbortError') {
+        reportError(
+          'network',
+          tr(language, 'Server took too long to respond after multiple retries.', 'একাধিকবার চেষ্টা করার পরও সার্ভার থেকে উত্তর আসতে সময় বেশি লেগেছে।'),
           tr(
             language,
             'Check your internet connection and click Retry. None of your form data was lost.',
@@ -914,16 +1163,20 @@ export function AdminProductEditor({
       } else {
         reportError(
           'network',
-          tr(language, 'Network disconnected while saving product.', 'ইন্টারনেট বা সার্ভার সংযোগ বিচ্ছিন্ন হওয়ায় পণ্যটি সেভ করা যায়নি।'),
           tr(
             language,
-            'Reconnect and click Retry. Your entered fields remain intact.',
-            'সংযোগ পরীক্ষা করে "আবার চেষ্টা করুন" চাপ দিন। আপনার লেখা কোনো তথ্য হারায়নি।'
+            'Could not reach server after 3 automatic retries. Your entered details are safely preserved.',
+            'স্বয়ংক্রিয়ভাবে ৩ বার চেষ্টা করার পরও সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি। আপনার লেখা সব তথ্য অক্ষত আছে।'
+          ),
+          tr(
+            language,
+            'Wait a few seconds for your connection to stabilize and click Retry Save.',
+            'সংযোগ স্বাভাবিক হলে কয়েক সেকেন্ড পর "আবার চেষ্টা করুন" চাপ দিন।'
           )
         );
       }
     } finally {
-      window.clearTimeout(timeoutId);
+      setRetryStatusText('');
       setSaving(false);
     }
   };
@@ -942,6 +1195,8 @@ export function AdminProductEditor({
             <h2 className="font-display text-lg sm:text-2xl font-semibold text-white truncate">
               {initialProduct
                 ? `${tr(language, 'Edit Product:', 'পণ্য সম্পাদনা:')} ${initialProduct.name}`
+                : cloneSource
+                ? `${tr(language, 'Duplicate Product:', 'পণ্য কপি করে আপলোড:')} ${cloneSource.name}`
                 : tr(language, 'Upload New Product', 'নতুন পণ্য আপলোড করুন')}
             </h2>
             <p className="text-[11px] sm:text-xs text-[#E4C76B] font-mono tabular-nums mt-0.5 truncate">
@@ -1029,7 +1284,7 @@ export function AdminProductEditor({
                   <Home className="w-3.5 h-3.5" />
                   <span>{tr(language, 'View on Main Page', 'মূল পেজে দেখুন')}</span>
                 </button>
-                {savedProductId && status !== 'draft' && productType === 'own' && (
+                {savedProductId && status !== 'draft' && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1045,6 +1300,16 @@ export function AdminProductEditor({
               </div>
 
               <div className="flex flex-wrap gap-2.5">
+                {!initialProduct && (
+                  <button
+                    type="button"
+                    onClick={resetForNextProduct}
+                    className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{tr(language, 'Upload Another Product', 'আরেকটি পণ্য আপলোড করুন')}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setVerificationResult(null)}
@@ -1108,46 +1373,48 @@ export function AdminProductEditor({
               </div>
             )}
 
-            {/* Clear Main Page Visibility Status Indicator */}
-            {productType === 'own' && status !== 'draft' ? (
+            {/* Clear Storefront Visibility & Product System Indicator */}
+            {status === 'draft' ? (
+              <div className="bg-amber-950/60 border border-amber-500/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-100">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    {tr(
+                      language,
+                      'Publish Status is Draft — this product will stay hidden from public visitors until published.',
+                      'প্রকাশনার অবস্থা "খসড়া (Draft)" করা আছে — প্রকাশ না করা পর্যন্ত ওয়েবসাইটে দেখাবে না।'
+                    )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStatus('active')}
+                  className="px-3 py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold whitespace-nowrap transition-colors"
+                >
+                  {tr(language, 'Set Status to Active', 'স্ট্যাটাস সক্রিয় করুন')}
+                </button>
+              </div>
+            ) : productType === 'affiliate' ? (
+              <div className="bg-[#C9A227]/10 border border-[#C9A227]/70 px-4 py-2.5 flex items-center gap-2 text-xs text-[#F5E09B]">
+                <ExternalLink className="w-4 h-4 text-[#E4C76B] shrink-0" />
+                <span>
+                  {tr(
+                    language,
+                    'AliExpress Affiliate Mode: Live on Website. Clicking Buy Now redirects customers directly to your AliExpress link (never SHOPNEXA checkout).',
+                    'AliExpress অ্যাফিলিয়েট মোড: ওয়েবসাইটে লাইভ দেখাবে এবং ক্রেতা Buy Now-এ ক্লিক করলে সরাসরি আপনার AliExpress লিংকে চলে যাবে।'
+                  )}
+                </span>
+              </div>
+            ) : (
               <div className="bg-emerald-950/40 border border-emerald-600/50 px-4 py-2.5 flex items-center gap-2 text-xs text-emerald-200">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>
                   {tr(
                     language,
-                    'This product will appear LIVE on the Main Page immediately after saving.',
-                    'সেভ করার সাথে সাথেই এই পণ্যটি ওয়েবসাইটের মেইন পেজে সরাসরি দেখাবে।'
+                    'Own SHOPNEXA Product: Live on Website. Customers add to bag & purchase through SHOPNEXA Direct Checkout.',
+                    'নিজস্ব SHOPNEXA পণ্য: ওয়েবসাইটে লাইভ দেখাবে এবং ক্রেতা আপনার নিজের SHOPNEXA চেকআউটে অর্ডার করবেন।'
                   )}
                 </span>
-              </div>
-            ) : (
-              <div className="bg-amber-950/60 border border-amber-500/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-100">
-                <div className="flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <span>
-                    {productType === 'affiliate'
-                      ? tr(
-                          language,
-                          'Warning: Selling Type is set to Affiliate (Private Admin Vault) — it will NOT appear on the public Main Page!',
-                          'সতর্কতা: বিক্রয়ের ধরন "অ্যাফিলিয়েট পণ্য" করা আছে — এটি শুধু ড্যাশবোর্ডে থাকবে, ওয়েবসাইটের মেইন পেজে দেখাবে না!'
-                        )
-                      : tr(
-                          language,
-                          'Warning: Publish Status is Draft — it will NOT appear on the public Main Page!',
-                          'সতর্কতা: প্রকাশনার অবস্থা "খসড়া (Draft)" করা আছে — এটি মেইন পেজে দেখাবে না!'
-                        )}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProductType('own');
-                    setStatus('active');
-                  }}
-                  className="px-3 py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold whitespace-nowrap transition-colors"
-                >
-                  {tr(language, 'Make Live on Main Page', 'মেইন পেজে দেখাতে লাইভ করুন')}
-                </button>
               </div>
             )}
 
@@ -1156,6 +1423,98 @@ export function AdminProductEditor({
               <h3 className="text-sm font-semibold text-[#E4C76B] border-b border-zinc-800 pb-2">
                 {tr(language, '1. Basic Product Information', '১. পণ্যের মৌলিক তথ্য')}
               </h3>
+
+              {/* Prominent Two-System Product Type Switcher */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-zinc-900/70 border border-zinc-800 p-3">
+                <button
+                  type="button"
+                  onClick={() => setProductType('own')}
+                  className={`p-3 border text-left transition-colors ${
+                    productType === 'own'
+                      ? 'border-emerald-500 bg-emerald-950/40 text-white'
+                      : 'border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-zinc-500'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-xs sm:text-sm">
+                      {tr(language, 'My Own SHOPNEXA Product', 'নিজস্ব SHOPNEXA পণ্য')}
+                    </span>
+                    <span
+                      className={`text-[10px] font-mono uppercase px-1.5 py-0.5 border ${
+                        productType === 'own'
+                          ? 'border-emerald-400 text-emerald-300'
+                          : 'border-zinc-700 text-zinc-500'
+                      }`}
+                    >
+                      {productType === 'own' ? tr(language, 'Selected', 'নির্বাচিত') : 'OWN'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-400 mt-1">
+                    {tr(
+                      language,
+                      'Opens SHOPNEXA checkout, collects delivery address & saves orders in Admin.',
+                      'ক্রেতা SHOPNEXA চেকআউটে ঠিকানা দিয়ে অর্ডার করবেন এবং ড্যাশবোর্ডে সেভ হবে।'
+                    )}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setProductType('affiliate')}
+                  className={`p-3 border text-left transition-colors ${
+                    productType === 'affiliate'
+                      ? 'border-[#C9A227] bg-[#C9A227]/15 text-white'
+                      : 'border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-zinc-500'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-xs sm:text-sm">
+                      {tr(language, 'AliExpress Affiliate Product', 'AliExpress অ্যাফিলিয়েট পণ্য')}
+                    </span>
+                    <span
+                      className={`text-[10px] font-mono uppercase px-1.5 py-0.5 border ${
+                        productType === 'affiliate'
+                          ? 'border-[#C9A227] text-[#E4C76B]'
+                          : 'border-zinc-700 text-zinc-500'
+                      }`}
+                    >
+                      {productType === 'affiliate' ? tr(language, 'Selected', 'নির্বাচিত') : 'AFFILIATE'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-400 mt-1">
+                    {tr(
+                      language,
+                      'Stores your AliExpress affiliate URL. Buy Now redirects directly to AliExpress.',
+                      'আপনার AliExpress অ্যাফিলিয়েট লিংক সেভ থাকবে। Buy Now সরাসরি AliExpress-এ পাঠাবে।'
+                    )}
+                  </p>
+                </button>
+              </div>
+
+              {/* Immediate Affiliate Link Input when Affiliate Product is selected */}
+              {productType === 'affiliate' && (
+                <div className="bg-zinc-900 border border-[#C9A227]/70 p-4 space-y-2">
+                  <label className="block font-semibold text-[#E4C76B]">
+                    {tr(language, 'AliExpress Affiliate Link (Exact Tracking URL) *', 'AliExpress অ্যাফিলিয়েট লিংক (সম্পূর্ণ ট্র্যাকিং URL) *')}
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    value={affiliateUrl}
+                    onChange={(e) => setAffiliateUrl(e.target.value)}
+                    placeholder="https://s.click.aliexpress.com/e/..."
+                    className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2.5 font-mono focus:border-[#C9A227] focus:outline-none"
+                  />
+                  <p className="text-[11px] text-zinc-400">
+                    {tr(
+                      language,
+                      'Paste your full AliExpress affiliate link (https://...). Customers clicking Buy Now go directly to this URL.',
+                      'আপনার পূর্ণ AliExpress অ্যাফিলিয়েট লিংক দিন (https://...)। ক্রেতা Buy Now চাপলে সরাসরি এই লিংকে যাবে।'
+                    )}
+                  </p>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
@@ -1167,10 +1526,10 @@ export function AdminProductEditor({
                     className="w-full border border-zinc-700 px-3 py-2 bg-zinc-900 text-white font-semibold focus:border-[#C9A227] focus:outline-none"
                   >
                     <option value="own" className="bg-zinc-950 text-white">
-                      {tr(language, 'Own Product (Direct Storefront Checkout)', 'নিজস্ব পণ্য (SHOPNEXA সরাসরি চেকআউট)')}
+                      {tr(language, 'Own Product (SHOPNEXA Checkout)', 'নিজস্ব পণ্য (SHOPNEXA চেকআউট)')}
                     </option>
                     <option value="affiliate" className="bg-zinc-950 text-white">
-                      {tr(language, 'Affiliate Product (Partner Link)', 'অ্যাফিলিয়েট পণ্য (AliExpress লিংক)')}
+                      {tr(language, 'AliExpress Affiliate Product (Partner Link)', 'অ্যাফিলিয়েট পণ্য (AliExpress লিংক)')}
                     </option>
                   </select>
                 </div>
@@ -1345,7 +1704,7 @@ export function AdminProductEditor({
                 <p className="text-[11px] font-semibold text-[#E4C76B]">
                   {tr(
                     language,
-                    'Storefront Placement Sections (All active Own products automatically appear under Latest Uploads on the Main Page):',
+                    'Storefront Placement Sections (Active products automatically appear under Latest Uploads on the Main Page):',
                     'ওয়েবসাইটের কোন কোন অংশে দেখাবে (সকল সক্রিয় পণ্য মূল পেজের "সর্বশেষ আপলোড" অংশে সাথে সাথে দেখাবে):'
                   )}
                 </p>
@@ -1415,27 +1774,7 @@ export function AdminProductEditor({
               </div>
             </section>
 
-            {/* Affiliate Specific */}
-            {productType === 'affiliate' && (
-              <section className="bg-zinc-900 border border-[#C9A227]/50 p-4 space-y-3">
-                <h3 className="text-sm font-semibold text-white">
-                  {tr(language, 'AliExpress / Affiliate Link Settings', 'AliExpress / অ্যাফিলিয়েট লিংক সেটিংস')}
-                </h3>
-                <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Official AliExpress Tracking URL *', 'অফিশিয়াল AliExpress ট্র্যাকিং লিংক *')}
-                  </label>
-                  <input
-                    type="url"
-                    required
-                    value={affiliateUrl}
-                    onChange={(e) => setAffiliateUrl(e.target.value)}
-                    placeholder="https://s.click.aliexpress.com/e/..."
-                    className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
-                  />
-                </div>
-              </section>
-            )}
+
 
             {/* 2. Media Gallery & Video */}
             <section className="space-y-3">
@@ -2370,27 +2709,46 @@ export function AdminProductEditor({
             {/* Sticky Bottom Bar */}
             <div className="sticky bottom-0 bg-zinc-950 border-t border-zinc-800 pt-4 pb-1 flex flex-wrap items-center justify-between gap-3">
               <span className="text-[11px] text-zinc-400">
-                {tr(
-                  language,
-                  'Fill required (*) fields & add at least 1 image, then click Publish Product.',
-                  '* চিহ্নিত তথ্য ও অন্তত ১টি ছবি দিয়ে "পণ্য প্রকাশ করুন" চাপুন।'
+                {retryStatusText ? (
+                  <span className="text-[#E4C76B] font-semibold">{retryStatusText}</span>
+                ) : (
+                  tr(
+                    language,
+                    'Fill required (*) fields & add at least 1 image, then click Publish Product.',
+                    '* চিহ্নিত তথ্য ও অন্তত ১টি ছবি দিয়ে "পণ্য প্রকাশ করুন" চাপুন।'
+                  )
                 )}
               </span>
-              <div className="flex items-center gap-3 ml-auto">
+              <div className="flex flex-wrap items-center gap-3 ml-auto">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={() => {
+                    clearSavedDraft();
+                    onClose();
+                  }}
                   className="px-4 sm:px-5 py-2.5 border border-zinc-700 text-zinc-200 hover:border-zinc-500 hover:text-white font-semibold transition-colors"
                 >
                   {tr(language, 'Cancel', 'বাতিল করুন')}
                 </button>
+                {!initialProduct && (
+                  <button
+                    type="button"
+                    disabled={saving || mediaUploading}
+                    onClick={() => void submitProduct(true)}
+                    className="px-4 sm:px-5 py-2.5 border border-[#C9A227] text-[#E4C76B] hover:bg-[#C9A227]/15 disabled:opacity-60 font-semibold transition-colors"
+                  >
+                    {saving
+                      ? retryStatusText || tr(language, 'Saving...', 'সেভ হচ্ছে...')
+                      : tr(language, 'Save & Upload Next', 'সেভ করে আরেকটি দিন')}
+                  </button>
+                )}
                 <button
                   type="submit"
                   disabled={saving || mediaUploading}
                   className="px-5 sm:px-6 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-60 text-black font-semibold transition-colors"
                 >
                   {saving
-                    ? tr(language, 'Saving & Verifying...', 'সংরক্ষণ ও যাচাই হচ্ছে...')
+                    ? retryStatusText || tr(language, 'Saving & Verifying...', 'সংরক্ষণ ও যাচাই হচ্ছে...')
                     : mediaUploading
                     ? tr(language, 'Waiting for media upload...', 'ছবি আপলোড শেষ হওয়া পর্যন্ত অপেক্ষা করুন...')
                     : initialProduct

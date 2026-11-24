@@ -162,6 +162,19 @@ export function CheckoutView() {
     e.preventDefault();
     if (cart.length === 0) return;
 
+    const ownCartItems = cart.filter((i) => i.product.product_type === 'own');
+    if (ownCartItems.length !== cart.length || ownCartItems.length === 0) {
+      showToast(
+        tr(
+          language,
+          'Affiliate products must be purchased directly on AliExpress and cannot use SHOPNEXA checkout.',
+          'অ্যাফিলিয়েট পণ্য সরাসরি AliExpress থেকে কিনতে হবে, SHOPNEXA চেকআউটে নয়।'
+        ),
+        'error'
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       if (authToken && saveAddressToAccount && !address.id) {
