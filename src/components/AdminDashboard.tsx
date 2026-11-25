@@ -126,9 +126,17 @@ export function AdminDashboard() {
     disk_free_bytes: number | null;
     disk_total_bytes: number | null;
     storage_persistent?: boolean;
-    storage_mode?: 'persistent_disk' | 'ephemeral_render';
+    storage_mode?: 'persistent_disk' | 'ephemeral_render' | 'cloud_postgres';
     data_dir?: string;
     uploads_dir?: string;
+    cloud_db?: {
+      configured: boolean;
+      connected: boolean;
+      provider: string;
+      restored_on_boot: boolean;
+      last_sync_at: string | null;
+      last_error: string | null;
+    };
   } | null>(null);
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   const [prodSearch, setProdSearch] = useState('');
@@ -833,16 +841,16 @@ export function AdminDashboard() {
                 <span>
                   {tr(
                     language,
-                    'IMPORTANT: Ephemeral Free Hosting Detected — Local Disk Resets on Container Restart!',
-                    'জরুরি সতর্কতা: বর্তমান ফ্রি হোস্টিং সার্ভারে (Render Free) অস্থায়ী ডিস্ক চলছে!'
+                    'IMPORTANT: Render Free Disk Resets on Sleep/Restart — Connect Free Neon/Supabase Cloud DB!',
+                    'জরুরি সতর্কতা: Render Free ডিস্ক রিস্টার্ট হলে মুছে যায় — ফ্রি Neon/Supabase ক্লাউড ডাটাবেজ যুক্ত করুন!'
                   )}
                 </span>
               </div>
               <p className="text-red-100/90 leading-relaxed">
                 {tr(
                   language,
-                  'SHOPNEXA code has zero timers or auto-delete rules, but Render Free containers wipe local files whenever the server sleeps (~15–60 mins) or restarts. To keep products & images forever without disappearing: attach a Persistent Disk mounted at /var/data (DATA_DIR=/var/data), or download a Full Website ZIP (.zip) backup and restore anytime in Settings.',
-                  'SHOPNEXA-এর ভেতরে কোনো ১ ঘণ্টার টাইমার বা অটো-ডিলিট নেই; কিন্তু Render Free প্ল্যানে সার্ভার স্লিপ/রিস্টার্ট হলে (১৫–৬০ মিনিটে) ফ্রি কন্টেইনারের সব ফাইল মুছে যায়। পণ্য ও ছবি আজীবন স্থায়ী রাখতে Render-এ Persistent Disk (/var/data + DATA_DIR=/var/data) যুক্ত করুন অথবা Settings থেকে Full ZIP ব্যাকআপ নিয়ে রিস্টোর করুন।'
+                  'To keep every product & photo FOREVER for free even when Render sleeps or restarts: create a free PostgreSQL database on neon.tech or supabase.com, copy the connection string, and add it in Render → Environment as DATABASE_URL. Once set, products & images auto-sync and auto-restore permanently!',
+                  'সার্ভার ঘুমালেও বা রিস্টার্ট হলেও ফ্রি-তেই সব প্রোডাক্ট ও ছবি আজীবন স্থায়ী রাখতে neon.tech বা supabase.com-এ ফ্রি অ্যাকাউন্ট খুলে PostgreSQL লিংক কপি করুন এবং Render → Environment Variables-এ DATABASE_URL নামে সেভ করুন। এরপর থেকে রিস্টার্ট হলেও কোনো প্রোডাক্ট আর মুছবে না।'
                 )}
               </p>
             </div>
@@ -1150,16 +1158,29 @@ export function AdminDashboard() {
                   </div>
                 </div>
                 <div className="flex items-start gap-2.5">
-                  <Globe className={`w-4 h-4 shrink-0 mt-0.5 ${storageStats?.storage_persistent === false ? 'text-red-400' : 'text-[#E4C76B]'}`} />
+                  <Globe className={`w-4 h-4 shrink-0 mt-0.5 ${storageStats?.storage_persistent === false ? 'text-red-400' : storageStats?.storage_mode === 'cloud_postgres' ? 'text-emerald-400' : 'text-[#E4C76B]'}`} />
                   <div>
-                    <p className="text-[11px] text-zinc-400">{tr(language, 'Remaining Server Disk', 'অবশিষ্ট খালি স্টোরেজ')}</p>
-                    {storageStats?.storage_persistent === false ? (
+                    <p className="text-[11px] text-zinc-400">
+                      {storageStats?.storage_mode === 'cloud_postgres'
+                        ? tr(language, 'Permanent Cloud Storage', 'স্থায়ী ক্লাউড স্টোরেজ')
+                        : tr(language, 'Remaining Server Disk', 'অবশিষ্ট খালি স্টোরেজ')}
+                    </p>
+                    {storageStats?.storage_mode === 'cloud_postgres' ? (
+                      <>
+                        <p className="font-mono font-semibold text-emerald-300">
+                          {tr(language, 'Cloud PostgreSQL Active', 'ক্লাউড ডাটাবেজ সক্রিয়')}
+                        </p>
+                        <p className="text-[10px] text-emerald-300/90">
+                          {storageStats.cloud_db?.provider || tr(language, 'Auto-synced & permanent across restarts', 'অটো-সিঙ্ক চালু · রিস্টার্টেও মুছবে না')}
+                        </p>
+                      </>
+                    ) : storageStats?.storage_persistent === false ? (
                       <>
                         <p className="font-mono font-semibold text-red-300">
                           {tr(language, 'Temporary (Ephemeral)', 'অস্থায়ী (রিস্টার্টে মুছবে)')}
                         </p>
                         <p className="text-[10px] text-red-300/90">
-                          {tr(language, 'Attach Persistent Disk (/var/data)', 'স্থায়ী ডিস্ক /var/data যুক্ত করুন')}
+                          {tr(language, 'Set DATABASE_URL (Neon/Supabase) in Render', 'Render-এ DATABASE_URL (Neon/Supabase) দিন')}
                         </p>
                       </>
                     ) : (

@@ -27,6 +27,13 @@ import {
   hydrateOrder,
   restoreDatabaseFromFile,
   verifyProductUpload,
+  syncDatabaseToCloudNow,
+  scheduleCloudSync,
+  saveCloudMedia,
+  fetchCloudMedia,
+  deleteCloudMedia,
+  closeCloudSync,
+  getCloudStatus,
 } from './server/db.ts';
 import {
   attachOptionalAuth,
@@ -45,6 +52,9 @@ import { isGatewayEnvConfigured, verifyGatewayTransaction } from './server/payme
 import type { OrderStatus, PaymentMethod, PaymentStatus } from './src/types.ts';
 
 initDatabase();
+if (getCloudStatus().configured && !getCloudStatus().restoredOnBoot) {
+  void syncDatabaseToCloudNow(db, DB_PATH);
+}
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -52,6 +62,18 @@ const PORT = Number(process.env.PORT) || 3000;
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '20mb' }));
 app.use(attachOptionalAuth);
+
+// Auto-schedule cloud database snapshot sync whenever any mutating /api request completes
+app.use('/api', (req, res, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && req.path !== '/upload') {
+    res.on('finish', () => {
+      if (res.statusCode < 400) {
+        scheduleCloudSync(db, DB_PATH);
+      }
+    });
+  }
+  next();
+});
 
 // Lightweight gzip compression for GET JSON API responses > 2KB
 app.use('/api', (req, res, next) => {
@@ -89,6 +111,23 @@ app.use('/uploads', express.static(UPLOADS_DIR, staticUploadOpts));
 if (UPLOADS_DIR !== LEGACY_UPLOADS_DIR && fs.existsSync(LEGACY_UPLOADS_DIR)) {
   app.use('/uploads', express.static(LEGACY_UPLOADS_DIR, staticUploadOpts));
 }
+app.get('/uploads/:filename', async (req, res, next) => {
+  const filename = path.basename(String(req.params.filename || ''));
+  if (!filename) {
+    next();
+    return;
+  }
+  const cloudFile = await fetchCloudMedia(filename, UPLOADS_DIR);
+  if (!cloudFile) {
+    next();
+    return;
+  }
+  res
+    .status(200)
+    .set('Content-Type', cloudFile.mimeType)
+    .set('Cache-Control', 'public, max-age=2592000, immutable')
+    .send(cloudFile.data);
+});
 
 const ALLOWED_MIME = new Set([
   'image/jpeg',
@@ -344,7 +383,7 @@ app.post('/api/upload', requireAuth, (req, res) => {
     return;
   }
 
-  upload.single('file')(req, res, (uploadErr: unknown) => {
+  upload.single('file')(req, res, async (uploadErr: unknown) => {
     if (uploadErr) {
       logServerError('/api/upload MULTER', uploadErr);
       if (uploadErr instanceof multer.MulterError) {
@@ -417,12 +456,15 @@ app.post('/api/upload', requireAuth, (req, res) => {
       return;
     }
 
+    const cloudSaved = await saveCloudMedia(req.file.filename, savedPath, req.file.mimetype);
+
     res.json({
       ok: true,
       url: `/uploads/${req.file.filename}`,
       filename: req.file.filename,
       size: req.file.size,
       mimetype: req.file.mimetype,
+      cloud_saved: cloudSaved,
     });
   });
 });
@@ -1869,10 +1911,12 @@ function cleanupUnusedMediaUrls(candidateUrls: string[]): number {
 
   const stillReferenced = collectReferencedUploadFilenames();
   let removed = 0;
+  const removedNames: string[] = [];
   const dirsToCheck = UPLOADS_DIR === LEGACY_UPLOADS_DIR ? [UPLOADS_DIR] : [UPLOADS_DIR, LEGACY_UPLOADS_DIR];
 
   for (const fname of candidates) {
     if (!fname || fname === '.' || fname === '..' || stillReferenced.has(fname)) continue;
+    removedNames.push(fname);
     for (const baseDir of dirsToCheck) {
       const resolved = path.resolve(baseDir, fname);
       if (!resolved.startsWith(baseDir + path.sep)) continue;
@@ -1885,6 +1929,9 @@ function cleanupUnusedMediaUrls(candidateUrls: string[]): number {
         // ignore unlink errors
       }
     }
+  }
+  if (removedNames.length > 0) {
+    void deleteCloudMedia(removedNames);
   }
   return removed;
 }
@@ -1909,6 +1956,7 @@ app.get('/api/admin/storage-stats', requireAdmin, (_req, res) => {
     };
 
   const snap = getStorageSnapshot();
+  const cloud = getCloudStatus();
   res.json({
     ...counts,
     product_limit: null,
@@ -1928,6 +1976,14 @@ app.get('/api/admin/storage-stats', requireAdmin, (_req, res) => {
     storage_mode: snap.persistence.mode,
     data_dir: snap.persistence.dataDir,
     uploads_dir: UPLOADS_DIR,
+    cloud_db: {
+      configured: cloud.configured,
+      connected: cloud.connected,
+      provider: cloud.provider,
+      restored_on_boot: cloud.restoredOnBoot,
+      last_sync_at: cloud.lastSyncAt,
+      last_error: cloud.lastError,
+    },
   });
 });
 
@@ -2295,7 +2351,7 @@ function validateProductInput(
   };
 }
 
-app.post('/api/admin/products', requireAdmin, (req, res) => {
+app.post('/api/admin/products', requireAdmin, async (req, res) => {
   try {
     const b = req.body || {};
     const requestId = sanitizeString(b.request_id, 80);
@@ -2454,7 +2510,8 @@ app.post('/api/admin/products', requireAdmin, (req, res) => {
     });
 
     checkpointDatabase('PASSIVE');
-    res.status(201).json({ ...created, verification });
+    const cloudSynced = await syncDatabaseToCloudNow(db, DB_PATH);
+    res.status(201).json({ ...created, verification, cloud_synced: cloudSynced });
   } catch (err: any) {
     logServerError('/api/admin/products POST', err);
     const rawMsg = err instanceof Error ? err.message : '';
@@ -2480,7 +2537,7 @@ app.post('/api/admin/products', requireAdmin, (req, res) => {
   }
 });
 
-app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
+app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const existing = getProductById(id);
@@ -2608,7 +2665,8 @@ app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
     });
 
     checkpointDatabase('PASSIVE');
-    res.json({ ...updated, verification });
+    const cloudSynced = await syncDatabaseToCloudNow(db, DB_PATH);
+    res.json({ ...updated, verification, cloud_synced: cloudSynced });
   } catch (err: any) {
     logServerError('/api/admin/products PUT', err);
     productError(
@@ -2646,7 +2704,7 @@ app.post('/api/admin/products/bulk-status', requireAdmin, (req, res) => {
   }
 });
 
-app.post('/api/admin/products/bulk-delete', requireAdmin, (req, res) => {
+app.post('/api/admin/products/bulk-delete', requireAdmin, async (req, res) => {
   try {
     const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
     const ids = Array.from(
@@ -2709,6 +2767,7 @@ app.post('/api/admin/products/bulk-delete', requireAdmin, (req, res) => {
     })();
 
     const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
+    await syncDatabaseToCloudNow(db, DB_PATH);
     res.json({
       success: true,
       deletedCount: deletedIds.length,
@@ -2722,7 +2781,7 @@ app.post('/api/admin/products/bulk-delete', requireAdmin, (req, res) => {
   }
 });
 
-app.delete('/api/admin/products/all', requireAdmin, (_req, res) => {
+app.delete('/api/admin/products/all', requireAdmin, async (_req, res) => {
   try {
     const candidateUrls: string[] = [];
     for (const row of db.prepare(`SELECT images_json, video_url FROM products WHERE id NOT IN (SELECT DISTINCT product_id FROM order_items)`).all() as any[]) {
@@ -2745,6 +2804,7 @@ app.delete('/api/admin/products/all', requireAdmin, (_req, res) => {
       return { deletedCount: del.changes, remainingCount: remaining };
     })();
     const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
+    await syncDatabaseToCloudNow(db, DB_PATH);
     res.json({ success: true, ...result, cleanedMediaCount });
   } catch (err) {
     logServerError('/api/admin/products/all DELETE', err);
@@ -2752,7 +2812,7 @@ app.delete('/api/admin/products/all', requireAdmin, (_req, res) => {
   }
 });
 
-app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const existing = getProductById(id);
@@ -2777,6 +2837,7 @@ app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
     db.prepare(`DELETE FROM products WHERE id = ?`).run(id);
     const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
     checkpointDatabase('PASSIVE');
+    await syncDatabaseToCloudNow(db, DB_PATH);
     res.json({ success: true, deletedId: id, cleanedMediaCount });
   } catch (err) {
     logServerError('/api/admin/products DELETE', err);
@@ -3152,7 +3213,7 @@ app.get('/api/admin/backup', (req, res) => {
 });
 
 app.post('/api/admin/restore-backup', requireAdmin, (req, res) => {
-  backupUpload.single('database')(req, res, (uploadErr: unknown) => {
+  backupUpload.single('database')(req, res, async (uploadErr: unknown) => {
     if (uploadErr) {
       const msg = uploadErr instanceof Error ? uploadErr.message : 'Invalid backup file upload';
       res.status(400).json({ error: msg });
@@ -3194,12 +3255,15 @@ app.post('/api/admin/restore-backup', requireAdmin, (req, res) => {
           if (!normalizedName.startsWith('uploads/')) continue;
           const relSub = normalizedName.slice('uploads/'.length);
           if (!relSub || relSub.includes('..')) continue;
-          const destPath = path.resolve(UPLOADS_DIR, path.basename(relSub));
+          const fileBase = path.basename(relSub);
+          const destPath = path.resolve(UPLOADS_DIR, fileBase);
           if (!destPath.startsWith(uploadsBase)) continue;
           fs.writeFileSync(destPath, entry.getData());
+          await saveCloudMedia(fileBase, destPath);
           restoredImagesCount += 1;
         }
         checkpointDatabase('TRUNCATE');
+        await syncDatabaseToCloudNow(db, DB_PATH);
         res.json({
           success: true,
           restoredTables: result.restoredTables,
@@ -3211,6 +3275,7 @@ app.post('/api/admin/restore-backup', requireAdmin, (req, res) => {
 
       const result = restoreDatabaseFromFile(uploadedPath);
       checkpointDatabase('TRUNCATE');
+      await syncDatabaseToCloudNow(db, DB_PATH);
       res.json({
         success: true,
         restoredTables: result.restoredTables,
@@ -3432,7 +3497,13 @@ app.delete('/api/admin/blocked-gmails/:id', requireAdmin, (req, res) => {
 });
 
 app.get(['/health', '/api/health'], (_req, res) => {
-  res.status(200).json({ status: 'ok', service: 'SHOPNEXA ROBI HUB' });
+  const cloud = getCloudStatus();
+  res.status(200).json({
+    status: 'ok',
+    service: 'SHOPNEXA ROBI HUB',
+    cloud_configured: cloud.configured,
+    cloud_connected: cloud.connected,
+  });
 });
 
 function resolvePublicBaseUrl(req: express.Request): string {
@@ -3701,9 +3772,11 @@ async function startServer(): Promise<void> {
     keepAliveTimer.unref();
   }
 
-  const gracefulShutdown = () => {
+  const gracefulShutdown = async () => {
     if (keepAliveTimer) clearInterval(keepAliveTimer);
     checkpointDatabase('TRUNCATE');
+    await syncDatabaseToCloudNow(db, DB_PATH).catch(() => false);
+    await closeCloudSync().catch(() => null);
     try {
       db.close();
     } catch {
@@ -3715,8 +3788,8 @@ async function startServer(): Promise<void> {
     setTimeout(() => process.exit(0), 2000).unref();
   };
 
-  process.once('SIGTERM', gracefulShutdown);
-  process.once('SIGINT', gracefulShutdown);
+  process.once('SIGTERM', () => void gracefulShutdown());
+  process.once('SIGINT', () => void gracefulShutdown());
 }
 
 void startServer();

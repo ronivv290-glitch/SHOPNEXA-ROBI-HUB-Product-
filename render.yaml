@@ -15,5 +15,9 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # Add your free Neon (neon.tech) or Supabase (supabase.com) PostgreSQL URL in Render Environment Variables
+      # so products, orders, settings & uploaded photos NEVER wipe on Render Free sleep or restarts:
+      # - key: DATABASE_URL
+      #   sync: false
       # - key: DATA_DIR
       #   value: /var/data

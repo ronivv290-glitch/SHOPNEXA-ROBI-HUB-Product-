@@ -1,6 +1,17 @@
+import 'dotenv/config';
 import Database from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
+import {
+  restoreCloudBeforeDbOpen,
+  syncDatabaseToCloudNow,
+  scheduleCloudSync,
+  saveCloudMedia,
+  fetchCloudMedia,
+  deleteCloudMedia,
+  closeCloudSync,
+  getCloudStatus,
+} from './cloudSync.ts';
 import type {
   Category,
   Product,
@@ -14,6 +25,16 @@ import type {
   VerificationCheck,
   ProductUploadVerification,
 } from '../src/types.ts';
+
+export {
+  syncDatabaseToCloudNow,
+  scheduleCloudSync,
+  saveCloudMedia,
+  fetchCloudMedia,
+  deleteCloudMedia,
+  closeCloudSync,
+  getCloudStatus,
+};
 
 function resolveDataDir(): string {
   if (process.env.DATA_DIR && process.env.DATA_DIR.trim()) {
@@ -46,6 +67,10 @@ if (!fs.existsSync(UPLOADS_DIR)) {
 }
 
 export const DB_PATH = path.join(DATA_DIR, 'shopnexa.db');
+
+// Restore permanent cloud database & media from external PostgreSQL (Neon / Supabase) before opening SQLite
+await restoreCloudBeforeDbOpen(DB_PATH, UPLOADS_DIR);
+
 export const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
 db.pragma('synchronous = NORMAL');
@@ -64,10 +89,20 @@ export function checkpointDatabase(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): vo
 
 export function getPersistenceInfo(): {
   persistent: boolean;
-  mode: 'persistent_disk' | 'ephemeral_render';
+  mode: 'persistent_disk' | 'ephemeral_render' | 'cloud_postgres';
   dataDir: string;
   uploadsDir: string;
 } {
+  const cloud = getCloudStatus();
+  if (cloud.configured && cloud.connected) {
+    return {
+      persistent: true,
+      mode: 'cloud_postgres',
+      dataDir: DATA_DIR,
+      uploadsDir: UPLOADS_DIR,
+    };
+  }
+
   const onRender = Boolean(
     process.env.RENDER ||
       process.env.RENDER_SERVICE_ID ||
