@@ -7,6 +7,7 @@ import zlib from 'zlib';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { ZipArchive, type ArchiverError } from 'archiver';
+import AdmZip from 'adm-zip';
 import { createServer as createViteServer } from 'vite';
 import {
   db,
@@ -15,6 +16,8 @@ import {
   UPLOADS_DIR,
   LEGACY_UPLOADS_DIR,
   initDatabase,
+  checkpointDatabase,
+  getPersistenceInfo,
   getAllProducts,
   getProductById,
   getSiteSettings,
@@ -124,17 +127,19 @@ if (!fs.existsSync(TMP_RESTORE_DIR)) {
 const backupUpload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, TMP_RESTORE_DIR),
-    filename: (_req, _file, cb) => {
-      cb(null, `restore-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.db`);
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '').toLowerCase();
+      const safeExt = ext === '.zip' ? '.zip' : '.db';
+      cb(null, `restore-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${safeExt}`);
     },
   }),
-  limits: { fileSize: 50 * 1024 * 1024 },
+  limits: { fileSize: 500 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
-    if (!ext || ext === '.db' || ext === '.sqlite' || ext === '.sqlite3') {
+    if (!ext || ext === '.db' || ext === '.sqlite' || ext === '.sqlite3' || ext === '.zip') {
       cb(null, true);
     } else {
-      cb(new Error('Please select a valid .db SQLite backup file'));
+      cb(new Error('Please select a valid .db SQLite or .zip SHOPNEXA backup file'));
     }
   },
 });
@@ -1780,12 +1785,19 @@ function getStorageSnapshot() {
     // ignore stat failure
   }
 
+  const persistence = getPersistenceInfo();
   let diskFreeBytes: number | null = null;
   let diskTotalBytes: number | null = null;
+  let hostFreeBytes: number | null = null;
+  let hostTotalBytes: number | null = null;
   try {
     const statfs = fs.statfsSync(DATA_DIR);
-    diskFreeBytes = Number(statfs.bavail) * Number(statfs.bsize);
-    diskTotalBytes = Number(statfs.blocks) * Number(statfs.bsize);
+    hostFreeBytes = Number(statfs.bavail) * Number(statfs.bsize);
+    hostTotalBytes = Number(statfs.blocks) * Number(statfs.bsize);
+    if (persistence.persistent) {
+      diskFreeBytes = hostFreeBytes;
+      diskTotalBytes = hostTotalBytes;
+    }
   } catch {
     // statfsSync may be unsupported on some containers
   }
@@ -1794,8 +1806,12 @@ function getStorageSnapshot() {
     mediaFilesCount,
     mediaBytes,
     dbBytes,
+    usedBytes: mediaBytes + dbBytes,
     diskFreeBytes,
     diskTotalBytes,
+    hostFreeBytes,
+    hostTotalBytes,
+    persistence,
   };
 }
 
@@ -1897,12 +1913,20 @@ app.get('/api/admin/storage-stats', requireAdmin, (_req, res) => {
     ...counts,
     product_limit: null,
     unlimited_products: true,
+    unlimited_images: true,
+    no_expiration: true,
+    auto_delete_timer: false,
+    lifetime_policy: 'permanent_until_manual_delete',
     max_file_size_mb: 20,
     media_files_count: snap.mediaFilesCount,
     media_bytes: snap.mediaBytes,
     db_bytes: snap.dbBytes,
+    used_bytes: snap.usedBytes,
     disk_free_bytes: snap.diskFreeBytes,
     disk_total_bytes: snap.diskTotalBytes,
+    storage_persistent: snap.persistence.persistent,
+    storage_mode: snap.persistence.mode,
+    data_dir: snap.persistence.dataDir,
     uploads_dir: UPLOADS_DIR,
   });
 });
@@ -1940,15 +1964,22 @@ app.get('/api/admin/upload-diagnostics', requireAdmin, (_req, res) => {
     ok: dbConnected && uploadsWritable && categoriesCount > 0,
     db_connected: dbConnected,
     uploads_writable: uploadsWritable,
+    storage_persistent: snap.persistence.persistent,
+    storage_mode: snap.persistence.mode,
+    no_expiration: true,
+    auto_delete_timer: false,
     max_file_size_mb: 20,
     unlimited_products: true,
+    unlimited_images: true,
     categories_count: categoriesCount,
     products_count: productsCount,
     recent_upload_errors: recentUploadErrors,
     media_files_count: snap.mediaFilesCount,
     media_bytes: snap.mediaBytes,
     db_bytes: snap.dbBytes,
+    used_bytes: snap.usedBytes,
     disk_free_bytes: snap.diskFreeBytes,
+    disk_total_bytes: snap.diskTotalBytes,
     supported_formats: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'],
   });
 });
@@ -2422,6 +2453,7 @@ app.post('/api/admin/products', requireAdmin, (req, res) => {
       expectedStatus: v.status,
     });
 
+    checkpointDatabase('PASSIVE');
     res.status(201).json({ ...created, verification });
   } catch (err: any) {
     logServerError('/api/admin/products POST', err);
@@ -2575,6 +2607,7 @@ app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
       expectedStatus: v.status,
     });
 
+    checkpointDatabase('PASSIVE');
     res.json({ ...updated, verification });
   } catch (err: any) {
     logServerError('/api/admin/products PUT', err);
@@ -2743,6 +2776,7 @@ app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
 
     db.prepare(`DELETE FROM products WHERE id = ?`).run(id);
     const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
+    checkpointDatabase('PASSIVE');
     res.json({ success: true, deletedId: id, cleanedMediaCount });
   } catch (err) {
     logServerError('/api/admin/products DELETE', err);
@@ -3125,19 +3159,62 @@ app.post('/api/admin/restore-backup', requireAdmin, (req, res) => {
       return;
     }
     if (!req.file) {
-      res.status(400).json({ error: 'Please select a .db backup file to restore' });
+      res.status(400).json({ error: 'Please select a .db or .zip backup file to restore' });
       return;
     }
     const uploadedPath = path.resolve(req.file.path);
+    const extractedTempFiles: string[] = [];
     try {
       if (!uploadedPath.startsWith(TMP_RESTORE_DIR + path.sep)) {
         res.status(400).json({ error: 'Invalid upload file path' });
         return;
       }
+
+      const origExt = path.extname(req.file.originalname || uploadedPath).toLowerCase();
+      if (origExt === '.zip') {
+        const zip = new AdmZip(uploadedPath);
+        const entries = zip.getEntries();
+        const dbEntry = entries.find(
+          (e) => !e.isDirectory && (e.entryName === 'data/shopnexa.db' || e.entryName.endsWith('/shopnexa.db') || e.entryName === 'shopnexa.db')
+        );
+        if (!dbEntry) {
+          res.status(400).json({ error: 'ZIP archive does not contain data/shopnexa.db' });
+          return;
+        }
+        const tempDbPath = path.join(TMP_RESTORE_DIR, `zip-db-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.db`);
+        fs.writeFileSync(tempDbPath, dbEntry.getData());
+        extractedTempFiles.push(tempDbPath);
+
+        const result = restoreDatabaseFromFile(tempDbPath);
+        let restoredImagesCount = 0;
+        const uploadsBase = path.resolve(UPLOADS_DIR) + path.sep;
+        for (const entry of entries) {
+          if (entry.isDirectory) continue;
+          const normalizedName = entry.entryName.replace(/\\/g, '/').replace(/^\/+/, '');
+          if (!normalizedName.startsWith('uploads/')) continue;
+          const relSub = normalizedName.slice('uploads/'.length);
+          if (!relSub || relSub.includes('..')) continue;
+          const destPath = path.resolve(UPLOADS_DIR, path.basename(relSub));
+          if (!destPath.startsWith(uploadsBase)) continue;
+          fs.writeFileSync(destPath, entry.getData());
+          restoredImagesCount += 1;
+        }
+        checkpointDatabase('TRUNCATE');
+        res.json({
+          success: true,
+          restoredTables: result.restoredTables,
+          restoredImagesCount,
+          counts: result.counts,
+        });
+        return;
+      }
+
       const result = restoreDatabaseFromFile(uploadedPath);
+      checkpointDatabase('TRUNCATE');
       res.json({
         success: true,
         restoredTables: result.restoredTables,
+        restoredImagesCount: 0,
         counts: result.counts,
       });
     } catch (err) {
@@ -3145,12 +3222,14 @@ app.post('/api/admin/restore-backup', requireAdmin, (req, res) => {
       const message = err instanceof Error ? err.message : 'Database restore failed';
       res.status(400).json({ error: message });
     } finally {
-      try {
-        if (fs.existsSync(uploadedPath)) {
-          fs.unlinkSync(uploadedPath);
+      for (const tmp of [uploadedPath, ...extractedTempFiles]) {
+        try {
+          if (fs.existsSync(tmp)) {
+            fs.unlinkSync(tmp);
+          }
+        } catch {
+          // ignore temp cleanup failure
         }
-      } catch {
-        // ignore temp cleanup failure
       }
     }
   });
@@ -3394,7 +3473,9 @@ app.get(/^\/+robots\.txt$/i, (req, res) => {
   const rules = [
     'Allow: /',
     'Allow: /sitemap.xml',
+    'Allow: /uploads/',
     'Allow: /api/store/',
+    'Allow: /api/reviews/',
     'Allow: /api/exchange-rates',
     'Disallow: /api/admin/',
     'Disallow: /api/auth/',
@@ -3408,7 +3489,7 @@ app.get(/^\/+robots\.txt$/i, (req, res) => {
   ].join('\n');
   res
     .status(200)
-    .set('Cache-Control', 'no-cache, no-store, must-revalidate')
+    .set('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600')
     .type('text/plain; charset=utf-8')
     .send(
       `User-agent: Googlebot\n${rules}\n\n` +
@@ -3596,6 +3677,22 @@ async function startServer(): Promise<void> {
   httpServer.keepAliveTimeout = 65_000;
   httpServer.headersTimeout = 66_000;
   httpServer.requestTimeout = 120_000;
+
+  const gracefulShutdown = () => {
+    checkpointDatabase('TRUNCATE');
+    try {
+      db.close();
+    } catch {
+      // ignore close errors
+    }
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+
+  process.once('SIGTERM', gracefulShutdown);
+  process.once('SIGINT', gracefulShutdown);
 }
 
 void startServer();

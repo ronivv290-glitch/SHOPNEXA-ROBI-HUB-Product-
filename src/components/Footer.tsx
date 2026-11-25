@@ -113,7 +113,14 @@ export function Footer() {
           <div className="space-y-2.5 text-zinc-400">
             <div className="flex items-start gap-2">
               <Mail className="w-4 h-4 text-[#C9A227] shrink-0 mt-0.5" />
-              <span>{settings?.contact_email || 'support@shopnexa.global'}</span>
+              <a
+                href={`mailto:${settings?.contact_email && settings.contact_email !== 'support@shopnexa.global' ? settings.contact_email : 'shopnexamarketplace@gmail.com'}`}
+                className="hover:text-[#E4C76B] transition-colors break-all"
+              >
+                {settings?.contact_email && settings.contact_email !== 'support@shopnexa.global'
+                  ? settings.contact_email
+                  : 'shopnexamarketplace@gmail.com'}
+              </a>
             </div>
             <div className="flex items-start gap-2">
               <MapPin className="w-4 h-4 text-[#C9A227] shrink-0 mt-0.5" />

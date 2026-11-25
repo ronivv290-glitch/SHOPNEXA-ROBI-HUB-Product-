@@ -49,18 +49,19 @@ interface UploadErrorReport {
   fixHint: string;
 }
 
-const CLOTHING_PRESETS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
-const WEIGHT_VOLUME_PRESETS = ['250g', '500g', '1kg', '2kg', '500ml', '1L'];
-const GENERAL_PRESETS = ['Small', 'Medium', 'Large', 'Extra Large', 'Free Size'];
-
 const COUNTRY_QUICK_OPTIONS: Array<{ value: string; en: string; bn: string }> = [
   { value: 'Bangladesh', en: 'Bangladesh', bn: 'বাংলাদেশ' },
   { value: 'China', en: 'China', bn: 'চীন' },
   { value: 'India', en: 'India', bn: 'ভারত' },
   { value: 'Turkey', en: 'Turkey', bn: 'তুরস্ক' },
   { value: 'Vietnam', en: 'Vietnam', bn: 'ভিয়েতনাম' },
-  { value: 'United States', en: 'United States', bn: 'যুক্তরাষ্ট্র' },
-  { value: 'United Kingdom', en: 'United Kingdom', bn: 'যুক্তরাজ্য' },
+  { value: 'Europe', en: 'Europe (EU)', bn: 'ইউরোপ (EU)' },
+  { value: 'United States', en: 'United States (US)', bn: 'যুক্তরাষ্ট্র (US)' },
+  { value: 'United Kingdom', en: 'United Kingdom (UK)', bn: 'যুক্তরাজ্য (UK)' },
+  { value: 'Japan', en: 'Japan', bn: 'জাপান' },
+  { value: 'South Korea', en: 'South Korea', bn: 'দক্ষিণ কোরিয়া' },
+  { value: 'Thailand', en: 'Thailand', bn: 'থাইল্যান্ড' },
+  { value: 'Malaysia', en: 'Malaysia', bn: 'মালয়েশিয়া' },
   { value: 'United Arab Emirates', en: 'UAE', bn: 'সংযুক্ত আরব আমিরাত' },
   { value: 'International', en: 'International', bn: 'আন্তর্জাতিক' },
 ];
@@ -179,9 +180,7 @@ export function AdminProductEditor({
   const [manufacturer, setManufacturer] = useState(seed?.manufacturer || '');
   const [categoryId, setCategoryId] = useState<number>(seed?.category_id || categories[0]?.id || 1);
   const [subcategory, setSubcategory] = useState(seed?.subcategory || '');
-  const [countryOfOrigin, setCountryOfOrigin] = useState(
-    seed?.country_of_origin || (language === 'bn' ? 'বাংলাদেশ' : 'Bangladesh')
-  );
+  const [countryOfOrigin, setCountryOfOrigin] = useState(seed?.country_of_origin || '');
   const [status, setStatus] = useState<'active' | 'draft' | 'out_of_stock'>(seed?.status || 'active');
   const [shortDescription, setShortDescription] = useState(seed?.short_description || '');
   const [fullDescription, setFullDescription] = useState(seed?.full_description || '');
@@ -239,11 +238,11 @@ export function AdminProductEditor({
     Object.entries(seed?.specs || {}).map(([key, value]) => ({ key, value }))
   );
 
-  // Shoe range builder states
-  const [shoeRangeStart, setShoeRangeStart] = useState('39');
-  const [shoeRangeEnd, setShoeRangeEnd] = useState('44');
-  const [shoeRangeSystem, setShoeRangeSystem] = useState<'EU' | 'Standard' | 'US' | 'UK' | 'Custom'>('EU');
-  const [shoeRangeStock, setShoeRangeStock] = useState('10');
+  // Custom size & numeric range builder states (blank by default — only user-entered numbers are used)
+  const [customSizeInput, setCustomSizeInput] = useState('');
+  const [shoeRangeStart, setShoeRangeStart] = useState('');
+  const [shoeRangeEnd, setShoeRangeEnd] = useState('');
+  const [shoeRangeStock, setShoeRangeStock] = useState('');
 
   // Upload & Submission states
   const [mediaUploading, setMediaUploading] = useState(false);
@@ -627,6 +626,55 @@ export function AdminProductEditor({
     setNewImageUrl('');
   };
 
+  const parseDirectSizeEntries = (rawInput: string, stockVal: number): ProductSize[] => {
+    const tokens = rawInput
+      .split(/[,\n]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const seen = new Set<string>();
+    const results: ProductSize[] = [];
+    for (const token of tokens) {
+      const key = token.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push({
+        category_type: /^\d+(\.\d+)?$/.test(normalizeNumericInput(token)) ? 'shoes' : 'general',
+        size_system: 'Custom',
+        label: token,
+        measurements: {},
+        stock: stockVal,
+        price_override: null,
+        is_available: true,
+      });
+    }
+    return results;
+  };
+
+  const handleAddDirectSizes = () => {
+    const stock = Math.max(0, Math.round(parseNum(shoeRangeStock, 10) || 10));
+    const additions = parseDirectSizeEntries(customSizeInput, stock);
+    if (additions.length === 0) {
+      reportError(
+        'sizes',
+        tr(language, 'Enter at least one size or number first.', 'আগে অন্তত একটি সাইজ বা সংখ্যা লিখুন।'),
+        tr(language, 'Type numbers or size labels separated by commas.', 'আপনার পছন্দের সংখ্যা বা সাইজ লিখে "+ সাইজ যোগ করুন" চাপুন।')
+      );
+      return;
+    }
+
+    setSizes((prev) => {
+      const existingLabels = new Set(prev.map((x) => x.label.trim().toLowerCase()));
+      const uniqueNew = additions.filter((a) => !existingLabels.has(a.label.trim().toLowerCase()));
+      return [...prev, ...uniqueNew];
+    });
+    setCustomSizeInput('');
+    setErrorReport(null);
+    showToast(
+      tr(language, `Added ${additions.length} size(s)`, `${additions.length}টি সাইজ যোগ করা হয়েছে`),
+      'success'
+    );
+  };
+
   const handleAddShoeRangeExpanded = () => {
     const start = Math.round(parseNum(shoeRangeStart, Number.NaN));
     const end = Math.round(parseNum(shoeRangeEnd, Number.NaN));
@@ -635,35 +683,34 @@ export function AdminProductEditor({
     if (!Number.isFinite(start) || !Number.isFinite(end) || start <= 0 || end <= 0) {
       reportError(
         'sizes',
-        tr(language, 'Enter valid numbers for shoe size range.', 'জুতার সাইজ রেঞ্জে সঠিক সংখ্যা দিন।'),
-        tr(language, 'For example: start 39 and end 44.', 'যেমন: শুরু সাইজ 39 এবং শেষ সাইজ 44 লিখুন।')
+        tr(language, 'Enter valid numbers for start and end size.', 'শুরু ও শেষ সাইজে সঠিক সংখ্যা দিন।'),
+        tr(language, 'Type the starting number and ending number you want.', 'আপনি যে সংখ্যা থেকে যে সংখ্যা পর্যন্ত চান তা লিখুন।')
       );
       return;
     }
     if (start > end) {
       reportError(
         'sizes',
-        tr(language, 'Start size cannot exceed end size.', 'শুরু সাইজ শেষ সাইজের চেয়ে বড় হতে পারবে না।'),
-        tr(language, 'Use a smaller start size and larger end size (e.g. 39 to 44).', 'শুরু সাইজ ছোট ও শেষ সাইজ বড় দিন (যেমন: 39 থেকে 44)।')
+        tr(language, 'Start size cannot exceed end size.', 'শুরু সংখ্যা শেষ সংখ্যার চেয়ে বড় হতে পারবে না।'),
+        tr(language, 'Enter a smaller start number and larger end number.', 'শুরুতে ছোট সংখ্যা এবং শেষে বড় সংখ্যা লিখুন।')
       );
       return;
     }
-    if (end - start > 30) {
+    if (end - start > 50) {
       reportError(
         'sizes',
-        tr(language, 'Cannot generate more than 30 sizes at once.', 'একসাথে ৩০টির বেশি সাইজ রেঞ্জ তৈরি করা যাবে না।'),
-        tr(language, 'Choose a smaller range (e.g. 38 to 45).', 'একটি যুক্তিসঙ্গত রেঞ্জ দিন (যেমন: 38 থেকে 45)।')
+        tr(language, 'Cannot generate more than 50 sizes at once.', 'একসাথে ৫০টির বেশি সাইজ তৈরি করা যাবে না।'),
+        tr(language, 'Choose a smaller numeric range.', 'একটি সংক্ষিপ্ত রেঞ্জ দিন।')
       );
       return;
     }
 
-    const prefix = shoeRangeSystem === 'Standard' || shoeRangeSystem === 'Custom' ? '' : `${shoeRangeSystem} `;
     const additions: ProductSize[] = [];
     for (let s = start; s <= end; s++) {
       additions.push({
         category_type: 'shoes',
-        size_system: shoeRangeSystem,
-        label: `${prefix}${s}`.trim(),
+        size_system: 'Custom',
+        label: String(s),
         measurements: { length: '' },
         stock,
         price_override: null,
@@ -672,13 +719,15 @@ export function AdminProductEditor({
     }
 
     setSizes((prev) => {
-      const existingLabels = new Set(prev.map((x) => x.label.toLowerCase()));
-      const uniqueNew = additions.filter((a) => !existingLabels.has(a.label.toLowerCase()));
+      const existingLabels = new Set(prev.map((x) => x.label.trim().toLowerCase()));
+      const uniqueNew = additions.filter((a) => !existingLabels.has(a.label.trim().toLowerCase()));
       return [...prev, ...uniqueNew];
     });
+    setShoeRangeStart('');
+    setShoeRangeEnd('');
     setErrorReport(null);
     showToast(
-      tr(language, `Added shoe sizes ${start} to ${end}`, `${start} থেকে ${end} পর্যন্ত জুতার সাইজ যোগ করা হয়েছে`),
+      tr(language, `Added sizes ${start} to ${end}`, `${start} থেকে ${end} পর্যন্ত সাইজ যোগ করা হয়েছে`),
       'success'
     );
   };
@@ -691,23 +740,21 @@ export function AdminProductEditor({
     if (!Number.isFinite(start) || !Number.isFinite(end) || start <= 0 || end <= 0 || start > end) {
       reportError(
         'sizes',
-        tr(language, 'Enter a valid start and end size number.', 'এক লাইনে সাইজ রেঞ্জ তৈরি করতে সঠিক শুরু ও শেষ সংখ্যা দিন।'),
-        tr(language, 'For example: start 39 and end 44.', 'যেমন: শুরু 39 এবং শেষ 44।')
+        tr(language, 'Enter a valid start and end number.', 'এক লাইনে রেঞ্জ তৈরি করতে সঠিক শুরু ও শেষ সংখ্যা দিন।'),
+        tr(language, 'Type the start and end numbers you want.', 'আপনার পছন্দের শুরু ও শেষ সংখ্যা লিখুন।')
       );
       return;
     }
 
-    const prefix = shoeRangeSystem === 'Standard' || shoeRangeSystem === 'Custom' ? '' : `${shoeRangeSystem} `;
-    const label =
-      language === 'bn' ? `${prefix}${start} থেকে ${end}`.trim() : `${prefix}${start} to ${end}`.trim();
+    const label = language === 'bn' ? `${start} থেকে ${end}` : `${start} to ${end}`;
 
     setSizes((prev) => {
-      if (prev.some((x) => x.label.toLowerCase() === label.toLowerCase())) return prev;
+      if (prev.some((x) => x.label.trim().toLowerCase() === label.toLowerCase())) return prev;
       return [
         ...prev,
         {
           category_type: 'shoes',
-          size_system: shoeRangeSystem,
+          size_system: 'Custom',
           label,
           measurements: { length: '' },
           stock,
@@ -716,8 +763,10 @@ export function AdminProductEditor({
         },
       ];
     });
+    setShoeRangeStart('');
+    setShoeRangeEnd('');
     setErrorReport(null);
-    showToast(tr(language, `Added range "${label}"`, `"${label}" সাইজ রেঞ্জ যোগ করা হয়েছে`), 'success');
+    showToast(tr(language, `Added "${label}"`, `"${label}" সাইজ যোগ করা হয়েছে`), 'success');
   };
 
   const handleQuickAddColor = (preset: { en: string; bn: string; hex: string }) => {
@@ -772,6 +821,10 @@ export function AdminProductEditor({
     setAffiliateUrl('');
     setColors([]);
     setSizes([]);
+    setCustomSizeInput('');
+    setShoeRangeStart('');
+    setShoeRangeEnd('');
+    setShoeRangeStock('');
     setVariations([]);
     setSpecsList([]);
     setErrorReport(null);
@@ -906,12 +959,50 @@ export function AdminProductEditor({
       return;
     }
 
-    const emptySize = sizes.find((s) => !s.label.trim());
+    // Auto-include any pending typed custom sizes or numeric range entries so user-typed numbers are never lost
+    const defaultSizeStock = Math.max(0, Math.round(parseNum(shoeRangeStock, 10) || 10));
+    const committedSizes: ProductSize[] = [...sizes];
+    const seenSizeLabels = new Set(committedSizes.map((s) => s.label.trim().toLowerCase()).filter(Boolean));
+
+    if (customSizeInput.trim()) {
+      for (const entry of parseDirectSizeEntries(customSizeInput, defaultSizeStock)) {
+        const key = entry.label.trim().toLowerCase();
+        if (!seenSizeLabels.has(key)) {
+          seenSizeLabels.add(key);
+          committedSizes.push(entry);
+        }
+      }
+    }
+
+    if (shoeRangeStart.trim() && shoeRangeEnd.trim()) {
+      const rStart = Math.round(parseNum(shoeRangeStart, Number.NaN));
+      const rEnd = Math.round(parseNum(shoeRangeEnd, Number.NaN));
+      if (Number.isFinite(rStart) && Number.isFinite(rEnd) && rStart > 0 && rEnd >= rStart && rEnd - rStart <= 50) {
+        for (let s = rStart; s <= rEnd; s++) {
+          const lbl = String(s);
+          const key = lbl.toLowerCase();
+          if (!seenSizeLabels.has(key)) {
+            seenSizeLabels.add(key);
+            committedSizes.push({
+              category_type: 'shoes',
+              size_system: 'Custom',
+              label: lbl,
+              measurements: { length: '' },
+              stock: defaultSizeStock,
+              price_override: null,
+              is_available: true,
+            });
+          }
+        }
+      }
+    }
+
+    const emptySize = committedSizes.find((s) => !s.label.trim());
     if (emptySize) {
       reportError(
         'sizes',
         tr(language, 'A size entry has an empty label.', 'একটি সাইজের ঘরে মান লেখা হয়নি।'),
-        tr(language, 'Enter a label (e.g. M or EU 40) or delete the blank row.', 'প্রতিটি সাইজের লেবেল (যেমন: M বা EU 40) দিন অথবা মুছে ফেলুন।')
+        tr(language, 'Enter your size number or delete the blank row.', 'প্রতিটি সাইজের ঘরে আপনার পছন্দের সংখ্যা/মান দিন অথবা খালি ঘর মুছে ফেলুন।')
       );
       return;
     }
@@ -937,7 +1028,7 @@ export function AdminProductEditor({
         manufacturer: manufacturer.trim(),
         category_id: categoryId,
         subcategory: subcategory.trim(),
-        country_of_origin: countryOfOrigin.trim() || 'Bangladesh',
+        country_of_origin: countryOfOrigin.trim() || 'International',
         status,
         short_description: shortDescription.trim(),
         full_description: fullDescription.trim(),
@@ -988,7 +1079,7 @@ export function AdminProductEditor({
               ? parseNum(c.price_override, 0)
               : null,
         })),
-        sizes: sizes.map((s) => ({
+        sizes: committedSizes.map((s) => ({
           ...s,
           label: s.label.trim(),
           stock: Math.max(0, Math.round(parseNum(s.stock, 10) || 0)),
@@ -1093,6 +1184,10 @@ export function AdminProductEditor({
 
       // Product is now safely saved in database! Clear local draft & isolate dashboard UI refresh
       clearSavedDraft();
+      setSizes(committedSizes);
+      setCustomSizeInput('');
+      setShoeRangeStart('');
+      setShoeRangeEnd('');
       setSavedProductId(data.id ?? initialProduct?.id ?? null);
 
       try {
@@ -1653,14 +1748,37 @@ export function AdminProductEditor({
 
                 <div className="sm:col-span-2">
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Country of Origin', 'উৎপাদনকারী দেশ (Country of Origin)')}
+                    {tr(language, 'Select Country', 'দেশ নির্বাচন করুন (Country)')}
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={
+                        COUNTRY_QUICK_OPTIONS.some(
+                          (c) => (language === 'bn' ? c.bn : c.en) === countryOfOrigin || c.value === countryOfOrigin
+                        )
+                          ? countryOfOrigin
+                          : ''
+                      }
+                      onChange={(e) => {
+                        if (e.target.value) setCountryOfOrigin(e.target.value);
+                      }}
+                      className="sm:w-56 border border-zinc-700 bg-zinc-900 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                    >
+                      <option value="">{tr(language, '-- Select Country --', '-- দেশ সিলেক্ট করুন --')}</option>
+                      {COUNTRY_QUICK_OPTIONS.map((cOpt) => {
+                        const label = language === 'bn' ? cOpt.bn : cOpt.en;
+                        return (
+                          <option key={cOpt.value} value={label} className="bg-zinc-950 text-white">
+                            {label}
+                          </option>
+                        );
+                      })}
+                    </select>
                     <input
                       type="text"
                       value={countryOfOrigin}
                       onChange={(e) => setCountryOfOrigin(e.target.value)}
-                      placeholder={tr(language, 'Enter country (e.g. Bangladesh)', 'দেশের নাম লিখুন (যেমন: বাংলাদেশ)')}
+                      placeholder={tr(language, 'Or type any country name', 'অথবা যেকোনো দেশের নাম লিখুন')}
                       className="flex-1 border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                     />
                   </div>
@@ -2214,184 +2332,185 @@ export function AdminProductEditor({
               ))}
             </section>
 
-            {/* 5. Sizes Management + Shoe Size Range Builder */}
+            {/* 5. Country First, Then Enter Any Shoe / Product Sizes */}
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2">
                 <h3 className="text-sm font-semibold text-[#E4C76B]">
-                  {tr(language, `5. Sizes & Measurements (${sizes.length})`, `৫. সাইজ ও মাপ নির্বাচন (${sizes.length}টি)`)}
+                  {tr(language, `5. Country & Custom Sizes (${sizes.length})`, `৫. দেশ ও পণ্যের সাইজ নির্বাচন (${sizes.length}টি)`)}
                 </h3>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSizes((prev) => {
-                        const existing = new Set(prev.map((x) => x.label));
-                        const next = CLOTHING_PRESETS.filter((l) => !existing.has(l)).map((l) => ({
-                          category_type: 'clothing' as const,
-                          size_system: 'Standard' as const,
-                          label: l,
-                          measurements: { chest: '', waist: '', length: '' },
-                          stock: 10,
-                          price_override: null,
-                          is_available: true,
-                        }));
-                        return [...prev, ...next];
-                      })
-                    }
-                    className="px-2.5 py-1 border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-[#C9A227] hover:text-white"
-                  >
-                    {tr(language, '+ Clothing Sizes (XS–XXXL)', '+ পোশাকের সাইজ (XS–XXXL)')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSizes((prev) => {
-                        const existing = new Set(prev.map((x) => x.label));
-                        const next = WEIGHT_VOLUME_PRESETS.filter((l) => !existing.has(l)).map((l) => ({
-                          category_type: 'general' as const,
-                          size_system: 'Custom' as const,
-                          label: l,
-                          measurements: {},
-                          stock: 10,
-                          price_override: null,
-                          is_available: true,
-                        }));
-                        return [...prev, ...next];
-                      })
-                    }
-                    className="px-2.5 py-1 border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-[#C9A227] hover:text-white"
-                  >
-                    {tr(language, '+ Weight / Pack Sizes', '+ ওজন / প্যাক সাইজ')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSizes((prev) => [
-                        ...prev,
-                        {
-                          category_type: 'general',
-                          size_system: 'Standard',
-                          label: GENERAL_PRESETS[0],
-                          measurements: {},
-                          stock: 10,
-                          price_override: null,
-                          is_available: true,
-                        },
-                      ])
-                    }
-                    className="px-3 py-1 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold"
-                  >
-                    {tr(language, '+ Add Custom Size', '+ কাস্টম সাইজ যোগ করুন')}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSizes((prev) => [
+                      ...prev,
+                      {
+                        category_type: 'general',
+                        size_system: 'Custom',
+                        label: '',
+                        measurements: {},
+                        stock: 10,
+                        price_override: null,
+                        is_available: true,
+                      },
+                    ])
+                  }
+                  className="px-3 py-1 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold"
+                >
+                  {tr(language, '+ Add Blank Size Row', '+ খালি সাইজ ঘর যোগ করুন')}
+                </button>
               </div>
 
-              {/* Dedicated Shoe Size Range Builder */}
+              {/* Step 1: Select Country ONLY (No pre-saved sizes) */}
+              <div className="bg-zinc-900/90 border border-zinc-800 p-3.5 space-y-2.5">
+                <label className="block font-semibold text-white">
+                  {tr(language, 'Step 1: Select Country', 'ধাপ ১: দেশ সিলেক্ট করুন')}
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {COUNTRY_QUICK_OPTIONS.map((cOpt) => {
+                    const label = language === 'bn' ? cOpt.bn : cOpt.en;
+                    const selected = countryOfOrigin === label || countryOfOrigin === cOpt.value;
+                    return (
+                      <button
+                        key={`sec5-${cOpt.value}`}
+                        type="button"
+                        onClick={() => setCountryOfOrigin(label)}
+                        className={`px-2.5 py-1 border text-[11px] transition-colors ${
+                          selected
+                            ? 'bg-[#C9A227] text-black border-[#C9A227] font-semibold'
+                            : 'bg-zinc-950 text-zinc-300 border-zinc-700 hover:border-[#C9A227]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="text"
+                  value={countryOfOrigin}
+                  onChange={(e) => setCountryOfOrigin(e.target.value)}
+                  placeholder={tr(language, 'Selected or custom country name...', 'সিলেক্ট করা বা নিজের পছন্দের দেশের নাম...')}
+                  className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                />
+              </div>
+
+              {/* Step 2: Enter Whatever Numbers/Sizes You Want (Shoes or Any Product) */}
               <div className="bg-zinc-900/90 border border-[#C9A227]/40 p-3.5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
                   <p className="font-semibold text-white">
                     {tr(
                       language,
-                      'Shoe / Numeric Size Range Generator (From – To)',
-                      'জুতা / পণ্যের সাইজ রেঞ্জ তৈরি করুন (এত থেকে এত সাইজ)'
+                      'Step 2: Enter Your Sizes (Shoes or Any Product)',
+                      'ধাপ ২: জুতা থেকে যেকোনো পণ্যের সাইজ নিজে লিখুন'
                     )}
                   </p>
-                  <span className="text-[11px] text-[#E4C76B]">
-                    {tr(language, 'e.g. sizes 39 to 44', 'যেমন: ৩৯ থেকে ৪৪ পর্যন্ত সাইজ')}
-                  </span>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    {tr(
+                      language,
+                      'No preset sizes are forced. Only the exact numbers or sizes you type will be saved.',
+                      'কোনো আগে থেকে সেভ করা সাইজ থাকবে না — আপনি যে সংখ্যা বা সাইজ লিখবেন ঠিক সেগুলোই সেভ হবে।'
+                    )}
+                  </p>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <div>
-                    <label className="block text-[11px] text-zinc-400 mb-1">
-                      {tr(language, 'Start Size', 'শুরু সাইজ')}
-                    </label>
-                    <input
-                      type="text"
-                      value={shoeRangeStart}
-                      onChange={(e) => setShoeRangeStart(e.target.value)}
-                      placeholder="39"
-                      className="w-full border border-zinc-700 bg-zinc-950 text-white px-2.5 py-1.5 font-mono focus:border-[#C9A227] focus:outline-none"
-                    />
+
+                {/* Direct Comma-Separated / Single Entry */}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={customSizeInput}
+                    onChange={(e) => setCustomSizeInput(e.target.value)}
+                    placeholder={tr(
+                      language,
+                      'Type sizes or numbers separated by commas...',
+                      'আপনার পছন্দের সাইজ বা সংখ্যা লিখুন (কমা দিয়ে একাধিক লিখতে পারেন)...'
+                    )}
+                    className="flex-1 border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddDirectSizes}
+                    className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold whitespace-nowrap transition-colors"
+                  >
+                    {tr(language, '+ Add Typed Sizes', '+ লেখা সাইজ যোগ করুন')}
+                  </button>
+                </div>
+
+                {/* Optional Numeric Start-to-End Range (Starts Blank) */}
+                <div className="border-t border-zinc-800 pt-3 space-y-2.5">
+                  <p className="text-[11px] font-medium text-[#E4C76B]">
+                    {tr(
+                      language,
+                      'Or enter a numeric Start–End range (your exact numbers only):',
+                      'অথবা শুরু থেকে শেষ সংখ্যা লিখে একসাথে অনেকগুলো সাইজ তৈরি করুন:'
+                    )}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">
+                        {tr(language, 'Start Number', 'শুরু সংখ্যা')}
+                      </label>
+                      <input
+                        type="text"
+                        value={shoeRangeStart}
+                        onChange={(e) => setShoeRangeStart(e.target.value)}
+                        placeholder={tr(language, 'Start number', 'শুরু সংখ্যা লিখুন')}
+                        className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2.5 py-1.5 font-mono focus:border-[#C9A227] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">
+                        {tr(language, 'End Number', 'শেষ সংখ্যা')}
+                      </label>
+                      <input
+                        type="text"
+                        value={shoeRangeEnd}
+                        onChange={(e) => setShoeRangeEnd(e.target.value)}
+                        placeholder={tr(language, 'End number', 'শেষ সংখ্যা লিখুন')}
+                        className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2.5 py-1.5 font-mono focus:border-[#C9A227] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">
+                        {tr(language, 'Stock per Size', 'প্রতি সাইজে স্টক')}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={shoeRangeStock}
+                        onChange={(e) => setShoeRangeStock(e.target.value)}
+                        placeholder="10"
+                        className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2.5 py-1.5 font-mono focus:border-[#C9A227] focus:outline-none"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] text-zinc-400 mb-1">
-                      {tr(language, 'End Size', 'শেষ সাইজ')}
-                    </label>
-                    <input
-                      type="text"
-                      value={shoeRangeEnd}
-                      onChange={(e) => setShoeRangeEnd(e.target.value)}
-                      placeholder="44"
-                      className="w-full border border-zinc-700 bg-zinc-950 text-white px-2.5 py-1.5 font-mono focus:border-[#C9A227] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-zinc-400 mb-1">
-                      {tr(language, 'Size System', 'সাইজ সিস্টেম')}
-                    </label>
-                    <select
-                      value={shoeRangeSystem}
-                      onChange={(e) => setShoeRangeSystem(e.target.value as any)}
-                      className="w-full border border-zinc-700 bg-zinc-950 text-white px-2.5 py-1.5 focus:border-[#C9A227] focus:outline-none"
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleAddShoeRangeExpanded}
+                      className="px-3 py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors"
                     >
-                      <option value="EU">{tr(language, 'EU (e.g. EU 39–44)', 'EU (যেমন: EU 39–44)')}</option>
-                      <option value="Standard">{tr(language, 'Standard (39–44)', 'বাংলাদেশ / সাধারণ (৩৯–৪৪)')}</option>
-                      <option value="US">US</option>
-                      <option value="UK">UK</option>
-                      <option value="Custom">{tr(language, 'Custom Numbers', 'কাস্টম নম্বর')}</option>
-                    </select>
+                      {tr(language, '+ Add Each Number in Range', '+ রেঞ্জের প্রতিটি সংখ্যা আলাদা যোগ করুন')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddShoeRangeSingleLine}
+                      className="px-3 py-1.5 border border-[#C9A227] text-[#E4C76B] hover:bg-[#C9A227] hover:text-black font-semibold transition-colors"
+                    >
+                      {tr(language, '+ Add Range as One Label', '+ এক লাইনে রেঞ্জ যোগ করুন')}
+                    </button>
                   </div>
-                  <div>
-                    <label className="block text-[11px] text-zinc-400 mb-1">
-                      {tr(language, 'Stock per Size', 'প্রতি সাইজে স্টক')}
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={shoeRangeStock}
-                      onChange={(e) => setShoeRangeStock(e.target.value)}
-                      className="w-full border border-zinc-700 bg-zinc-950 text-white px-2.5 py-1.5 font-mono focus:border-[#C9A227] focus:outline-none"
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={handleAddShoeRangeExpanded}
-                    className="px-3 py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors"
-                  >
-                    {tr(language, '+ Generate Individual Sizes from Range', '+ রেঞ্জ থেকে সব সাইজ আলাদা যোগ করুন')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAddShoeRangeSingleLine}
-                    className="px-3 py-1.5 border border-[#C9A227] text-[#E4C76B] hover:bg-[#C9A227] hover:text-black font-semibold transition-colors"
-                  >
-                    {tr(language, '+ Add Range as One Label (e.g. 39 to 44)', '+ এক লাইনে রেঞ্জ যোগ করুন (যেমন: ৩৯ থেকে ৪৪)')}
-                  </button>
                 </div>
               </div>
 
               {sizes.map((s, idx) => (
-                <div key={idx} className="border border-zinc-800 bg-zinc-900 p-3 grid grid-cols-2 sm:grid-cols-6 gap-2 items-center">
+                <div key={idx} className="border border-zinc-800 bg-zinc-900 p-3 grid grid-cols-2 sm:grid-cols-5 gap-2 items-center">
                   <input
                     type="text"
-                    placeholder={tr(language, 'Size (e.g. EU 40)', 'সাইজ (যেমন: EU 40)')}
+                    placeholder={tr(language, 'Your size / number', 'আপনার সাইজ / সংখ্যা')}
                     value={s.label}
                     onChange={(e) => setSizes((p) => p.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)))}
                     className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none"
                   />
-                  <select
-                    value={s.size_system}
-                    onChange={(e) => setSizes((p) => p.map((x, i) => (i === idx ? { ...x, size_system: e.target.value as any } : x)))}
-                    className="border border-zinc-700 px-2 py-1.5 bg-zinc-950 text-white focus:border-[#C9A227] focus:outline-none"
-                  >
-                    <option value="Standard" className="bg-zinc-950 text-white">{tr(language, 'Standard', 'সাধারণ')}</option>
-                    <option value="EU" className="bg-zinc-950 text-white">EU</option>
-                    <option value="US" className="bg-zinc-950 text-white">US</option>
-                    <option value="UK" className="bg-zinc-950 text-white">UK</option>
-                    <option value="Custom" className="bg-zinc-950 text-white">{tr(language, 'Custom', 'কাস্টম')}</option>
-                  </select>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -2406,7 +2525,7 @@ export function AdminProductEditor({
                   />
                   <input
                     type="text"
-                    placeholder={tr(language, 'Measurements (Chest/Len)', 'মাপ (বুক / দৈর্ঘ্য)')}
+                    placeholder={tr(language, 'Measurements (Optional)', 'মাপ (ঐচ্ছিক)')}
                     value={s.measurements?.chest || s.measurements?.length || ''}
                     onChange={(e) =>
                       setSizes((p) =>
@@ -2714,8 +2833,8 @@ export function AdminProductEditor({
                 ) : (
                   tr(
                     language,
-                    'Fill required (*) fields & add at least 1 image, then click Publish Product.',
-                    '* চিহ্নিত তথ্য ও অন্তত ১টি ছবি দিয়ে "পণ্য প্রকাশ করুন" চাপুন।'
+                    'Permanent Upload — Products stay live forever with zero expiration until you manually delete them.',
+                    'স্থায়ী আপলোড — কোনো সময়সীমা নেই; আপনি নিজে ডিলিট না করা পর্যন্ত পণ্য আজীবন ওয়েবসাইটে থাকবে।'
                   )
                 )}
               </span>

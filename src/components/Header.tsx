@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import {
   Search,
-  User,
-  Heart,
   ShoppingBag,
   ChevronDown,
   Menu,
@@ -26,8 +24,6 @@ export function Header() {
     navigate,
     cart,
     setCartOpen,
-    wishlistIds,
-    user,
     adminToken,
     isBuyerAppMode,
   } = useStore();
@@ -71,7 +67,7 @@ export function Header() {
   );
 
   return (
-    <header className="sticky top-0 z-40 bg-zinc-950 text-white border-b border-[#C9A227]/25">
+    <header className="sticky top-0 z-40 bg-zinc-950 text-white border-b border-[#C9A227]/25 w-full overflow-x-clip">
       {settings?.promo_banner_enabled && settings?.promo_banner_text?.trim() && (
         <div className="bg-black text-zinc-200 border-b border-zinc-800/80 px-4 py-1.5 text-xs">
           <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-4">
@@ -82,42 +78,42 @@ export function Header() {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 lg:gap-6">
+      <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-3 lg:gap-6">
         {/* Brand Zone */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2.5 min-w-0 flex-1 lg:flex-initial">
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className="lg:hidden p-2 text-zinc-300 hover:text-[#E4C76B]"
+            className="lg:hidden p-1 sm:p-2 text-zinc-300 hover:text-[#E4C76B] shrink-0"
             aria-label={tr(language, 'Toggle Menu', 'মেনু খুলুন')}
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileOpen ? <X className="w-4 h-4 sm:w-5 sm:h-5" /> : <Menu className="w-4 h-4 sm:w-5 sm:h-5" />}
           </button>
 
           <button
             type="button"
             onClick={() => navigate({ page: 'home' })}
-            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227]"
+            className="flex items-center gap-1.5 sm:gap-2 text-left whitespace-nowrap min-w-0 flex-1 lg:flex-initial focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227]"
           >
             {settings?.logo_url ? (
               <img
                 src={settings.logo_url}
                 alt={settings.brand_name || 'SHOPNEXA ROBI HUB'}
-                className="h-8 w-auto object-contain"
+                className="h-8 w-auto object-contain shrink-0"
                 referrerPolicy="no-referrer"
               />
             ) : (
               <img
                 src="/pwa-192x192.png"
                 alt={settings?.brand_name || 'SHOPNEXA ROBI HUB'}
-                className="w-9 h-9 rounded-lg border border-[#C9A227]/60 object-cover shrink-0"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#C9A227]/60 object-cover shrink-0"
               />
             )}
             <div className="flex flex-col leading-none min-w-0">
-              <span className="font-display text-sm sm:text-xl font-semibold tracking-[0.06em] sm:tracking-[0.12em] text-white leading-none truncate max-w-[130px] sm:max-w-none">
+              <span className="font-display text-[clamp(11px,3.6vw,15px)] sm:text-xl font-semibold tracking-[0.03em] sm:tracking-[0.12em] text-white leading-none truncate">
                 {settings?.brand_name || 'SHOPNEXA ROBI HUB'}
               </span>
-              <span className="text-[8px] sm:text-[9px] font-semibold tracking-[0.12em] sm:tracking-[0.2em] text-[#E4C76B] mt-1 truncate max-w-[130px] sm:max-w-none">
+              <span className="text-[clamp(7px,2.1vw,9px)] sm:text-[9px] font-semibold tracking-[0.04em] sm:tracking-[0.2em] text-[#E4C76B] mt-0.5 sm:mt-1 truncate">
                 {sloganText}
               </span>
             </div>
@@ -247,14 +243,14 @@ export function Header() {
           </button>
         </form>
 
-        {/* Actions: Quick EN/বাংলা Toggle, Currency, Language, Track, Admin, Account, Wishlist, Cart */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        {/* Actions: Quick EN/বাংলা Toggle, Currency, Language, Track, Admin, Cart, App */}
+        <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
           {/* Quick 1-click EN <-> বাংলা toggle visible on all screen sizes */}
-          <div className="flex items-center border border-[#C9A227]/40 bg-zinc-900 text-[11px] font-semibold">
+          <div className="flex items-center border border-[#C9A227]/40 bg-zinc-900 text-[9px] sm:text-[11px] font-semibold">
             <button
               type="button"
               onClick={() => setLanguage('en')}
-              className={`px-2 py-1 transition-colors ${
+              className={`px-1.5 sm:px-2 py-0.5 sm:py-1 transition-colors ${
                 language === 'en' ? 'bg-[#C9A227] text-black' : 'text-zinc-300 hover:text-white'
               }`}
               title="Switch to English"
@@ -264,7 +260,7 @@ export function Header() {
             <button
               type="button"
               onClick={() => setLanguage('bn')}
-              className={`px-2 py-1 transition-colors ${
+              className={`px-1.5 sm:px-2 py-0.5 sm:py-1 transition-colors ${
                 language === 'bn' ? 'bg-[#C9A227] text-black' : 'text-zinc-300 hover:text-white'
               }`}
               title="বাংলায় দেখুন"
@@ -327,35 +323,11 @@ export function Header() {
 
           <button
             type="button"
-            onClick={() => navigate({ page: 'account', tab: 'profile' })}
-            className="flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-zinc-200 hover:text-[#E4C76B] transition-colors whitespace-nowrap"
-            aria-label={t(language, 'account')}
-          >
-            <User className="w-4 h-4" />
-            <span className="hidden xl:inline">{user ? user.name.split(' ')[0] : t(language, 'account')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigate({ page: 'account', tab: 'wishlist' })}
-            className="relative p-2 text-zinc-200 hover:text-[#E4C76B] transition-colors"
-            aria-label={t(language, 'wishlist')}
-          >
-            <Heart className="w-4 h-4" />
-            {wishlistIds.length > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-[#C9A227] text-black text-[10px] font-bold font-mono tabular-nums flex items-center justify-center">
-                {wishlistIds.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
             onClick={() => setCartOpen(true)}
-            className="relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            className="relative flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-3 py-1 sm:py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
             aria-label={t(language, 'cart')}
           >
-            <ShoppingBag className="w-4 h-4" />
+            <ShoppingBag className="w-3 h-3 sm:w-4 sm:h-4" />
             <span className="hidden sm:inline">{t(language, 'cart')}</span>
             <span className="font-mono tabular-nums font-bold">({totalCartQty})</span>
           </button>

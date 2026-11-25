@@ -41,10 +41,10 @@ function StorefrontShell() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-zinc-950 text-zinc-100">
+    <div className="min-h-screen flex flex-col bg-zinc-950 text-zinc-100 overflow-x-clip w-full">
       <Header />
 
-      <main className="flex-1">
+      <main className="flex-1 min-w-0">
         {route.page === 'home' && <HomeView initialSection={route.section} />}
         {route.page === 'shop' && (
           <ShopCatalogView

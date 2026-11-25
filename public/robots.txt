@@ -1,7 +1,9 @@
 User-agent: Googlebot
 Allow: /
 Allow: /sitemap.xml
+Allow: /uploads/
 Allow: /api/store/
+Allow: /api/reviews/
 Allow: /api/exchange-rates
 Disallow: /api/admin/
 Disallow: /api/auth/
@@ -16,7 +18,9 @@ Disallow: /admin
 User-agent: Google-InspectionTool
 Allow: /
 Allow: /sitemap.xml
+Allow: /uploads/
 Allow: /api/store/
+Allow: /api/reviews/
 Allow: /api/exchange-rates
 Disallow: /api/admin/
 Disallow: /api/auth/
@@ -31,7 +35,9 @@ Disallow: /admin
 User-agent: *
 Allow: /
 Allow: /sitemap.xml
+Allow: /uploads/
 Allow: /api/store/
+Allow: /api/reviews/
 Allow: /api/exchange-rates
 Disallow: /api/admin/
 Disallow: /api/auth/

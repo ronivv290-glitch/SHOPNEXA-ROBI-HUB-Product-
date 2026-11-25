@@ -28,6 +28,7 @@ import {
   HardDrive,
   ChevronLeft,
   ChevronRight,
+  AlertTriangle,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import type {
@@ -115,12 +116,19 @@ export function AdminDashboard() {
     active_products: number;
     draft_products: number;
     unlimited_products: boolean;
+    unlimited_images?: boolean;
+    no_expiration?: boolean;
     max_file_size_mb: number;
     media_files_count: number;
     media_bytes: number;
     db_bytes: number;
+    used_bytes?: number;
     disk_free_bytes: number | null;
     disk_total_bytes: number | null;
+    storage_persistent?: boolean;
+    storage_mode?: 'persistent_disk' | 'ephemeral_render';
+    data_dir?: string;
+    uploads_dir?: string;
   } | null>(null);
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   const [prodSearch, setProdSearch] = useState('');
@@ -691,14 +699,15 @@ export function AdminDashboard() {
       setRestoreFile(null);
       await Promise.all([loadAllAdminData(), refreshStore()]);
       const counts = data?.counts;
+      const imgCount = typeof data?.restoredImagesCount === 'number' ? data.restoredImagesCount : 0;
       showToast(
         counts
           ? tr(
               language,
-              `Backup restored! Products: ${counts.products}, Orders: ${counts.orders}, Categories: ${counts.categories}`,
-              `ব্যাকআপ রিস্টোর সম্পন্ন! পণ্য: ${counts.products}টি, অর্ডার: ${counts.orders}টি, ক্যাটাগরি: ${counts.categories}টি`
+              `Backup restored! Products: ${counts.products}, Orders: ${counts.orders}, Categories: ${counts.categories}${imgCount > 0 ? `, Images: ${imgCount}` : ''}`,
+              `ব্যাকআপ রিস্টোর সম্পন্ন! পণ্য: ${counts.products}টি, অর্ডার: ${counts.orders}টি, ক্যাটাগরি: ${counts.categories}টি${imgCount > 0 ? `, ছবি: ${imgCount}টি` : ''}`
             )
-          : tr(language, 'Database backup restored successfully!', 'ডাটাবেজ ব্যাকআপ সফলভাবে রিস্টোর হয়েছে!'),
+          : tr(language, 'Backup restored successfully!', 'ব্যাকআপ সফলভাবে রিস্টোর হয়েছে!'),
         'success'
       );
     } catch {
@@ -817,6 +826,28 @@ export function AdminDashboard() {
         </aside>
 
         <main className="lg:col-span-9 space-y-6">
+          {storageStats && storageStats.storage_persistent === false && (
+            <div className="bg-red-950/70 border border-red-500/70 p-4 text-xs space-y-1.5">
+              <div className="flex items-center gap-2 text-red-200 font-semibold">
+                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>
+                  {tr(
+                    language,
+                    'IMPORTANT: Ephemeral Free Hosting Detected — Local Disk Resets on Container Restart!',
+                    'জরুরি সতর্কতা: বর্তমান ফ্রি হোস্টিং সার্ভারে (Render Free) অস্থায়ী ডিস্ক চলছে!'
+                  )}
+                </span>
+              </div>
+              <p className="text-red-100/90 leading-relaxed">
+                {tr(
+                  language,
+                  'SHOPNEXA code has zero timers or auto-delete rules, but Render Free containers wipe local files whenever the server sleeps (~15–60 mins) or restarts. To keep products & images forever without disappearing: attach a Persistent Disk mounted at /var/data (DATA_DIR=/var/data), or download a Full Website ZIP (.zip) backup and restore anytime in Settings.',
+                  'SHOPNEXA-এর ভেতরে কোনো ১ ঘণ্টার টাইমার বা অটো-ডিলিট নেই; কিন্তু Render Free প্ল্যানে সার্ভার স্লিপ/রিস্টার্ট হলে (১৫–৬০ মিনিটে) ফ্রি কন্টেইনারের সব ফাইল মুছে যায়। পণ্য ও ছবি আজীবন স্থায়ী রাখতে Render-এ Persistent Disk (/var/data + DATA_DIR=/var/data) যুক্ত করুন অথবা Settings থেকে Full ZIP ব্যাকআপ নিয়ে রিস্টোর করুন।'
+                )}
+              </p>
+            </div>
+          )}
+
           {/* 1. OVERVIEW */}
           {tab === 'overview' && analytics && (
             <div className="space-y-6">
@@ -1076,7 +1107,7 @@ export function AdminDashboard() {
                 </div>
               </div>
 
-              {/* Unlimited Capacity & Media Storage Telemetry Bar */}
+              {/* Unlimited Capacity & Real Persistent Storage Telemetry Bar */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-zinc-950 border border-zinc-800 p-3.5 text-xs">
                 <div className="flex items-start gap-2.5">
                   <Package className="w-4 h-4 text-[#E4C76B] shrink-0 mt-0.5" />
@@ -1087,46 +1118,68 @@ export function AdminDashboard() {
                     </p>
                     <p className="text-[10px] text-emerald-400">
                       {storageStats?.active_products ?? adminProducts.filter((x) => x.status !== 'draft').length} {tr(language, 'Live', 'লাইভ')} ·{' '}
-                      {storageStats?.draft_products ?? adminProducts.filter((x) => x.status === 'draft').length} {tr(language, 'Draft', 'খসড়া')}
+                      {tr(language, 'No Expiry', 'সময়সীমা নেই')}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <HardDrive className="w-4 h-4 text-[#E4C76B] shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-[11px] text-zinc-400">{tr(language, 'Media Storage', 'ছবি ও মিডিয়া স্টোরেজ')}</p>
+                    <p className="text-[11px] text-zinc-400">{tr(language, 'Used Storage (Media + DB)', 'ব্যবহৃত স্টোরেজ (ছবি + ডাটাবেজ)')}</p>
                     <p className="font-mono font-semibold text-white">
-                      {formatBytes(storageStats?.media_bytes)}
+                      {formatBytes(
+                        storageStats?.used_bytes ??
+                          (storageStats ? (storageStats.media_bytes || 0) + (storageStats.db_bytes || 0) : 0)
+                      )}
                     </p>
                     <p className="text-[10px] text-zinc-400">
-                      {storageStats?.media_files_count ?? 0} {tr(language, 'uploaded files (auto-optimized)', 'টি ফাইল (অটো-অপ্টিমাইজড)')}
+                      {storageStats?.media_files_count ?? 0} {tr(language, 'files · Unlimited images', 'টি ফাইল · সীমাহীন ছবি')}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <Shield className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-[11px] text-zinc-400">{tr(language, 'Database Engine', 'ডাটাবেজ সাইজ')}</p>
-                    <p className="font-mono font-semibold text-white">
-                      {formatBytes(storageStats?.db_bytes)}
+                    <p className="text-[11px] text-zinc-400">{tr(language, 'Product Lifetime Policy', 'পণ্য সংরক্ষণ নিয়ম')}</p>
+                    <p className="font-mono font-semibold text-emerald-300">
+                      {tr(language, 'Permanent · Manual Only', 'স্থায়ী · আজীবন থাকবে')}
                     </p>
                     <p className="text-[10px] text-zinc-400">
-                      {tr(language, 'WAL Indexed · Fast Search', 'WAL ইনডেক্সড · সুপার ফাস্ট')}
+                      {tr(language, `DB: ${formatBytes(storageStats?.db_bytes)} · WAL Sync`, `ডাটাবেজ: ${formatBytes(storageStats?.db_bytes)}`)}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2.5">
-                  <Globe className="w-4 h-4 text-[#E4C76B] shrink-0 mt-0.5" />
+                  <Globe className={`w-4 h-4 shrink-0 mt-0.5 ${storageStats?.storage_persistent === false ? 'text-red-400' : 'text-[#E4C76B]'}`} />
                   <div>
-                    <p className="text-[11px] text-zinc-400">{tr(language, 'Available Server Disk', 'খালি ডিস্ক স্পেস')}</p>
-                    <p className="font-mono font-semibold text-white">
-                      {storageStats?.disk_free_bytes != null
-                        ? formatBytes(storageStats.disk_free_bytes)
-                        : tr(language, 'Ready', 'প্রস্তুত')}
-                    </p>
-                    <p className="text-[10px] text-zinc-400">
-                      {tr(language, `Max ${storageStats?.max_file_size_mb ?? 20}MB / photo`, `প্রতি ছবি সর্বোচ্চ ${storageStats?.max_file_size_mb ?? 20}MB`)}
-                    </p>
+                    <p className="text-[11px] text-zinc-400">{tr(language, 'Remaining Server Disk', 'অবশিষ্ট খালি স্টোরেজ')}</p>
+                    {storageStats?.storage_persistent === false ? (
+                      <>
+                        <p className="font-mono font-semibold text-red-300">
+                          {tr(language, 'Temporary (Ephemeral)', 'অস্থায়ী (রিস্টার্টে মুছবে)')}
+                        </p>
+                        <p className="text-[10px] text-red-300/90">
+                          {tr(language, 'Attach Persistent Disk (/var/data)', 'স্থায়ী ডিস্ক /var/data যুক্ত করুন')}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-mono font-semibold text-white">
+                          {storageStats?.disk_free_bytes != null
+                            ? formatBytes(storageStats.disk_free_bytes)
+                            : tr(language, 'Unavailable', 'তথ্য নেই')}
+                        </p>
+                        <p className="text-[10px] text-zinc-400">
+                          {storageStats?.disk_total_bytes != null
+                            ? tr(
+                                language,
+                                `of ${formatBytes(storageStats.disk_total_bytes)} total · Max ${storageStats?.max_file_size_mb ?? 20}MB/file`,
+                                `মোট ${formatBytes(storageStats.disk_total_bytes)} এর মধ্যে · সর্বোচ্চ ${storageStats?.max_file_size_mb ?? 20}MB`
+                              )
+                            : tr(language, `Max ${storageStats?.max_file_size_mb ?? 20}MB / file`, `প্রতি ফাইল সর্বোচ্চ ${storageStats?.max_file_size_mb ?? 20}MB`)}
+                        </p>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2975,8 +3028,8 @@ export function AdminDashboard() {
                     <p className="text-zinc-300 mt-0.5">
                       {tr(
                         language,
-                        'Download the complete SHOPNEXA ROBI HUB website package, export your standalone SQLite database (.db), or restore a previously saved .db backup so all your settings, products & orders stay intact after redeploying.',
-                        'সম্পূর্ণ SHOPNEXA ROBI HUB ওয়েবসাইট প্যাকেজ ডাউনলোড করুন, SQLite ডাটাবেজ (.db) সংরক্ষণ করুন, অথবা রি-ডিপ্লয় করার পর পূর্বের সংরক্ষিত .db ব্যাকআপ রিস্টোর করে সব পণ্য, সেটিংস ও অর্ডার অক্ষুণ্ণ রাখুন।'
+                        'Download the complete SHOPNEXA ROBI HUB website package (.zip), export your standalone SQLite database (.db), or restore a previously saved .zip (products + images) or .db backup so all your settings, products, images & orders stay intact after redeploying.',
+                        'সম্পূর্ণ SHOPNEXA ROBI HUB ওয়েবসাইট প্যাকেজ (.zip) বা SQLite ডাটাবেজ (.db) ডাউনলোড করুন, অথবা রি-ডিপ্লয় করার পর পূর্বের সংরক্ষিত .zip (পণ্য + ছবি) বা .db ব্যাকআপ রিস্টোর করে সব পণ্য, ছবি, সেটিংস ও অর্ডার অক্ষুণ্ণ রাখুন।'
                       )}
                     </p>
                   </div>
@@ -3009,12 +3062,12 @@ export function AdminDashboard() {
                       className="px-4 py-2 border border-emerald-600/70 text-emerald-300 hover:bg-emerald-600 hover:text-black font-semibold flex items-center gap-2 transition-colors"
                     >
                       <Upload className="w-4 h-4" />
-                      <span>{tr(language, 'Restore Database (.db)', 'ডাটাবেজ রিস্টোর (.db)')}</span>
+                      <span>{tr(language, 'Restore Backup (.zip / .db)', 'ব্যাকআপ রিস্টোর (.zip / .db)')}</span>
                     </button>
                     <input
                       ref={restoreInputRef}
                       type="file"
-                      accept=".db,.sqlite,.sqlite3,application/octet-stream"
+                      accept=".db,.sqlite,.sqlite3,.zip,application/zip,application/octet-stream"
                       onChange={handleSelectRestoreFile}
                       className="hidden"
                     />

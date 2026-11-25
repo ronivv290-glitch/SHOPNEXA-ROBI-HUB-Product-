@@ -125,11 +125,11 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
   );
 
   return (
-    <div className="bg-zinc-950 text-zinc-100">
+    <div className="bg-zinc-950 text-zinc-100 overflow-x-clip w-full">
       {/* 1. HERO SECTION — Obsidian, Champagne Gold & Crisp White */}
       <section className="bg-zinc-950 text-white border-b border-[#C9A227]/25">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-          <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
+          <div className="lg:col-span-6 flex flex-col justify-center space-y-6 min-w-0">
             <div className="space-y-3">
               <p className="text-xs font-semibold tracking-[0.22em] text-[#E4C76B]">
                 {settings?.brand_name || 'SHOPNEXA ROBI HUB'} – {taglineText}
@@ -146,13 +146,13 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
             </div>
 
             {/* Hero Product Search */}
-            <form onSubmit={handleHeroSearch} className="flex max-w-lg bg-zinc-900 border border-zinc-700 focus-within:border-[#C9A227]">
+            <form onSubmit={handleHeroSearch} className="flex w-full max-w-lg bg-zinc-900 border border-zinc-700 focus-within:border-[#C9A227]">
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t(language, 'searchPlaceholder')}
-                className="flex-1 bg-transparent px-4 py-3 text-sm text-white placeholder:text-zinc-400 focus:outline-none"
+                className="flex-1 min-w-0 bg-transparent px-4 py-3 text-sm text-white placeholder:text-zinc-400 focus:outline-none"
               />
               <button
                 type="submit"

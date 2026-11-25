@@ -79,13 +79,13 @@ export function PolicyView({ policyKey }: { policyKey: string }) {
             'প্রশ্ন: অর্ডার করার পর ডেলিভারি ট্র্যাক করবো কীভাবে?\n' +
             'উত্তর: অর্ডার সম্পন্ন হলে আপনি একটি SNX-... অর্ডার আইডি পাবেন। "অর্ডার ট্র্যাক" পেজে গিয়ে অর্ডার আইডি দিলে ডেলিভারির বর্তমান অবস্থা ও কুরিয়ার লিংক দেখা যাবে।\n\n' +
             'প্রশ্ন: কাস্টমার সাপোর্টে যোগাযোগ করবো কীভাবে?\n' +
-            `উত্তর: টেলিগ্রামে ${settings?.telegram_support_username || '@ShoponexaMarketplaseSuport'} অথবা ইমেইলে ${settings?.contact_email || 'support@shopnexa.global'} ঠিকানায় যোগাযোগ করুন।`
+            `উত্তর: টেলিগ্রামে ${settings?.telegram_support_username || '@ShoponexaMarketplaseSuport'} অথবা ইমেইলে ${settings?.contact_email && settings.contact_email !== 'support@shopnexa.global' ? settings.contact_email : 'shopnexamarketplace@gmail.com'} ঠিকানায় যোগাযোগ করুন।`
           : 'Q: What is the difference between Own Products and Affiliate Products?\n' +
             'A: Own Products are fulfilled directly by SHOPNEXA ROBI HUB with bKash, Nagad, Cash on Delivery, or International checkout. Affiliate Products redirect to AliExpress via our official partner link where AliExpress handles payment and fulfillment.\n\n' +
             'Q: Does SHOPNEXA ROBI HUB ever ask for my bKash or Nagad PIN or OTP?\n' +
             'A: Never. SHOPNEXA ROBI HUB only verifies your Transaction ID (TrxID) or uses authorized gateway APIs.\n\n' +
             'Q: How can I contact customer support?\n' +
-            `A: Reach us anytime via Telegram at ${settings?.telegram_support_username || '@ShoponexaMarketplaseSuport'} or email ${settings?.contact_email || 'support@shopnexa.global'}.`,
+            `A: Reach us anytime via Telegram at ${settings?.telegram_support_username || '@ShoponexaMarketplaseSuport'} or email ${settings?.contact_email && settings.contact_email !== 'support@shopnexa.global' ? settings.contact_email : 'shopnexamarketplace@gmail.com'}.`,
     },
   };
 

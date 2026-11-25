@@ -15,7 +15,22 @@ import type {
   ProductUploadVerification,
 } from '../src/types.ts';
 
-export const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(process.cwd(), 'data');
+function resolveDataDir(): string {
+  if (process.env.DATA_DIR && process.env.DATA_DIR.trim()) {
+    return path.resolve(process.env.DATA_DIR.trim());
+  }
+  try {
+    if (fs.existsSync('/var/data')) {
+      fs.accessSync('/var/data', fs.constants.W_OK);
+      return '/var/data';
+    }
+  } catch {
+    // /var/data not writable, fall back to workspace data directory
+  }
+  return path.resolve(process.cwd(), 'data');
+}
+
+export const DATA_DIR = resolveDataDir();
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
@@ -23,7 +38,7 @@ if (!fs.existsSync(DATA_DIR)) {
 export const LEGACY_UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
 export const UPLOADS_DIR = process.env.UPLOADS_DIR
   ? path.resolve(process.env.UPLOADS_DIR)
-  : process.env.DATA_DIR
+  : process.env.DATA_DIR || DATA_DIR === '/var/data'
   ? path.join(DATA_DIR, 'uploads')
   : LEGACY_UPLOADS_DIR;
 if (!fs.existsSync(UPLOADS_DIR)) {
@@ -34,9 +49,51 @@ export const DB_PATH = path.join(DATA_DIR, 'shopnexa.db');
 export const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
 db.pragma('synchronous = NORMAL');
+db.pragma('wal_autocheckpoint = 100');
 db.pragma('cache_size = -32000');
 db.pragma('temp_store = MEMORY');
 db.pragma('foreign_keys = ON');
+
+export function checkpointDatabase(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): void {
+  try {
+    db.pragma(`wal_checkpoint(${mode})`);
+  } catch {
+    // ignore if checkpoint is unavailable during close
+  }
+}
+
+export function getPersistenceInfo(): {
+  persistent: boolean;
+  mode: 'persistent_disk' | 'ephemeral_render';
+  dataDir: string;
+  uploadsDir: string;
+} {
+  const onRender = Boolean(
+    process.env.RENDER ||
+      process.env.RENDER_SERVICE_ID ||
+      (process.env.RENDER_EXTERNAL_URL || '').includes('onrender.com')
+  );
+  const repoRoot = path.resolve(process.cwd());
+  const usesExternalDataDir =
+    DATA_DIR === '/var/data' ||
+    Boolean(process.env.DATA_DIR && !path.resolve(DATA_DIR).startsWith(repoRoot + path.sep));
+
+  if (onRender && !usesExternalDataDir) {
+    return {
+      persistent: false,
+      mode: 'ephemeral_render',
+      dataDir: DATA_DIR,
+      uploadsDir: UPLOADS_DIR,
+    };
+  }
+
+  return {
+    persistent: true,
+    mode: 'persistent_disk',
+    dataDir: DATA_DIR,
+    uploadsDir: UPLOADS_DIR,
+  };
+}
 
 export function initDatabase(): void {
   db.exec(`
@@ -750,7 +807,7 @@ const DEFAULT_SITE_SETTINGS: SiteSettings = {
   hero_image: '/src/assets/images/hero_shopnexa_luxury_1795308770793.jpg',
   promo_banner_text: '',
   promo_banner_enabled: false,
-  contact_email: 'support@shopnexa.global',
+  contact_email: 'shopnexamarketplace@gmail.com',
   business_address: 'Rangpur, Bangladesh · Global Fulfillment',
   facebook_url: 'https://www.facebook.com/share/1WFDAntMgp/',
   youtube_url: 'https://www.youtube.com/@shopnexamarketplase',
@@ -797,7 +854,12 @@ export function getSiteSettings(): SiteSettings {
     | undefined;
   if (!row) return DEFAULT_SITE_SETTINGS;
   try {
-    return { ...DEFAULT_SITE_SETTINGS, ...JSON.parse(row.value_json) };
+    const parsed = JSON.parse(row.value_json);
+    const merged = { ...DEFAULT_SITE_SETTINGS, ...parsed };
+    if (!merged.contact_email || merged.contact_email === 'support@shopnexa.global') {
+      merged.contact_email = 'shopnexamarketplace@gmail.com';
+    }
+    return merged;
   } catch {
     return DEFAULT_SITE_SETTINGS;
   }
