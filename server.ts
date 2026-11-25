@@ -3472,6 +3472,7 @@ app.get(/^\/+robots\.txt$/i, (req, res) => {
   const baseUrl = resolvePublicBaseUrl(req);
   const rules = [
     'Allow: /',
+    'Allow: /assets/',
     'Allow: /sitemap.xml',
     'Allow: /uploads/',
     'Allow: /api/store/',
@@ -3489,7 +3490,7 @@ app.get(/^\/+robots\.txt$/i, (req, res) => {
   ].join('\n');
   res
     .status(200)
-    .set('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600')
+    .set('Cache-Control', 'public, max-age=60, must-revalidate')
     .type('text/plain; charset=utf-8')
     .send(
       `User-agent: Googlebot\n${rules}\n\n` +
@@ -3665,7 +3666,10 @@ async function startServer(): Promise<void> {
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
+      if (!req.path.startsWith('/admin')) {
+        res.set('X-Robots-Tag', 'index, follow, max-image-preview:large');
+      }
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
@@ -3678,7 +3682,27 @@ async function startServer(): Promise<void> {
   httpServer.headersTimeout = 66_000;
   httpServer.requestTimeout = 120_000;
 
+  // Prevent Render Free Tier 15-minute idle sleep (which causes Render's proxy to return Disallow: / for robots.txt)
+  const renderExternalUrl = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+  let keepAliveTimer: NodeJS.Timeout | null = null;
+  if (process.env.NODE_ENV === 'production' && renderExternalUrl && process.env.DISABLE_KEEPALIVE !== 'true') {
+    const pingHealth = () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10_000);
+      fetch(`${renderExternalUrl}/health`, {
+        method: 'GET',
+        headers: { 'User-Agent': 'SHOPNEXA-KeepAlive/1.0' },
+        signal: controller.signal,
+      })
+        .catch(() => null)
+        .finally(() => clearTimeout(timeout));
+    };
+    keepAliveTimer = setInterval(pingHealth, 9 * 60 * 1000);
+    keepAliveTimer.unref();
+  }
+
   const gracefulShutdown = () => {
+    if (keepAliveTimer) clearInterval(keepAliveTimer);
     checkpointDatabase('TRUNCATE');
     try {
       db.close();

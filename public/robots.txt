@@ -1,5 +1,6 @@
 User-agent: Googlebot
 Allow: /
+Allow: /assets/
 Allow: /sitemap.xml
 Allow: /uploads/
 Allow: /api/store/
@@ -17,6 +18,7 @@ Disallow: /admin
 
 User-agent: Google-InspectionTool
 Allow: /
+Allow: /assets/
 Allow: /sitemap.xml
 Allow: /uploads/
 Allow: /api/store/
@@ -34,6 +36,7 @@ Disallow: /admin
 
 User-agent: *
 Allow: /
+Allow: /assets/
 Allow: /sitemap.xml
 Allow: /uploads/
 Allow: /api/store/
