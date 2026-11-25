@@ -1,7 +1,9 @@
 import fs from 'fs';
 import path from 'path';
-import type DatabaseType from 'better-sqlite3';
+import Database from 'better-sqlite3';
 import { Pool } from 'pg';
+
+type SqliteDb = InstanceType<typeof Database>;
 
 export interface CloudStatus {
   configured: boolean;
@@ -25,8 +27,10 @@ const cloudState: CloudStatus = {
 
 let pool: Pool | null = null;
 let tablesReady = false;
+let tablesInitPromise: Promise<void> | null = null;
 let syncInFlight: Promise<boolean> | null = null;
 let syncPending = false;
+let syncPendingForceEmpty = false;
 let debounceTimer: NodeJS.Timeout | null = null;
 
 function getDatabaseUrl(): string {
@@ -82,38 +86,49 @@ function getPool(): Pool | null {
 
 async function ensureCloudTables(activePool: Pool): Promise<void> {
   if (tablesReady) return;
-  await activePool.query(`
-    CREATE TABLE IF NOT EXISTS shopnexa_db_snapshot (
-      id INTEGER PRIMARY KEY,
-      db_bytes BYTEA NOT NULL,
-      product_count INTEGER NOT NULL DEFAULT 0,
-      order_count INTEGER NOT NULL DEFAULT 0,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
+  if (tablesInitPromise) {
+    await tablesInitPromise;
+    return;
+  }
+  tablesInitPromise = (async () => {
+    await activePool.query(`
+      CREATE TABLE IF NOT EXISTS shopnexa_db_snapshot (
+        id INTEGER PRIMARY KEY,
+        db_bytes BYTEA NOT NULL,
+        product_count INTEGER NOT NULL DEFAULT 0,
+        order_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
 
-    CREATE TABLE IF NOT EXISTS shopnexa_media (
-      filename TEXT PRIMARY KEY,
-      mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
-      data BYTEA NOT NULL,
-      size_bytes INTEGER NOT NULL DEFAULT 0,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
+      CREATE TABLE IF NOT EXISTS shopnexa_media (
+        filename TEXT PRIMARY KEY,
+        mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+        data BYTEA NOT NULL,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
 
-    CREATE TABLE IF NOT EXISTS shopnexa_products_mirror (
-      id INTEGER PRIMARY KEY,
-      product_code TEXT NOT NULL,
-      name TEXT NOT NULL,
-      product_type TEXT NOT NULL,
-      status TEXT NOT NULL,
-      selling_price DOUBLE PRECISION NOT NULL DEFAULT 0,
-      currency TEXT NOT NULL DEFAULT 'BDT',
-      affiliate_url TEXT NOT NULL DEFAULT '',
-      country_of_origin TEXT NOT NULL DEFAULT '',
-      payload_json TEXT NOT NULL,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
-  tablesReady = true;
+      CREATE TABLE IF NOT EXISTS shopnexa_products_mirror (
+        id INTEGER PRIMARY KEY,
+        product_code TEXT NOT NULL,
+        name TEXT NOT NULL,
+        product_type TEXT NOT NULL,
+        status TEXT NOT NULL,
+        selling_price DOUBLE PRECISION NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL DEFAULT 'BDT',
+        affiliate_url TEXT NOT NULL DEFAULT '',
+        country_of_origin TEXT NOT NULL DEFAULT '',
+        payload_json TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    tablesReady = true;
+  })();
+  try {
+    await tablesInitPromise;
+  } finally {
+    tablesInitPromise = null;
+  }
 }
 
 function guessMimeType(filename: string): string {
@@ -139,7 +154,28 @@ export async function restoreCloudBeforeDbOpen(dbPath: string, uploadsDir: strin
     const localDbMissingOrEmpty =
       !fs.existsSync(dbPath) || fs.statSync(dbPath).size < 4096;
 
-    if (localDbMissingOrEmpty) {
+    let localHasZeroRecords = false;
+    if (!localDbMissingOrEmpty) {
+      let roDb: SqliteDb | null = null;
+      try {
+        roDb = new Database(dbPath, { readonly: true, fileMustExist: true });
+        const pRow = roDb.prepare(`SELECT COUNT(*) AS cnt FROM products`).get() as { cnt: number } | undefined;
+        const oRow = roDb.prepare(`SELECT COUNT(*) AS cnt FROM orders`).get() as { cnt: number } | undefined;
+        if (Number(pRow?.cnt || 0) === 0 && Number(oRow?.cnt || 0) === 0) {
+          localHasZeroRecords = true;
+        }
+      } catch {
+        localHasZeroRecords = false;
+      } finally {
+        try {
+          roDb?.close();
+        } catch {
+          // ignore close failure
+        }
+      }
+    }
+
+    if (localDbMissingOrEmpty || localHasZeroRecords) {
       const snapRes = await activePool.query<{
         db_bytes: Buffer;
         product_count: number;
@@ -152,7 +188,8 @@ export async function restoreCloudBeforeDbOpen(dbPath: string, uploadsDir: strin
       );
 
       const snap = snapRes.rows[0];
-      if (snap && snap.db_bytes && snap.db_bytes.length >= 4096) {
+      const cloudHasRecords = Boolean(snap && (Number(snap.product_count || 0) > 0 || Number(snap.order_count || 0) > 0));
+      if (snap && snap.db_bytes && snap.db_bytes.length >= 4096 && (localDbMissingOrEmpty || cloudHasRecords)) {
         const dir = path.dirname(dbPath);
         if (!fs.existsSync(dir)) {
           fs.mkdirSync(dir, { recursive: true });
@@ -305,7 +342,11 @@ export async function deleteCloudMedia(filenames: string[]): Promise<void> {
   }
 }
 
-async function runSnapshotSyncOnce(db: DatabaseType.Database, dbPath: string): Promise<boolean> {
+async function runSnapshotSyncOnce(
+  db: SqliteDb,
+  dbPath: string,
+  options?: { forceEmptyOverwrite?: boolean }
+): Promise<boolean> {
   const activePool = getPool();
   if (!activePool) return false;
 
@@ -313,8 +354,6 @@ async function runSnapshotSyncOnce(db: DatabaseType.Database, dbPath: string): P
 
   try {
     await ensureCloudTables(activePool);
-    await db.backup(tmpSnapPath);
-    const dbBytes = fs.readFileSync(tmpSnapPath);
 
     const productCount = Number(
       (db.prepare(`SELECT COUNT(*) AS cnt FROM products`).get() as { cnt: number } | undefined)?.cnt || 0
@@ -322,6 +361,21 @@ async function runSnapshotSyncOnce(db: DatabaseType.Database, dbPath: string): P
     const orderCount = Number(
       (db.prepare(`SELECT COUNT(*) AS cnt FROM orders`).get() as { cnt: number } | undefined)?.cnt || 0
     );
+
+    if (productCount === 0 && orderCount === 0 && !options?.forceEmptyOverwrite) {
+      const existingCloud = await activePool.query<{ product_count: number; order_count: number }>(
+        `SELECT product_count, order_count FROM shopnexa_db_snapshot WHERE id = 1`
+      );
+      const cRow = existingCloud.rows[0];
+      if (cRow && (Number(cRow.product_count || 0) > 0 || Number(cRow.order_count || 0) > 0)) {
+        cloudState.connected = true;
+        cloudState.lastError = null;
+        return true;
+      }
+    }
+
+    await db.backup(tmpSnapPath);
+    const dbBytes = fs.readFileSync(tmpSnapPath);
 
     const productRows = db
       .prepare(
@@ -408,8 +462,9 @@ async function runSnapshotSyncOnce(db: DatabaseType.Database, dbPath: string): P
 }
 
 export async function syncDatabaseToCloudNow(
-  db: DatabaseType.Database,
-  dbPath: string
+  db: SqliteDb,
+  dbPath: string,
+  options?: { forceEmptyOverwrite?: boolean }
 ): Promise<boolean> {
   if (!getDatabaseUrl()) return false;
   if (debounceTimer) {
@@ -419,28 +474,33 @@ export async function syncDatabaseToCloudNow(
 
   if (syncInFlight) {
     syncPending = true;
+    if (options?.forceEmptyOverwrite) syncPendingForceEmpty = true;
     await syncInFlight;
     if (syncPending) {
+      const nextForce = syncPendingForceEmpty;
       syncPending = false;
-      return syncDatabaseToCloudNow(db, dbPath);
+      syncPendingForceEmpty = false;
+      return syncDatabaseToCloudNow(db, dbPath, { forceEmptyOverwrite: nextForce });
     }
     return cloudState.connected;
   }
 
-  syncInFlight = runSnapshotSyncOnce(db, dbPath);
+  syncInFlight = runSnapshotSyncOnce(db, dbPath, options);
   try {
     const ok = await syncInFlight;
     return ok;
   } finally {
     syncInFlight = null;
     if (syncPending) {
+      const nextForce = syncPendingForceEmpty;
       syncPending = false;
-      void syncDatabaseToCloudNow(db, dbPath);
+      syncPendingForceEmpty = false;
+      void syncDatabaseToCloudNow(db, dbPath, { forceEmptyOverwrite: nextForce });
     }
   }
 }
 
-export function scheduleCloudSync(db: DatabaseType.Database, dbPath: string): void {
+export function scheduleCloudSync(db: SqliteDb, dbPath: string): void {
   if (!getDatabaseUrl()) return;
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {

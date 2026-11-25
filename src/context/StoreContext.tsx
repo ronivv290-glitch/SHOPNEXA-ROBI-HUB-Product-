@@ -380,7 +380,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (product.product_type !== 'own') {
         return {
           ok: false,
-          error: tr(language, 'Affiliate products are purchased directly via AliExpress.', 'অ্যাফিলিয়েট পণ্য সরাসরি AliExpress থেকে কিনতে হবে।'),
+          error: tr(language, 'Partner products are purchased via the Buy Now button.', 'পার্টনার পণ্য সরাসরি বাই নাও বাটনের মাধ্যমে কিনতে হবে।'),
         };
       }
 

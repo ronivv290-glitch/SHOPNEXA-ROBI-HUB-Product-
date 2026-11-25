@@ -119,7 +119,7 @@ app.get('/uploads/:filename', async (req, res, next) => {
   }
   const cloudFile = await fetchCloudMedia(filename, UPLOADS_DIR);
   if (!cloudFile) {
-    next();
+    res.status(404).end();
     return;
   }
   res
@@ -2767,7 +2767,7 @@ app.post('/api/admin/products/bulk-delete', requireAdmin, async (req, res) => {
     })();
 
     const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
-    await syncDatabaseToCloudNow(db, DB_PATH);
+    await syncDatabaseToCloudNow(db, DB_PATH, { forceEmptyOverwrite: true });
     res.json({
       success: true,
       deletedCount: deletedIds.length,
@@ -2804,7 +2804,7 @@ app.delete('/api/admin/products/all', requireAdmin, async (_req, res) => {
       return { deletedCount: del.changes, remainingCount: remaining };
     })();
     const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
-    await syncDatabaseToCloudNow(db, DB_PATH);
+    await syncDatabaseToCloudNow(db, DB_PATH, { forceEmptyOverwrite: true });
     res.json({ success: true, ...result, cleanedMediaCount });
   } catch (err) {
     logServerError('/api/admin/products/all DELETE', err);
@@ -2837,7 +2837,7 @@ app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
     db.prepare(`DELETE FROM products WHERE id = ?`).run(id);
     const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
     checkpointDatabase('PASSIVE');
-    await syncDatabaseToCloudNow(db, DB_PATH);
+    await syncDatabaseToCloudNow(db, DB_PATH, { forceEmptyOverwrite: true });
     res.json({ success: true, deletedId: id, cleanedMediaCount });
   } catch (err) {
     logServerError('/api/admin/products DELETE', err);
@@ -3263,7 +3263,7 @@ app.post('/api/admin/restore-backup', requireAdmin, (req, res) => {
           restoredImagesCount += 1;
         }
         checkpointDatabase('TRUNCATE');
-        await syncDatabaseToCloudNow(db, DB_PATH);
+        await syncDatabaseToCloudNow(db, DB_PATH, { forceEmptyOverwrite: true });
         res.json({
           success: true,
           restoredTables: result.restoredTables,
@@ -3275,7 +3275,7 @@ app.post('/api/admin/restore-backup', requireAdmin, (req, res) => {
 
       const result = restoreDatabaseFromFile(uploadedPath);
       checkpointDatabase('TRUNCATE');
-      await syncDatabaseToCloudNow(db, DB_PATH);
+      await syncDatabaseToCloudNow(db, DB_PATH, { forceEmptyOverwrite: true });
       res.json({
         success: true,
         restoredTables: result.restoredTables,

@@ -875,9 +875,9 @@ const DEFAULT_SITE_SETTINGS: SiteSettings = {
   privacy_policy:
     'Customer addresses, contact numbers, and order records are encrypted in transit and never sold to third parties. Payment PINs and OTPs are never collected by SHOPNEXA ROBI HUB.',
   terms_conditions:
-    'Direct SHOPNEXA ROBI HUB purchases are fulfilled under SHOPNEXA ROBI HUB warranty. Affiliate items redirect to AliExpress and are governed by AliExpress merchant terms and buyer protection.',
+    'Direct SHOPNEXA ROBI HUB purchases are fulfilled under SHOPNEXA ROBI HUB warranty. Partner items redirect to official merchant checkout and are governed by verified partner terms and buyer protection.',
   affiliate_disclosure:
-    'Affiliate Disclosure: Items marked Affiliate Partner redirect via tracked links to AliExpress. SHOPNEXA ROBI HUB may earn a commission at no additional cost to you. AliExpress handles payment, fulfillment, and buyer protection for affiliate purchases.',
+    'Partner Checkout Notice: Items marked Affiliate Partner redirect via verified partner links. SHOPNEXA ROBI HUB may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
   email_notifications_enabled: true,
   customer_download_buyers_only: true,
   android_apk_url: '',
@@ -893,6 +893,12 @@ export function getSiteSettings(): SiteSettings {
     const merged = { ...DEFAULT_SITE_SETTINGS, ...parsed };
     if (!merged.contact_email || merged.contact_email === 'support@shopnexa.global') {
       merged.contact_email = 'shopnexamarketplace@gmail.com';
+    }
+    if (typeof merged.terms_conditions === 'string' && /aliexpress/i.test(merged.terms_conditions)) {
+      merged.terms_conditions = DEFAULT_SITE_SETTINGS.terms_conditions;
+    }
+    if (typeof merged.affiliate_disclosure === 'string' && /aliexpress/i.test(merged.affiliate_disclosure)) {
+      merged.affiliate_disclosure = DEFAULT_SITE_SETTINGS.affiliate_disclosure;
     }
     return merged;
   } catch {

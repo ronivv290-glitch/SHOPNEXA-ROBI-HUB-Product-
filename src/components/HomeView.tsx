@@ -371,48 +371,50 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
       </section>
 
       {/* 4. OWN PRODUCTS SECTION (White Product Cards on Deep Black Canvas) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 border-b border-zinc-800">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
-              {tr(language, 'DIRECT FULFILLMENT', 'সরাসরি নিজস্ব ডেলিভারি')}
-            </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-semibold text-white mt-1">
-              {t(language, 'ownProducts')}
-            </h2>
-            <p className="text-sm text-zinc-300 mt-1">
+      {(ownProducts.length > 0 || products.length === 0) && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 border-b border-zinc-800">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div>
+              <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
+                {tr(language, 'DIRECT FULFILLMENT', 'সরাসরি নিজস্ব ডেলিভারি')}
+              </p>
+              <h2 className="font-display text-3xl sm:text-4xl font-semibold text-white mt-1">
+                {t(language, 'ownProducts')}
+              </h2>
+              <p className="text-sm text-zinc-300 mt-1">
+                {tr(
+                  language,
+                  'Checkout directly on SHOPNEXA ROBI HUB with bKash, Nagad, or Cash on Delivery in Bangladesh, or worldwide express shipping.',
+                  'বাংলাদেশে বিকাশ, নগদ বা ক্যাশ অন ডেলিভারি অথবা বিশ্বব্যাপী এক্সপ্রেস শিপিংয়ের মাধ্যমে সরাসরি SHOPNEXA ROBI HUB থেকে অর্ডার করুন।'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate({ page: 'shop', filter: 'own' })}
+              className="px-4 py-2 border border-[#C9A227] text-[#E4C76B] text-xs font-semibold hover:bg-[#C9A227] hover:text-black transition-colors whitespace-nowrap shrink-0"
+            >
+              {tr(language, 'Shop All Direct', 'সকল নিজস্ব পণ্য দেখুন')}
+            </button>
+          </div>
+
+          {ownProducts.length === 0 ? (
+            <div className="border border-zinc-800 bg-zinc-900/60 p-6 text-center text-xs text-zinc-300">
               {tr(
                 language,
-                'Checkout directly on SHOPNEXA ROBI HUB with bKash, Nagad, or Cash on Delivery in Bangladesh, or worldwide express shipping.',
-                'বাংলাদেশে বিকাশ, নগদ বা ক্যাশ অন ডেলিভারি অথবা বিশ্বব্যাপী এক্সপ্রেস শিপিংয়ের মাধ্যমে সরাসরি SHOPNEXA ROBI HUB থেকে অর্ডার করুন।'
+                'Your uploaded direct-checkout products will appear here automatically.',
+                'অ্যাডমিন থেকে আপলোড করা আপনার নিজস্ব পণ্যগুলো স্বয়ংক্রিয়ভাবে এখানে প্রদর্শিত হবে।'
               )}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate({ page: 'shop', filter: 'own' })}
-            className="px-4 py-2 border border-[#C9A227] text-[#E4C76B] text-xs font-semibold hover:bg-[#C9A227] hover:text-black transition-colors whitespace-nowrap shrink-0"
-          >
-            {tr(language, 'Shop All Direct', 'সকল নিজস্ব পণ্য দেখুন')}
-          </button>
-        </div>
-
-        {ownProducts.length === 0 ? (
-          <div className="border border-zinc-800 bg-zinc-900/60 p-6 text-center text-xs text-zinc-300">
-            {tr(
-              language,
-              'Your uploaded direct-checkout products will appear here automatically.',
-              'অ্যাডমিন থেকে আপলোড করা আপনার নিজস্ব পণ্যগুলো স্বয়ংক্রিয়ভাবে এখানে প্রদর্শিত হবে।'
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {ownProducts.map((prod) => (
-              <ProductCard key={prod.id} product={prod} />
-            ))}
-          </div>
-        )}
-      </section>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {ownProducts.map((prod) => (
+                <ProductCard key={prod.id} product={prod} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 4B. ALIEXPRESS AFFILIATE COLLECTION (Direct Partner Redirect) */}
       {affiliateProducts.length > 0 && (
@@ -428,8 +430,8 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
               <p className="text-sm text-zinc-300 mt-1">
                 {tr(
                   language,
-                  'Curated AliExpress partner products — click Buy Now to complete your purchase directly on AliExpress.',
-                  'বাছাইকৃত AliExpress পার্টনার পণ্য — Buy Now-এ ক্লিক করলে সরাসরি AliExpress-এ কেনাকাটা সম্পন্ন করতে পারবেন।'
+                  'Curated global partner products — click Buy Now to complete your purchase securely.',
+                  'বাছাইকৃত গ্লোবাল পার্টনার পণ্য — বাই নাও-এ ক্লিক করলে নিরাপদে কেনাকাটা সম্পন্ন করতে পারবেন।'
                 )}
               </p>
             </div>

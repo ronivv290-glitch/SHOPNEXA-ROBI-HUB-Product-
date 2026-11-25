@@ -3207,8 +3207,7 @@ export function AdminDashboard() {
           categories={categories}
           onClose={() => setEditingProduct({ open: false, product: null, cloneFrom: null, defaultType: 'own' })}
           onSaved={async () => {
-            await loadAllAdminData();
-            await refreshStore();
+            await Promise.all([refreshStore(), loadAllAdminData()]);
           }}
         />
       )}

@@ -167,8 +167,8 @@ export function CheckoutView() {
       showToast(
         tr(
           language,
-          'Affiliate products must be purchased directly on AliExpress and cannot use SHOPNEXA checkout.',
-          'অ্যাফিলিয়েট পণ্য সরাসরি AliExpress থেকে কিনতে হবে, SHOPNEXA চেকআউটে নয়।'
+          'Partner products must be purchased via the Buy Now link and cannot use direct cart checkout.',
+          'পার্টনার পণ্য সরাসরি বাই নাও বাটনের মাধ্যমে কিনতে হবে, কার্ট চেকআউটে নয়।'
         ),
         'error'
       );

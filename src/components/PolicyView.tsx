@@ -11,8 +11,9 @@ export function PolicyView({ policyKey }: { policyKey: string }) {
       body:
         language === 'bn'
           ? 'SHOPNEXA ROBI HUB — কেনাকাটার ভবিষ্যৎ। এটি একটি আন্তর্জাতিক হাইব্রিড মার্কেটপ্লেস যেখানে সরাসরি নিজস্ব পণ্য এবং যাচাইকৃত পার্টনার কালেকশন পাওয়া যায়।'
-          : settings?.about_story ||
-            'SHOPNEXA ROBI HUB — THE FUTURE OF SHOPPING is an international hybrid marketplace offering both direct-selling products and curated AliExpress partner discoveries.',
+          : (settings?.about_story && !/aliexpress/i.test(settings.about_story)
+              ? settings.about_story
+              : 'SHOPNEXA ROBI HUB — THE FUTURE OF SHOPPING is an international hybrid marketplace offering both direct-selling products and curated verified partner discoveries.'),
     },
     shipping_policy: {
       title: tr(language, 'Shipping Information', 'শিপিং ও ডেলিভারি তথ্য'),
@@ -63,17 +64,19 @@ export function PolicyView({ policyKey }: { policyKey: string }) {
       title: tr(language, 'Affiliate Disclosure', 'অ্যাফিলিয়েট ডিসক্লোজার'),
       body:
         language === 'bn'
-          ? (settings?.affiliate_disclosure && settings.affiliate_disclosure.trim()
+          ? (settings?.affiliate_disclosure && settings.affiliate_disclosure.trim() && !/aliexpress/i.test(settings.affiliate_disclosure)
               ? settings.affiliate_disclosure
-              : 'অ্যাফিলিয়েট পার্টনার পণ্যগুলো অফিশিয়াল পার্টনার লিংকের মাধ্যমে AliExpress-এ সম্পন্ন হয়।')
-          : settings?.affiliate_disclosure || '',
+              : 'অ্যাফিলিয়েট পার্টনার পণ্যগুলো অফিশিয়াল পার্টনার লিংকের মাধ্যমে নিরাপদে সম্পন্ন হয়।')
+          : (settings?.affiliate_disclosure && !/aliexpress/i.test(settings.affiliate_disclosure)
+              ? settings.affiliate_disclosure
+              : 'Partner Checkout Notice: Items marked Partner Product connect through verified partner links for secure checkout, delivery, and buyer protection.'),
     },
     faq: {
       title: tr(language, 'Frequently Asked Questions', 'সাধারণ প্রশ্নোত্তর (FAQ)'),
       body:
         language === 'bn'
           ? 'প্রশ্ন: নিজস্ব পণ্য ও অ্যাফিলিয়েট পণ্যের মধ্যে পার্থক্য কী?\n' +
-            'উত্তর: নিজস্ব পণ্য সরাসরি SHOPNEXA ROBI HUB থেকে বিকাশ, নগদ, ক্যাশ অন ডেলিভারি বা কার্ডে কেনা যায়। অ্যাফিলিয়েট পণ্য অফিসিয়াল পার্টনার লিংকের মাধ্যমে AliExpress-এ সম্পন্ন হয়।\n\n' +
+            'উত্তর: নিজস্ব পণ্য সরাসরি SHOPNEXA ROBI HUB থেকে বিকাশ, নগদ, ক্যাশ অন ডেলিভারি বা কার্ডে কেনা যায়। অ্যাফিলিয়েট পণ্য অফিসিয়াল পার্টনার লিংকের মাধ্যমে নিরাপদে সম্পন্ন হয়।\n\n' +
             'প্রশ্ন: SHOPNEXA ROBI HUB কি কখনো আমার বিকাশ বা নগদ পিন বা OTP চায়?\n' +
             'উত্তর: কখনোই না। আমরা শুধুমাত্র পেমেন্ট ট্রানজেকশন আইডি (TrxID) যাচাই করি।\n\n' +
             'প্রশ্ন: অর্ডার করার পর ডেলিভারি ট্র্যাক করবো কীভাবে?\n' +
@@ -81,7 +84,7 @@ export function PolicyView({ policyKey }: { policyKey: string }) {
             'প্রশ্ন: কাস্টমার সাপোর্টে যোগাযোগ করবো কীভাবে?\n' +
             `উত্তর: টেলিগ্রামে ${settings?.telegram_support_username || '@ShoponexaMarketplaseSuport'} অথবা ইমেইলে ${settings?.contact_email && settings.contact_email !== 'support@shopnexa.global' ? settings.contact_email : 'shopnexamarketplace@gmail.com'} ঠিকানায় যোগাযোগ করুন।`
           : 'Q: What is the difference between Own Products and Affiliate Products?\n' +
-            'A: Own Products are fulfilled directly by SHOPNEXA ROBI HUB with bKash, Nagad, Cash on Delivery, or International checkout. Affiliate Products redirect to AliExpress via our official partner link where AliExpress handles payment and fulfillment.\n\n' +
+            'A: Own Products are fulfilled directly by SHOPNEXA ROBI HUB with bKash, Nagad, Cash on Delivery, or International checkout. Partner Products redirect via our official partner link where the verified merchant handles payment and fulfillment.\n\n' +
             'Q: Does SHOPNEXA ROBI HUB ever ask for my bKash or Nagad PIN or OTP?\n' +
             'A: Never. SHOPNEXA ROBI HUB only verifies your Transaction ID (TrxID) or uses authorized gateway APIs.\n\n' +
             'Q: How can I contact customer support?\n' +

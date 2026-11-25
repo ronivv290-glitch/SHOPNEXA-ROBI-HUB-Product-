@@ -81,7 +81,7 @@ export function Footer() {
             </li>
             <li>
               <button type="button" onClick={() => navigate({ page: 'shop', filter: 'affiliate' })} className="hover:text-[#E4C76B]">
-                {tr(language, 'AliExpress Affiliate', 'AliExpress অ্যাফিলিয়েট')}
+                {tr(language, 'Partner Collection', 'পার্টনার কালেকশন')}
               </button>
             </li>
             <li>

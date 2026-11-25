@@ -312,7 +312,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
 
               <span className="text-xs font-semibold text-[#E4C76B]">
                 {product.product_type === 'affiliate'
-                  ? tr(language, 'AliExpress Affiliate Product', 'AliExpress অ্যাফিলিয়েট পণ্য')
+                  ? tr(language, 'Verified Partner Product', 'যাচাইকৃত পার্টনার পণ্য')
                   : tr(language, 'SHOPNEXA ROBI HUB Direct Vault', 'SHOPNEXA ROBI HUB নিজস্ব পণ্য')}
               </span>
             </div>
@@ -476,7 +476,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
               </div>
             ) : (
               <span className="font-medium text-zinc-300">
-                {tr(language, 'Partner Fulfillment via AliExpress', 'AliExpress পার্টনার ডেলিভারি')}
+                {tr(language, 'Official Partner Fulfillment', 'অফিসিয়াল পার্টনার ডেলিভারি')}
               </span>
             )}
 
@@ -537,13 +537,14 @@ export function ProductDetailView({ productId }: { productId: number }) {
             <div className="space-y-3">
               <div className="bg-zinc-900 border border-[#C9A227]/40 p-4 text-xs text-zinc-200 space-y-1.5">
                 <p className="font-semibold text-[#E4C76B]">
-                  {tr(language, 'Affiliate Disclosure & Partner Checkout', 'অ্যাফিলিয়েট ডিসক্লোজার ও পার্টনার চেকআউট')}
+                  {tr(language, 'Partner Checkout & Buyer Protection', 'পার্টনার চেকআউট ও ক্রেতা সুরক্ষা')}
                 </p>
                 <p className="leading-relaxed">
                   {language === 'bn'
-                    ? 'এটি একটি অফিসিয়াল AliExpress অ্যাফিলিয়েট পণ্য। BUY NOW বাটনে ক্লিক করলে আমাদের পার্টনার লিংকের মাধ্যমে AliExpress-এ পেমেন্ট ও ডেলিভারি সম্পন্ন হবে।'
-                    : settings?.affiliate_disclosure ||
-                      'This is an official AliExpress affiliate product. Clicking BUY NOW redirects you to AliExpress through our tracked partner link. AliExpress handles final checkout, payment, and buyer protection.'}
+                    ? 'এটি একটি অফিসিয়াল পার্টনার পণ্য। বাই নাও বাটনে ক্লিক করলে আমাদের ভেরিফায়েড পার্টনার লিংকের মাধ্যমে নিরাপদ পেমেন্ট ও ডেলিভারি সম্পন্ন হবে।'
+                    : (settings?.affiliate_disclosure && !/aliexpress/i.test(settings.affiliate_disclosure)
+                        ? settings.affiliate_disclosure
+                        : 'This is an official partner product. Clicking BUY NOW redirects you through our verified partner link for secure checkout, fulfillment, and buyer protection.')}
                 </p>
               </div>
               <div className="flex gap-3">
