@@ -12,6 +12,7 @@ import {
 import { useStore } from '../context/StoreContext.tsx';
 import { CURRENCIES, t, tr, translateCategory, translateSiteDefault, type LanguageCode } from '../i18n.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
+import { BrandWordmark } from './BrandWordmark.tsx';
 
 export function Header() {
   const {
@@ -67,9 +68,9 @@ export function Header() {
   );
 
   return (
-    <header className="sticky top-0 z-40 bg-zinc-950 text-white border-b border-[#C9A227]/25 w-full overflow-x-clip">
+    <header className="sticky top-0 z-40 bg-zinc-950 text-zinc-100 border-b border-[#C9A227]/30 w-full overflow-x-clip">
       {settings?.promo_banner_enabled && settings?.promo_banner_text?.trim() && (
-        <div className="bg-black text-zinc-200 border-b border-zinc-800/80 px-4 py-1.5 text-xs">
+        <div className="bg-zinc-900 text-[#E4C76B] border-b border-zinc-800 px-4 py-1.5 text-xs">
           <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-4">
             <span className="truncate font-medium tracking-wide text-[#E4C76B]">
               {settings.promo_banner_text}
@@ -106,15 +107,15 @@ export function Header() {
               <img
                 src="/pwa-192x192.png"
                 alt={settings?.brand_name || 'SHOPNEXA ROBI HUB'}
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#C9A227]/60 object-cover shrink-0"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#C9A227]/40 object-cover shrink-0"
               />
             )}
             <div className="flex flex-col leading-none min-w-0">
               <span className="font-display text-[clamp(11px,3.6vw,15px)] sm:text-xl font-semibold tracking-[0.03em] sm:tracking-[0.12em] text-white leading-none truncate">
-                {settings?.brand_name || 'SHOPNEXA ROBI HUB'}
+                <BrandWordmark text={settings?.brand_name || 'SHOPNEXA ROBI HUB'} />
               </span>
-              <span className="text-[clamp(7px,2.1vw,9px)] sm:text-[9px] font-semibold tracking-[0.04em] sm:tracking-[0.2em] text-[#E4C76B] mt-0.5 sm:mt-1 truncate">
-                {sloganText}
+              <span className="text-[clamp(7px,2.1vw,9px)] sm:text-[9px] font-semibold tracking-[0.04em] sm:tracking-[0.2em] text-[#C9A227] mt-0.5 sm:mt-1 truncate">
+                <BrandWordmark text={sloganText} />
               </span>
             </div>
           </button>
@@ -251,7 +252,7 @@ export function Header() {
               type="button"
               onClick={() => setLanguage('en')}
               className={`px-1.5 sm:px-2 py-0.5 sm:py-1 transition-colors ${
-                language === 'en' ? 'bg-[#C9A227] text-black' : 'text-zinc-300 hover:text-white'
+                language === 'en' ? 'bg-[#C9A227] text-black' : 'text-zinc-300 hover:text-[#E4C76B]'
               }`}
               title="Switch to English"
             >
@@ -261,7 +262,7 @@ export function Header() {
               type="button"
               onClick={() => setLanguage('bn')}
               className={`px-1.5 sm:px-2 py-0.5 sm:py-1 transition-colors ${
-                language === 'bn' ? 'bg-[#C9A227] text-black' : 'text-zinc-300 hover:text-white'
+                language === 'bn' ? 'bg-[#C9A227] text-black' : 'text-zinc-300 hover:text-[#E4C76B]'
               }`}
               title="বাংলায় দেখুন"
             >
@@ -292,10 +293,10 @@ export function Header() {
               onChange={(e) => setLanguage(e.target.value as LanguageCode)}
               className="bg-transparent text-xs text-zinc-200 focus:outline-none cursor-pointer"
             >
-              <option value="en" className="bg-zinc-950">EN</option>
-              <option value="bn" className="bg-zinc-950">বাংলা</option>
-              <option value="ar" className="bg-zinc-950">AR</option>
-              <option value="es" className="bg-zinc-950">ES</option>
+              <option value="en" className="bg-zinc-950 text-white">EN</option>
+              <option value="bn" className="bg-zinc-950 text-white">বাংলা</option>
+              <option value="ar" className="bg-zinc-950 text-white">AR</option>
+              <option value="es" className="bg-zinc-950 text-white">ES</option>
             </select>
           </div>
 
@@ -451,7 +452,7 @@ export function Header() {
                     navigate({ page: 'admin' });
                     setMobileOpen(false);
                   }}
-                  className="text-xs font-medium text-zinc-300"
+                  className="text-xs font-medium text-zinc-300 hover:text-[#E4C76B]"
                 >
                   {t(language, 'admin')}
                 </button>

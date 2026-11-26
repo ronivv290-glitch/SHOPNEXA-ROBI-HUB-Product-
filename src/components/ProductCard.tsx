@@ -4,6 +4,7 @@ import type { Product } from '../types.ts';
 import { useStore } from '../context/StoreContext.tsx';
 import { t, tr } from '../i18n.ts';
 import { SmartImage } from './SmartImage.tsx';
+import { BrandWordmark } from './BrandWordmark.tsx';
 
 interface ProductCardProps {
   product: Product;
@@ -42,7 +43,7 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
   };
 
   return (
-    <article className="group bg-white text-zinc-950 border border-zinc-200 hover:border-[#C9A227] shadow-lg shadow-black/40 transition-all duration-200 flex flex-col">
+    <article className="group bg-white text-zinc-950 border border-zinc-200 hover:border-[#C9A227] shadow-lg shadow-black/25 transition-all duration-200 flex flex-col">
       {/* Image Block (68% visual emphasis) */}
       <div className="relative aspect-[4/3] bg-white border-b border-zinc-100 overflow-hidden">
         <button
@@ -66,7 +67,7 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
               : tr(language, 'Save to wishlist', 'উইশলিস্টে সেভ করুন')
           }
           className={`absolute top-3 right-3 w-9 h-9 flex items-center justify-center bg-white/95 border border-zinc-200 transition-colors ${
-            isWishlisted ? 'text-[#9C7A16] border-[#C9A227]' : 'text-zinc-700 hover:text-black'
+            isWishlisted ? 'text-[#C9A227] border-[#C9A227]' : 'text-zinc-700 hover:text-black'
           }`}
         >
           <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-[#C9A227]' : ''}`} />
@@ -84,11 +85,11 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
             <span className="truncate font-medium uppercase tracking-wider text-zinc-600">
-              {product.brand || 'SHOPNEXA ROBI HUB'}
+              <BrandWordmark text={product.brand || 'SHOPNEXA ROBI HUB'} />
             </span>
             <span
               className={`shrink-0 font-semibold flex items-center gap-1 ${
-                isAffiliate ? 'text-[#9C7A16]' : 'text-zinc-900'
+                isAffiliate ? 'text-[#A68218]' : 'text-zinc-900'
               }`}
             >
               {isAffiliate ? (
@@ -106,7 +107,7 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
             <button
               type="button"
               onClick={() => navigate({ page: 'product', productId: product.id })}
-              className="text-left hover:text-[#9C7A16] transition-colors"
+              className="text-left hover:text-[#A68218] transition-colors"
             >
               {product.name}
             </button>
@@ -174,7 +175,7 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
               )}
             </div>
             {hasDiscount && (
-              <span className="text-xs font-medium text-[#9C7A16]">
+              <span className="text-xs font-medium text-[#A68218]">
                 {tr(language, `Save ${product.discount_percentage}%`, `ছাড় ${product.discount_percentage}%`)}
               </span>
             )}
@@ -204,7 +205,7 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
             <button
               type="button"
               onClick={() => navigate({ page: 'product', productId: product.id })}
-              className="px-3.5 py-2 bg-zinc-950 hover:bg-[#C9A227] text-white hover:text-black text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 bg-black hover:bg-[#C9A227] hover:text-black text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
             >
               {t(language, 'viewDetails')}
             </button>

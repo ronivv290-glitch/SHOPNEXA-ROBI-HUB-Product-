@@ -4,6 +4,7 @@ import { useStore } from '../context/StoreContext.tsx';
 import { usePWAInstall } from '../hooks/usePWAInstall.ts';
 import { tr, translateSiteDefault } from '../i18n.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
+import { BrandWordmark } from './BrandWordmark.tsx';
 
 export function AppDownloadSection() {
   const { settings, navigate, language } = useStore();
@@ -38,38 +39,40 @@ export function AppDownloadSection() {
     <section
       id="app-download-section"
       aria-labelledby="app-download-heading"
-      className="relative bg-zinc-950 text-white border-y border-[#C9A227]/30 overflow-hidden"
+      className="relative bg-zinc-900 text-zinc-100 border-y border-zinc-800 overflow-hidden"
     >
       {/* Subtle Architectural Radial Contrast */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(201,162,39,0.12),transparent_55%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(201,162,39,0.1),transparent_55%)]"
       />
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
         {/* Left Column: Copy, Highlights & Download Actions */}
         <div className="lg:col-span-7 space-y-6">
           <div className="space-y-3">
-            <p className="text-xs font-semibold tracking-[0.22em] text-[#E4C76B]">
+            <p className="text-xs font-semibold tracking-[0.22em] text-[#C9A227]">
               {tr(language, 'MOBILE & DESKTOP APPLICATION', 'মোবাইল ও ডেস্কটপ অ্যাপ্লিকেশন')}
             </p>
             <h2
               id="app-download-heading"
               className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold leading-[1.08] text-balance text-white max-w-2xl"
             >
-              {tr(language, `Shop Faster With the ${brandName} App`, `${brandName} অ্যাপে আরও দ্রুত কেনাকাটা করুন`)}
+              <BrandWordmark text={tr(language, `Shop Faster With the ${brandName} App`, `${brandName} অ্যাপে আরও দ্রুত কেনাকাটা করুন`)} />
             </h2>
             <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-xl">
-              {tr(
-                language,
-                `Save ${brandName} directly to your mobile home screen or desktop for instant one-tap access, smooth product customization, live order tracking, and offline-ready speed.`,
-                `এক ট্যাপেই ওপেন করতে, দ্রুত অর্ডার দিতে এবং লাইভ ডেলিভারি ট্র্যাকিং দেখতে আপনার মোবাইলের হোম স্ক্রিন বা ডেস্কটপে ${brandName} অ্যাপ ইনস্টল করুন।`
-              )}
+              <BrandWordmark
+                text={tr(
+                  language,
+                  `Save ${brandName} directly to your mobile home screen or desktop for instant one-tap access, smooth product customization, live order tracking, and offline-ready speed.`,
+                  `এক ট্যাপেই ওপেন করতে, দ্রুত অর্ডার দিতে এবং লাইভ ডেলিভারি ট্র্যাকিং দেখতে আপনার মোবাইলের হোম স্ক্রিন বা ডেস্কটপে ${brandName} অ্যাপ ইনস্টল করুন।`
+                )}
+              />
             </p>
           </div>
 
           {/* Clean Unboxed Feature Highlights */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-2 border-t border-zinc-800/90">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-2 border-t border-zinc-800">
             <div className="pt-3 space-y-1">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#E4C76B]">
                 <Zap className="w-3.5 h-3.5 shrink-0" />
@@ -115,7 +118,7 @@ export function AppDownloadSection() {
               <a
                 href={apkUrl}
                 download="SHOPNEXA-ROBI-HUB.apk"
-                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 py-3 border border-[#C9A227]/70 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs sm:text-sm font-semibold transition-all duration-200 whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 py-3 border border-[#C9A227]/60 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs sm:text-sm font-semibold transition-all duration-200 whitespace-nowrap shrink-0"
               >
                 <Download className="w-4 h-4 shrink-0" />
                 <span>{tr(language, 'Download Android APK', 'অ্যান্ড্রয়েড APK ডাউনলোড')}</span>
@@ -124,16 +127,16 @@ export function AppDownloadSection() {
               <button
                 type="button"
                 onClick={() => void handleAndroidAction()}
-                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 py-3 border border-zinc-700 hover:border-[#C9A227] text-white hover:text-[#E4C76B] text-xs sm:text-sm font-semibold transition-all duration-200 whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 py-3 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-[#E4C76B] text-xs sm:text-sm font-semibold transition-all duration-200 whitespace-nowrap shrink-0 bg-zinc-950"
               >
-                <Smartphone className="w-4 h-4 shrink-0 text-[#E4C76B]" />
+                <Smartphone className="w-4 h-4 shrink-0 text-[#C9A227]" />
                 <span>{tr(language, 'Save to Home Screen Guide', 'হোম স্ক্রিন ইনস্টল গাইড')}</span>
               </button>
             )}
           </div>
 
           {/* Subtle Quick Navigation & Platform Compatibility */}
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-zinc-900 text-xs text-zinc-400">
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-zinc-800 text-xs text-zinc-400">
             <p className="font-medium text-zinc-400">
               {tr(language, 'Android Chrome (PWA / APK)', 'Android Chrome (PWA / APK)')}{' '}
               <span aria-hidden="true" className="mx-1.5 text-zinc-600">·</span>{' '}
@@ -164,27 +167,27 @@ export function AppDownloadSection() {
 
         {/* Right Column: Stylish Phone Showcase & App Icon Preview */}
         <div className="lg:col-span-5 flex justify-center lg:justify-end">
-          <div className="w-full max-w-[330px] bg-zinc-900/90 border border-[#C9A227]/45 p-3 shadow-2xl">
-            <div className="bg-[#09090B] border border-zinc-800 p-6 flex flex-col items-center text-center space-y-5">
+          <div className="w-full max-w-[330px] bg-zinc-950 border border-[#C9A227]/40 p-3 shadow-2xl">
+            <div className="bg-zinc-900 border border-zinc-800 p-6 flex flex-col items-center text-center space-y-5">
               {/* Top Phone Bezel Accent */}
-              <div className="w-16 h-1 bg-zinc-800 rounded-full" aria-hidden="true" />
+              <div className="w-16 h-1 bg-zinc-700 rounded-full" aria-hidden="true" />
 
               {/* Stylish App Icon Emblem */}
               <div className="relative pt-1">
                 <img
-                  src="/pwa-512x512.png"
+                  src="/pwa-192x192.png"
                   alt={`${brandName} Mobile App Icon`}
                   referrerPolicy="no-referrer"
-                  className="w-24 h-24 rounded-2xl border border-[#C9A227]/80 shadow-[0_12px_36px_rgba(201,162,39,0.22)] object-cover"
+                  className="w-24 h-24 rounded-2xl border border-[#C9A227]/50 shadow-[0_12px_36px_rgba(201,162,39,0.2)] object-cover"
                 />
               </div>
 
               <div className="space-y-1">
                 <p className="font-display text-2xl font-semibold tracking-[0.08em] text-white">
-                  {brandName}
+                  <BrandWordmark text={brandName} />
                 </p>
-                <p className="text-[10px] font-semibold tracking-[0.22em] text-[#E4C76B]">
-                  {sloganText}
+                <p className="text-[10px] font-semibold tracking-[0.22em] text-[#C9A227]">
+                  <BrandWordmark text={sloganText} />
                 </p>
                 <p className="text-xs text-zinc-400 pt-1">
                   {taglineText}
@@ -192,7 +195,7 @@ export function AppDownloadSection() {
               </div>
 
               {/* Clean Preview Metrics */}
-              <div className="w-full grid grid-cols-3 border-y border-zinc-800/90 py-3 text-[11px] text-zinc-300">
+              <div className="w-full grid grid-cols-3 border-y border-zinc-800 py-3 text-[11px] text-zinc-300">
                 <div className="px-1">
                   <p className="font-semibold text-white">{tr(language, 'Direct', 'সরাসরি')}</p>
                   <p className="text-zinc-500">{tr(language, 'Catalog', 'ক্যাটালগ')}</p>
@@ -238,7 +241,7 @@ export function AppDownloadSection() {
       {/* Direct Android / Mobile Home Screen Quick Guide Modal when secondary button is clicked */}
       {apkGuideOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="android-guide-title"
@@ -246,26 +249,26 @@ export function AppDownloadSection() {
             if (e.target === e.currentTarget) setApkGuideOpen(false);
           }}
         >
-          <div className="w-full max-w-md bg-zinc-950 text-white border border-[#C9A227]/50 p-6 space-y-4 shadow-2xl">
+          <div className="w-full max-w-md bg-zinc-950 text-zinc-100 border border-[#C9A227]/40 p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3">
               <img
                 src="/pwa-192x192.png"
                 alt={`${brandName} Icon`}
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-xl border border-[#C9A227]/80 object-cover shrink-0"
+                className="w-12 h-12 rounded-xl border border-[#C9A227]/40 object-cover shrink-0"
               />
               <div>
-                <p className="text-[11px] font-semibold tracking-[0.18em] text-[#E4C76B]">
+                <p className="text-[11px] font-semibold tracking-[0.18em] text-[#C9A227]">
                   {tr(language, 'HOME SCREEN & MOBILE INSTALL', 'মোবাইল ও হোম স্ক্রিন ইনস্টল')}
                 </p>
                 <h3 id="android-guide-title" className="font-display text-xl font-semibold text-white">
-                  {tr(language, `Install ${brandName}`, `${brandName} ইনস্টল করুন`)}
+                  <BrandWordmark text={tr(language, `Install ${brandName}`, `${brandName} ইনস্টল করুন`)} />
                 </h3>
               </div>
             </div>
 
             {isInstalled ? (
-              <p className="text-xs text-emerald-300 flex items-center gap-2">
+              <p className="text-xs text-emerald-400 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
                   {tr(language, 'The app is already saved and running on your device.', 'অ্যাপটি ইতিমধ্যেই আপনার ডিভাইসে ইনস্টল করা আছে।')}
@@ -304,7 +307,7 @@ export function AppDownloadSection() {
               <button
                 type="button"
                 onClick={() => setApkGuideOpen(false)}
-                className="px-4 py-2 border border-zinc-700 hover:border-white text-xs font-semibold text-zinc-200"
+                className="px-4 py-2 border border-zinc-700 hover:border-[#C9A227] text-xs font-semibold text-zinc-300 hover:text-white"
               >
                 {tr(language, 'Close', 'বন্ধ করুন')}
               </button>

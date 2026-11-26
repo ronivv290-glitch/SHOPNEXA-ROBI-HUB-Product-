@@ -18,12 +18,18 @@ export default defineConfig(() => {
           name: 'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
           short_name: 'SHOPNEXA ROBI HUB',
           description: 'SHOP • DISCOVER • ENJOY — Direct luxury shopping & global marketplace.',
-          theme_color: '#09090B',
-          background_color: '#09090B',
+          theme_color: '#09090b',
+          background_color: '#09090b',
           display: 'standalone',
           start_url: '/?buyer_app=1',
           scope: '/',
           icons: [
+            {
+              src: '/icon.svg',
+              sizes: 'any',
+              type: 'image/svg+xml',
+              purpose: 'any',
+            },
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',

@@ -29,12 +29,12 @@ import {
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
-  Fingerprint,
+  ShieldCheck,
+  RefreshCw,
   CheckCircle2,
   Lock,
   Mail,
   UserCheck,
-  Smartphone,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import type {
@@ -57,13 +57,8 @@ import {
 import { AdminProductEditor } from './AdminProductEditor.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { SmartImage } from './SmartImage.tsx';
+import { BrandWordmark } from './BrandWordmark.tsx';
 import { formatBytes } from '../utils/imageOptimizer.ts';
-import {
-  checkBiometricSupport,
-  formatWebAuthnError,
-  startWebAuthnAuthentication,
-  startWebAuthnRegistration,
-} from '../utils/webauthnClient.ts';
 
 type AdminTab =
   | 'overview'
@@ -98,50 +93,56 @@ export function AdminDashboard() {
     envConfigured: boolean;
     needsInitialSetup: boolean;
     authSteps?: number;
-    hasEnrolledBiometric?: boolean;
+    emailConfigured?: boolean;
+    emailProvider?: string;
     hasRecoveryCodes?: boolean;
   } | null>(null);
   const [adminUsername, setAdminUsername] = useState('');
   const [passcode, setPasscode] = useState('');
   const [gmailInput, setGmailInput] = useState('');
+  const [verifiedGmailForSession, setVerifiedGmailForSession] = useState('');
+  const [otpInput, setOtpInput] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [stepToken, setStepToken] = useState('');
   const [loginStep, setLoginStep] = useState<1 | 2 | 3 | 4>(1);
   const [stepError, setStepError] = useState('');
   const [step4Info, setStep4Info] = useState<{
-    hasEnrolledBiometric: boolean;
+    emailConfigured: boolean;
+    emailSent: boolean;
+    emailProvider: string;
+    deliveryError?: string;
     hasRecoveryCodes: boolean;
     unusedRecoveryCodesCount: number;
     hasEnvRecoveryKey: boolean;
-    enrolledDevices: Array<{
-      id: number;
-      device_label: string;
-      created_at: string;
-      last_used_at: string | null;
-    }>;
-    webauthnOptions: any;
-    webauthnRegisterOptions: any;
   } | null>(null);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [recoveryCodeInput, setRecoveryCodeInput] = useState('');
   const [bootstrapConfirmPassword, setBootstrapConfirmPassword] = useState('');
-  const [enrollDeviceLabel, setEnrollDeviceLabel] = useState('Admin Phone / PC');
-  const [biometricSupport, setBiometricSupport] = useState<{
-    supported: boolean;
-    platformAuthenticatorAvailable: boolean;
-  }>({ supported: false, platformAuthenticatorAvailable: false });
   const [freshRecoveryCodes, setFreshRecoveryCodes] = useState<string[] | null>(null);
   const [securitySummary, setSecuritySummary] = useState<{
-    enrolledDevices: Array<{
-      id: number;
-      device_label: string;
-      created_at: string;
-      last_used_at: string | null;
-    }>;
+    emailConfig: {
+      configured: boolean;
+      provider: 'resend' | 'smtp' | 'none';
+      source: 'env' | 'db' | 'none';
+      host: string;
+      port: number;
+      maskedUser: string;
+      fromEmail: string;
+    };
     unusedRecoveryCodesCount: number;
     hasEnvRecoveryKey: boolean;
   } | null>(null);
-  const [newDeviceLabel, setNewDeviceLabel] = useState('');
-  const [bioEnrollBusy, setBioEnrollBusy] = useState(false);
+  const [smtpForm, setSmtpForm] = useState({
+    smtpHost: 'smtp.gmail.com',
+    smtpPort: '465',
+    smtpUser: '',
+    smtpPass: '',
+    smtpFrom: '',
+    currentPasscode: '',
+  });
+  const [smtpSaving, setSmtpSaving] = useState(false);
+  const [testEmailAddress, setTestEmailAddress] = useState('');
+  const [testEmailBusy, setTestEmailBusy] = useState(false);
   const [regenRecoveryPass, setRegenRecoveryPass] = useState('');
   const [regenRecoveryBusy, setRegenRecoveryBusy] = useState(false);
 
@@ -274,8 +275,13 @@ export function AdminDashboard() {
       .then((r) => r.json())
       .then(setAuthStatus)
       .catch(() => {});
-    void checkBiometricSupport().then(setBiometricSupport);
   }, []);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   const loadAllAdminData = useCallback(async () => {
     if (!adminToken) return;
@@ -341,6 +347,9 @@ export function AdminDashboard() {
     setStepToken('');
     setPasscode('');
     setGmailInput('');
+    setVerifiedGmailForSession('');
+    setOtpInput('');
+    setResendCooldown(0);
     setStep4Info(null);
     setRecoveryMode(false);
     setRecoveryCodeInput('');
@@ -362,7 +371,7 @@ export function AdminDashboard() {
     if (data.username) setAdminDisplayName(data.username);
     setAdminSession(data.token);
     resetLoginFlow();
-    showToast(tr(language, '4-Step Admin Security Verified', '৪-ধাপের অ্যাডমিন নিরাপত্তা সফলভাবে সম্পন্ন হয়েছে'), 'success');
+    showToast(tr(language, 'Gmail Admin Verification Completed', 'জিমেইল ভেরিফিকেশন সফলভাবে সম্পন্ন হয়েছে'), 'success');
   };
 
   const handleAdminAuth = async (e: React.FormEvent) => {
@@ -436,10 +445,11 @@ export function AdminDashboard() {
       }
 
       if (loginStep === 3) {
+        const submittedGmail = gmailInput.trim();
         const res = await fetch('/api/admin/auth/step3-gmail', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ stepToken, gmail: gmailInput.trim() }),
+          body: JSON.stringify({ stepToken, gmail: submittedGmail }),
         });
         const data = await res.json();
         if (!res.ok) {
@@ -455,19 +465,26 @@ export function AdminDashboard() {
           return;
         }
         setStepToken(data.stepToken);
+        setVerifiedGmailForSession(submittedGmail);
         setGmailInput('');
-        const support = await checkBiometricSupport();
-        setBiometricSupport(support);
+        setOtpInput('');
+        const emailSent = Boolean(data.emailSent);
+        const emailConfigured = Boolean(data.emailConfigured);
         setStep4Info({
-          hasEnrolledBiometric: Boolean(data.hasEnrolledBiometric),
+          emailConfigured,
+          emailSent,
+          emailProvider: data.emailProvider || 'none',
+          deliveryError: data.deliveryError,
           hasRecoveryCodes: Boolean(data.hasRecoveryCodes),
           unusedRecoveryCodesCount: Number(data.unusedRecoveryCodesCount || 0),
           hasEnvRecoveryKey: Boolean(data.hasEnvRecoveryKey),
-          enrolledDevices: Array.isArray(data.enrolledDevices) ? data.enrolledDevices : [],
-          webauthnOptions: data.webauthnOptions || null,
-          webauthnRegisterOptions: data.webauthnRegisterOptions || null,
         });
-        setRecoveryMode(!support.supported);
+        if (emailSent) {
+          setResendCooldown(30);
+          setRecoveryMode(false);
+        } else {
+          setRecoveryMode(!emailConfigured);
+        }
         setLoginStep(4);
       }
     } finally {
@@ -475,22 +492,22 @@ export function AdminDashboard() {
     }
   };
 
-  const handleStep4BiometricVerify = async () => {
-    if (!step4Info?.webauthnOptions || !stepToken || authBusy) return;
+  const handleStep4OtpVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stepToken || authBusy) return;
     setAuthBusy(true);
     setStepError('');
     try {
-      const credential = await startWebAuthnAuthentication(step4Info.webauthnOptions);
-      const res = await fetch('/api/admin/auth/step4-webauthn/verify', {
+      const res = await fetch('/api/admin/auth/step4-gmail-otp/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stepToken, credential }),
+        body: JSON.stringify({ stepToken, otp: otpInput.trim() }),
       });
       const data = await res.json();
       if (!res.ok) {
         const msg =
           data.error ||
-          tr(language, 'Fingerprint verification failed.', 'ফিঙ্গারপ্রিন্ট যাচাই ব্যর্থ হয়েছে।');
+          tr(language, 'Incorrect Gmail verification code.', 'জিমেইল ভেরিফিকেশন কোডটি সঠিক নয়।');
         setStepError(msg);
         showToast(msg, 'error');
         if (data.restart) {
@@ -500,35 +517,27 @@ export function AdminDashboard() {
         return;
       }
       completeAdminLogin(data);
-    } catch (err) {
-      const friendly = formatWebAuthnError(err, language);
-      setStepError(friendly);
-      showToast(friendly, 'error');
     } finally {
       setAuthBusy(false);
     }
   };
 
-  const handleStep4EnrollFirstDevice = async () => {
-    if (!step4Info?.webauthnRegisterOptions || !stepToken || authBusy) return;
+  const handleStep4ResendOtp = async () => {
+    if (!stepToken || !verifiedGmailForSession || authBusy || resendCooldown > 0) return;
     setAuthBusy(true);
     setStepError('');
     try {
-      const credential = await startWebAuthnRegistration(step4Info.webauthnRegisterOptions);
-      const res = await fetch('/api/admin/auth/step4-enroll-device', {
+      const res = await fetch('/api/admin/auth/step4-gmail-otp/resend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          stepToken,
-          credential,
-          deviceLabel: enrollDeviceLabel.trim() || 'Primary Admin Device',
-        }),
+        body: JSON.stringify({ stepToken, gmail: verifiedGmailForSession }),
       });
       const data = await res.json();
+      if (data.stepToken) {
+        setStepToken(data.stepToken);
+      }
       if (!res.ok) {
-        const msg =
-          data.error ||
-          tr(language, 'Failed to enroll device fingerprint.', 'ডিভাইস ফিঙ্গারপ্রিন্ট নিবন্ধন ব্যর্থ হয়েছে।');
+        const msg = data.error || tr(language, 'Could not resend verification code.', 'কোড পুনরায় পাঠানো যায়নি।');
         setStepError(msg);
         showToast(msg, 'error');
         if (data.restart) {
@@ -537,11 +546,9 @@ export function AdminDashboard() {
         }
         return;
       }
-      completeAdminLogin(data);
-    } catch (err) {
-      const friendly = formatWebAuthnError(err, language);
-      setStepError(friendly);
-      showToast(friendly, 'error');
+      setResendCooldown(30);
+      setStep4Info((prev) => (prev ? { ...prev, emailSent: true, deliveryError: undefined } : prev));
+      showToast(tr(language, 'A new 6-digit code was sent to your Gmail', 'আপনার জিমেইলে নতুন ৬-ডিজিট কোড পাঠানো হয়েছে'), 'success');
     } finally {
       setAuthBusy(false);
     }
@@ -604,44 +611,54 @@ export function AdminDashboard() {
     }
   };
 
-  const handleEnrollAdditionalDevice = async () => {
-    if (!adminToken || bioEnrollBusy) return;
-    setBioEnrollBusy(true);
+  const handleSaveSmtpConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken || smtpSaving) return;
+    setSmtpSaving(true);
     try {
-      const optRes = await fetch('/api/admin/auth/webauthn/register-options', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
-      const optData = await optRes.json();
-      if (!optRes.ok) {
-        showToast(optData.error || tr(language, 'Could not start device enrollment', 'ডিভাইস নিবন্ধন শুরু করা যায়নি'), 'error');
-        return;
-      }
-      const credential = await startWebAuthnRegistration(optData.options);
-      const verRes = await fetch('/api/admin/auth/webauthn/register-verify', {
-        method: 'POST',
+      const res = await fetch('/api/admin/auth/email-config', {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
         body: JSON.stringify({
-          registerToken: optData.registerToken,
-          credential,
-          deviceLabel: newDeviceLabel.trim() || 'Authorized Device',
+          smtpHost: smtpForm.smtpHost.trim() || 'smtp.gmail.com',
+          smtpPort: Number(smtpForm.smtpPort || 465),
+          smtpUser: smtpForm.smtpUser.trim(),
+          smtpPass: smtpForm.smtpPass.trim(),
+          smtpFrom: smtpForm.smtpFrom.trim(),
+          currentPasscode: smtpForm.currentPasscode,
         }),
       });
-      const verData = await verRes.json();
-      if (!verRes.ok) {
-        showToast(verData.error || tr(language, 'Device enrollment failed', 'ডিভাইস নিবন্ধন ব্যর্থ হয়েছে'), 'error');
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || tr(language, 'Failed to save Gmail verification settings', 'জিমেইল সেটিংস সংরক্ষণ ব্যর্থ হয়েছে'), 'error');
         return;
       }
-      setNewDeviceLabel('');
-      if (Array.isArray(verData.recoveryCodes) && verData.recoveryCodes.length > 0) {
-        setFreshRecoveryCodes(verData.recoveryCodes);
-      }
-      showToast(tr(language, 'Fingerprint device enrolled securely', 'ফিঙ্গারপ্রিন্ট ডিভাইস সফলভাবে যুক্ত হয়েছে'), 'success');
+      setSmtpForm((prev) => ({ ...prev, smtpPass: '', currentPasscode: '' }));
+      showToast(tr(language, 'Gmail verification service saved securely', 'জিমেইল ভেরিফিকেশন সার্ভিস সফলভাবে সেভ হয়েছে'), 'success');
       await loadAllAdminData();
-    } catch (err) {
-      showToast(formatWebAuthnError(err, language), 'error');
     } finally {
-      setBioEnrollBusy(false);
+      setSmtpSaving(false);
+    }
+  };
+
+  const handleSendTestEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken || testEmailBusy || !testEmailAddress.trim()) return;
+    setTestEmailBusy(true);
+    try {
+      const res = await fetch('/api/admin/auth/email-config/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ testEmail: testEmailAddress.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || tr(language, 'Test email failed', 'টেস্ট ইমেইল পাঠানো যায়নি'), 'error');
+        return;
+      }
+      showToast(tr(language, 'Test verification email sent! Check your Gmail inbox.', 'টেস্ট ইমেইল পাঠানো হয়েছে! আপনার জিমেইল ইনবক্স দেখুন।'), 'success');
+    } finally {
+      setTestEmailBusy(false);
     }
   };
 
@@ -674,16 +691,16 @@ export function AdminDashboard() {
       { step: 1, label: tr(language, 'Username', 'ইউজারনেম'), icon: UserCheck },
       { step: 2, label: tr(language, 'Password', 'পাসওয়ার্ড'), icon: Lock },
       { step: 3, label: tr(language, 'Gmail', 'জিমেইল'), icon: Mail },
-      { step: 4, label: tr(language, 'Fingerprint', 'ফিঙ্গারপ্রিন্ট'), icon: Fingerprint },
+      { step: 4, label: tr(language, 'Gmail Verify', 'জিমেইল ভেরিফাই'), icon: ShieldCheck },
     ] as const;
 
     return (
-      <div className="min-h-[80vh] flex items-center justify-center px-3 sm:px-4 py-8 sm:py-14">
-        <div className="w-full max-w-md border border-[#C9A227]/40 bg-zinc-950 text-white p-5 sm:p-8 space-y-5 shadow-2xl">
+      <div className="min-h-[80vh] flex items-center justify-center px-3 sm:px-4 py-8 sm:py-14 bg-zinc-950">
+        <div className="w-full max-w-md border border-[#C9A227]/35 bg-zinc-900 text-zinc-100 p-5 sm:p-8 space-y-5 shadow-2xl">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3 text-[#E4C76B]">
+            <div className="flex items-center gap-3 text-[#C9A227]">
               {loginStep === 4 ? (
-                <Fingerprint className="w-7 h-7 shrink-0" />
+                <ShieldCheck className="w-7 h-7 shrink-0" />
               ) : loginStep === 3 ? (
                 <Mail className="w-6 h-6 shrink-0" />
               ) : loginStep === 2 ? (
@@ -692,8 +709,8 @@ export function AdminDashboard() {
                 <Shield className="w-6 h-6 shrink-0" />
               )}
               <div>
-                <p className="text-[11px] font-semibold tracking-[0.2em]">
-                  {tr(language, 'SHOPNEXA ROBI HUB CONSOLE', 'SHOPNEXA ROBI HUB অ্যাডমিন প্যানেল')}
+                <p className="text-[11px] font-semibold tracking-[0.2em] text-[#E4C76B]">
+                  <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB CONSOLE', 'SHOPNEXA ROBI HUB অ্যাডমিন প্যানেল')} />
                 </p>
                 <h1 className="font-display text-2xl sm:text-3xl font-semibold text-white">
                   {authStatus?.needsInitialSetup
@@ -704,7 +721,7 @@ export function AdminDashboard() {
                     ? tr(language, 'Step 2: Admin Password', 'ধাপ ২: অ্যাডমিন পাসওয়ার্ড')
                     : loginStep === 3
                     ? tr(language, 'Step 3: Registered Gmail', 'ধাপ ৩: নিবন্ধিত জিমেইল')
-                    : tr(language, 'Step 4: Fingerprint Auth', 'ধাপ ৪: ফিঙ্গারপ্রিন্ট যাচাই')}
+                    : tr(language, 'Step 4: Gmail Verify', 'ধাপ ৪: জিমেইল ভেরিফাই')}
                 </h1>
               </div>
             </div>
@@ -719,7 +736,7 @@ export function AdminDashboard() {
           </div>
 
           {!authStatus?.needsInitialSetup && (
-            <div className="grid grid-cols-4 gap-1.5 border border-zinc-800 bg-zinc-900/70 p-2">
+            <div className="grid grid-cols-4 gap-1.5 border border-zinc-800 bg-zinc-950 p-2">
               {stepLabels.map(({ step, label, icon: Icon }) => {
                 const done = loginStep > step;
                 const active = loginStep === step;
@@ -730,8 +747,8 @@ export function AdminDashboard() {
                       active
                         ? 'border-[#C9A227] bg-[#C9A227]/15 text-[#E4C76B]'
                         : done
-                        ? 'border-emerald-700/60 bg-emerald-950/30 text-emerald-300'
-                        : 'border-zinc-800 bg-zinc-950/60 text-zinc-500'
+                        ? 'border-emerald-700/60 bg-emerald-950/40 text-emerald-300'
+                        : 'border-zinc-800 bg-zinc-900 text-zinc-500'
                     }`}
                   >
                     <div className="flex items-center gap-1">
@@ -767,24 +784,24 @@ export function AdminDashboard() {
               : loginStep === 3
               ? tr(
                   language,
-                  'Step 3 of 4: Enter your registered Gmail address (no Gmail OTP or verification code is sent).',
-                  'ধাপ ৩/৪: আপনার নিবন্ধিত জিমেইল ঠিকানা লিখুন (কোনো জিমেইল OTP বা ভেরিফিকেশন কোড পাঠানো হবে না)।'
+                  'Step 3 of 4: Enter the registered Gmail address you log in with to receive your 6-digit verification code.',
+                  'ধাপ ৩/৪: আপনি যে জিমেইল দিয়ে লগইন করেন তা লিখুন — ওই জিমেইলে ৬-ডিজিট ভেরিফিকেশন কোড পাঠানো হবে।'
                 )
               : tr(
                   language,
-                  'Step 4 of 4: Complete native device fingerprint authentication to unlock the Admin Dashboard.',
-                  'ধাপ ৪/৪: অ্যাডমিন ড্যাশবোর্ড আনলক করতে আপনার ডিভাইসের ফিঙ্গারপ্রিন্ট / বায়োমেট্রিক যাচাই সম্পন্ন করুন।'
+                  'Step 4 of 4: Verify the 6-digit code sent to your Gmail address to unlock the Admin Dashboard.',
+                  'ধাপ ৪/৪: অ্যাডমিন ড্যাশবোর্ড আনলক করতে আপনার জিমেইলে পাঠানো ৬-ডিজিট ভেরিফিকেশন কোডটি লিখুন।'
                 )}
           </p>
 
           {blockedNotice && (
-            <div className="border border-red-700/70 bg-red-950/50 px-4 py-3 text-xs text-red-200 leading-relaxed">
+            <div className="border border-red-700/60 bg-red-950/40 px-4 py-3 text-xs text-red-200 leading-relaxed">
               {blockedNotice}
             </div>
           )}
 
           {stepError && (
-            <div className="border border-amber-600/70 bg-amber-950/40 px-4 py-3 text-xs text-amber-200 leading-relaxed flex items-start gap-2">
+            <div className="border border-amber-700/60 bg-amber-950/40 px-4 py-3 text-xs text-amber-200 leading-relaxed flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
               <span>{stepError}</span>
             </div>
@@ -802,7 +819,7 @@ export function AdminDashboard() {
                   value={adminUsername}
                   onChange={(e) => setAdminUsername(e.target.value)}
                   placeholder={tr(language, 'Enter admin username', 'অ্যাডমিন ইউজারনেম লিখুন')}
-                  className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
+                  className="w-full bg-zinc-950 border border-zinc-700 px-4 py-3 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
                 />
               </div>
               <div>
@@ -816,7 +833,7 @@ export function AdminDashboard() {
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
                   placeholder={tr(language, 'Create strong password', 'শক্তিশালী পাসওয়ার্ড লিখুন')}
-                  className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
+                  className="w-full bg-zinc-950 border border-zinc-700 px-4 py-3 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
                 />
               </div>
               <div>
@@ -831,7 +848,7 @@ export function AdminDashboard() {
                   value={gmailInput}
                   onChange={(e) => setGmailInput(e.target.value)}
                   placeholder={tr(language, 'Enter registered admin Gmail', 'নিবন্ধিত অ্যাডমিন জিমেইল লিখুন')}
-                  className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
+                  className="w-full bg-zinc-950 border border-zinc-700 px-4 py-3 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
                 />
               </div>
               <button
@@ -858,7 +875,7 @@ export function AdminDashboard() {
                     value={adminUsername}
                     onChange={(e) => setAdminUsername(e.target.value)}
                     placeholder={tr(language, 'Enter registered admin username', 'নিবন্ধিত অ্যাডমিন ইউজারনেম লিখুন')}
-                    className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white text-sm focus:border-[#C9A227] focus:outline-none"
+                    className="w-full bg-zinc-950 border border-zinc-700 px-4 py-3 text-white placeholder:text-zinc-500 text-sm focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
               )}
@@ -876,7 +893,7 @@ export function AdminDashboard() {
                     value={passcode}
                     onChange={(e) => setPasscode(e.target.value)}
                     placeholder={tr(language, 'Enter your password', 'আপনার পাসওয়ার্ড লিখুন')}
-                    className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white text-sm focus:border-[#C9A227] focus:outline-none"
+                    className="w-full bg-zinc-950 border border-zinc-700 px-4 py-3 text-white placeholder:text-zinc-500 text-sm focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
               )}
@@ -895,13 +912,13 @@ export function AdminDashboard() {
                     value={gmailInput}
                     onChange={(e) => setGmailInput(e.target.value)}
                     placeholder={tr(language, 'Enter registered admin Gmail', 'নিবন্ধিত অ্যাডমিন জিমেইল লিখুন')}
-                    className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white text-sm focus:border-[#C9A227] focus:outline-none"
+                    className="w-full bg-zinc-950 border border-zinc-700 px-4 py-3 text-white placeholder:text-zinc-500 text-sm focus:border-[#C9A227] focus:outline-none"
                   />
-                  <p className="text-[11px] text-zinc-500 mt-1.5">
+                  <p className="text-[11px] text-zinc-400 mt-1.5">
                     {tr(
                       language,
-                      'Matched directly with your admin account — no OTP email is sent.',
-                      'সরাসরি আপনার অ্যাকাউন্টের সাথে মিলিয়ে দেখা হবে — কোনো OTP কোড পাঠানো হবে না।'
+                      'A 6-digit verification code will be sent to your registered Gmail inbox.',
+                      'আপনার নিবন্ধিত জিমেইল ইনবক্সে ৬-ডিজিটের একটি ভেরিফিকেশন কোড পাঠানো হবে।'
                     )}
                   </p>
                 </div>
@@ -918,7 +935,7 @@ export function AdminDashboard() {
                   ? tr(language, 'Next: Password →', 'পরবর্তী: পাসওয়ার্ড →')
                   : loginStep === 2
                   ? tr(language, 'Next: Registered Gmail →', 'পরবর্তী: নিবন্ধিত জিমেইল →')
-                  : tr(language, 'Next: Fingerprint Authentication →', 'পরবর্তী: ফিঙ্গারপ্রিন্ট যাচাই →')}
+                  : tr(language, 'Send Gmail Verification Code →', 'জিমেইলে ভেরিফিকেশন কোড পাঠান →')}
               </button>
 
               {loginStep > 1 && (
@@ -934,126 +951,117 @@ export function AdminDashboard() {
           ) : (
             <div className="space-y-4 text-xs">
               {!recoveryMode ? (
-                <div className="border border-[#C9A227]/40 bg-zinc-900/90 p-5 space-y-4 text-center">
-                  <div className="w-16 h-16 mx-auto rounded-full bg-[#C9A227]/15 border border-[#C9A227]/60 flex items-center justify-center text-[#E4C76B]">
-                    <Fingerprint className="w-9 h-9" />
+                <div className="border border-[#C9A227]/35 bg-zinc-950 p-5 space-y-4 text-center">
+                  <div className="w-16 h-16 mx-auto rounded-full bg-[#C9A227]/15 border border-[#C9A227]/40 flex items-center justify-center text-[#E4C76B]">
+                    <Mail className="w-8 h-8" />
                   </div>
 
-                  {step4Info?.hasEnrolledBiometric ? (
-                    <>
-                      <div className="space-y-1">
-                        <h2 className="text-sm font-semibold text-white">
-                          {tr(language, 'Native Fingerprint Verification', 'ডিভাইস ফিঙ্গারপ্রিন্ট যাচাইকরণ')}
-                        </h2>
-                        <p className="text-[11px] text-zinc-400">
-                          {tr(
-                            language,
-                            `${step4Info.enrolledDevices.length} enrolled device(s) found. Verify with Android BiometricPrompt, Touch ID, or Windows Hello.`,
-                            `${step4Info.enrolledDevices.length}টি নিবন্ধিত ডিভাইস পাওয়া গেছে। আপনার ফোনের ফিঙ্গারপ্রিন্ট বা বায়োমেট্রিক দিয়ে যাচাই করুন।`
-                          )}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={authBusy || !biometricSupport.supported}
-                        onClick={() => void handleStep4BiometricVerify()}
-                        className="w-full py-3.5 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black font-semibold flex items-center justify-center gap-2 transition-colors"
-                      >
-                        <Fingerprint className="w-4 h-4" />
-                        <span>
-                          {authBusy
-                            ? tr(language, 'Waiting for Fingerprint...', 'ফিঙ্গারপ্রিন্টের জন্য অপেক্ষা করছে...')
-                            : tr(language, 'Verify Fingerprint & Enter Dashboard', 'ফিঙ্গারপ্রিন্ট যাচাই করে প্রবেশ করুন')}
-                        </span>
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <div className="space-y-1">
-                        <h2 className="text-sm font-semibold text-white">
-                          {tr(language, 'Enroll Your Biometric Device First', 'প্রথমে আপনার ডিভাইসের ফিঙ্গারপ্রিন্ট নিবন্ধন করুন')}
-                        </h2>
-                        <p className="text-[11px] text-zinc-400 leading-relaxed">
-                          {tr(
-                            language,
-                            'Fingerprint login is allowed only after your authorized device is securely enrolled. Your fingerprint stays strictly inside your device hardware.',
-                            'নিরাপত্তার জন্য প্রথমে আপনার ফোন বা কম্পিউটারটি নিবন্ধন করতে হবে। কোনো ফিঙ্গারপ্রিন্ট ছবি বা ডেটা সার্ভারে সংরক্ষণ বা পাঠানো হয় না।'
-                          )}
-                        </p>
-                      </div>
-
-                      {biometricSupport.supported ? (
-                        <div className="space-y-3 text-left">
-                          <div>
-                            <label className="block text-zinc-300 font-medium mb-1">
-                              {tr(language, 'Device Label', 'ডিভাইসের নাম')}
-                            </label>
-                            <input
-                              type="text"
-                              value={enrollDeviceLabel}
-                              onChange={(e) => setEnrollDeviceLabel(e.target.value)}
-                              placeholder={tr(language, 'e.g. Robi Android Phone', 'যেমন: Robi Android Phone')}
-                              className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white focus:border-[#C9A227] focus:outline-none"
-                            />
-                          </div>
-                          <button
-                            type="button"
-                            disabled={authBusy}
-                            onClick={() => void handleStep4EnrollFirstDevice()}
-                            className="w-full py-3.5 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black font-semibold flex items-center justify-center gap-2 transition-colors"
-                          >
-                            <Smartphone className="w-4 h-4" />
-                            <span>
-                              {authBusy
-                                ? tr(language, 'Enrolling Device...', 'নিবন্ধন হচ্ছে...')
-                                : tr(language, 'Enroll Fingerprint & Enter Dashboard', 'ফিঙ্গারপ্রিন্ট সেট করে প্রবেশ করুন')}
-                            </span>
-                          </button>
-                        </div>
-                      ) : (
-                        <p className="text-[11px] text-amber-300">
-                          {tr(
-                            language,
-                            'WebAuthn / Biometric sensor is unavailable on this browser. Use the secure recovery method below.',
-                            'এই ব্রাউজারে বায়োমেট্রিক সুবিধা পাওয়া যায়নি। নিচের বিকল্প রিকভারি পদ্ধতি ব্যবহার করুন।'
-                          )}
-                        </p>
-                      )}
-                    </>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStepError('');
-                      setRecoveryMode(true);
-                    }}
-                    className="w-full py-2 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-[#E4C76B] font-medium transition-colors"
-                  >
-                    {tr(
-                      language,
-                      'Fingerprint unavailable? Use Alternative Recovery Method',
-                      'ফিঙ্গারপ্রিন্ট কাজ না করলে বিকল্প রিকভারি পদ্ধতি ব্যবহার করুন'
-                    )}
-                  </button>
-                </div>
-              ) : (
-                <div className="border border-zinc-700 bg-zinc-900/90 p-5 space-y-4">
-                  <div>
-                    <h2 className="text-sm font-semibold text-[#E4C76B]">
-                      {tr(language, 'Secure Alternative Recovery Method', 'নিরাপদ বিকল্প রিকভারি পদ্ধতি')}
+                  <div className="space-y-1">
+                    <h2 className="text-sm font-semibold text-white">
+                      {tr(language, 'Enter 6-Digit Gmail Verification Code', '৬-ডিজিট জিমেইল ভেরিফিকেশন কোড দিন')}
                     </h2>
-                    <p className="text-[11px] text-zinc-400 mt-1">
-                      {step4Info?.hasRecoveryCodes || step4Info?.hasEnvRecoveryKey
+                    <p className="text-[11px] text-zinc-400 leading-relaxed">
+                      {step4Info?.emailSent
                         ? tr(
                             language,
-                            'Enter one of your single-use Admin Recovery Codes (or server recovery key) to unlock the dashboard.',
-                            'ড্যাশবোর্ড আনলক করতে আপনার সংরক্ষিত একটি ওয়ান-টাইম রিকভারি কোড লিখুন।'
+                            'We sent a 6-digit verification code to your registered Gmail inbox. Valid for 10 minutes.',
+                            'আপনার নিবন্ধিত জিমেইল ইনবক্সে ৬-ডিজিটের একটি ভেরিফিকেশন কোড পাঠানো হয়েছে। কোডটি ১০ মিনিটের জন্য কার্যকর থাকবে।'
+                          )
+                        : step4Info?.emailConfigured
+                        ? tr(
+                            language,
+                            `Email delivery reported an error (${step4Info.deliveryError || 'SMTP error'}). Click Resend or use a recovery code below.`,
+                            `ইমেইল পাঠাতে সমস্যা হয়েছে (${step4Info.deliveryError || 'SMTP error'})। আবার পাঠাতে ক্লিক করুন অথবা রিকভারি কোড ব্যবহার করুন।`
                           )
                         : tr(
                             language,
-                            'No biometric device or recovery codes are configured yet. Re-confirm your admin password to generate your one-time recovery codes.',
-                            'এখনো কোনো বায়োমেট্রিক ডিভাইস বা রিকভারি কোড তৈরি হয়নি। আপনার অ্যাডমিন পাসওয়ার্ড পুনরায় দিয়ে ওয়ান-টাইম রিকভারি কোড তৈরি করুন।'
+                            'Gmail SMTP is not configured on the server yet. Use a Backup Recovery Code below to enter Settings and configure Gmail App Password.',
+                            'সার্ভারে এখনো জিমেইল SMTP সেট করা হয়নি। নিচের বিকল্প রিকভারি পদ্ধতি দিয়ে প্রবেশ করে Settings থেকে জিমেইল App Password সেট করুন।'
+                          )}
+                    </p>
+                  </div>
+
+                  <form onSubmit={handleStep4OtpVerify} className="space-y-3 text-left">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      required
+                      autoFocus
+                      value={otpInput}
+                      onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder={tr(language, 'Enter 6-digit Gmail OTP', '৬-ডিজিট কোড লিখুন (যেমন: 123456)')}
+                      className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-center text-lg font-mono tracking-[0.35em] text-[#E4C76B] placeholder:text-zinc-500 placeholder:text-xs placeholder:tracking-normal focus:border-[#C9A227] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={authBusy || otpInput.length !== 6}
+                      className="w-full py-3.5 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black font-semibold flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>
+                        {authBusy
+                          ? tr(language, 'Verifying Code...', 'কোড যাচাই হচ্ছে...')
+                          : tr(language, 'Verify Gmail Code & Enter Dashboard', 'জিমেইল কোড যাচাই করে প্রবেশ করুন')}
+                      </span>
+                    </button>
+                  </form>
+
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      disabled={authBusy || resendCooldown > 0 || !verifiedGmailForSession}
+                      onClick={() => void handleStep4ResendOtp()}
+                      className="w-full py-2 border border-zinc-700 hover:border-[#C9A227] disabled:opacity-50 text-zinc-200 font-medium flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>
+                        {resendCooldown > 0
+                          ? tr(language, `Resend Code in ${resendCooldown}s`, `পুনরায় কোড পাঠান (${resendCooldown} সে.)`)
+                          : tr(language, 'Resend Verification Code to Gmail', 'জিমেইলে আবার ভেরিফিকেশন কোড পাঠান')}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStepError('');
+                        setRecoveryMode(true);
+                      }}
+                      className="w-full py-2 border border-zinc-800 hover:border-[#C9A227] text-zinc-400 hover:text-[#E4C76B] font-medium transition-colors"
+                    >
+                      {tr(
+                        language,
+                        'Didn’t receive Gmail code? Use Backup Recovery Code',
+                        'জিমেইল কোড না পেলে বিকল্প রিকভারি কোড ব্যবহার করুন'
+                      )}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="border border-zinc-700 bg-zinc-950 p-5 space-y-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-[#E4C76B]">
+                      {tr(language, 'Secure Backup Recovery Verification', 'নিরাপদ বিকল্প রিকভারি পদ্ধতি')}
+                    </h2>
+                    <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
+                      {!step4Info?.emailConfigured && !step4Info?.hasRecoveryCodes && !step4Info?.hasEnvRecoveryKey
+                        ? tr(
+                            language,
+                            'Gmail SMTP is not configured yet and no recovery codes exist. Confirm your admin password once to generate recovery codes and enter Settings to set up Gmail OTP.',
+                            'জিমেইল SMTP এখনো সেট করা হয়নি এবং কোনো রিকভারি কোড তৈরি নেই। আপনার অ্যাডমিন পাসওয়ার্ড পুনরায় দিয়ে রিকভারি কোড তৈরি করুন ও Settings থেকে জিমেইল ভেরিফিকেশন চালু করুন।'
+                          )
+                        : !step4Info?.emailConfigured
+                        ? tr(
+                            language,
+                            'Gmail SMTP is not configured on the server yet. Enter a saved Admin Recovery Code (or set SMTP_USER & SMTP_PASS on your server) to unlock the dashboard.',
+                            'সার্ভারে এখনো জিমেইল SMTP সেট করা হয়নি। ড্যাশবোর্ড খুলতে আপনার সংরক্ষিত একটি রিকভারি কোড দিন (অথবা সার্ভারে SMTP_USER ও SMTP_PASS সেট করুন)।'
+                          )
+                        : tr(
+                            language,
+                            'Enter one of your single-use Admin Recovery Codes (or server recovery key) to unlock the dashboard.',
+                            'ড্যাশবোর্ড আনলক করতে আপনার সংরক্ষিত একটি ওয়ান-টাইম রিকভারি কোড লিখুন।'
                           )}
                     </p>
                   </div>
@@ -1067,7 +1075,7 @@ export function AdminDashboard() {
                         value={recoveryCodeInput}
                         onChange={(e) => setRecoveryCodeInput(e.target.value)}
                         placeholder={tr(language, 'XXXX-XXXX-XXXX', 'XXXX-XXXX-XXXX')}
-                        className="w-full bg-zinc-950 border border-zinc-700 px-4 py-3 text-white font-mono uppercase tracking-wider focus:border-[#C9A227] focus:outline-none"
+                        className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white placeholder:text-zinc-500 font-mono uppercase tracking-wider focus:border-[#C9A227] focus:outline-none"
                       />
                       <button
                         type="submit"
@@ -1088,7 +1096,7 @@ export function AdminDashboard() {
                         value={bootstrapConfirmPassword}
                         onChange={(e) => setBootstrapConfirmPassword(e.target.value)}
                         placeholder={tr(language, 'Re-enter Admin Password', 'পুনরায় অ্যাডমিন পাসওয়ার্ড লিখুন')}
-                        className="w-full bg-zinc-950 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
+                        className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
                       />
                       <button
                         type="submit"
@@ -1102,7 +1110,7 @@ export function AdminDashboard() {
                     </form>
                   )}
 
-                  {biometricSupport.supported && (
+                  {step4Info?.emailConfigured && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1111,7 +1119,7 @@ export function AdminDashboard() {
                       }}
                       className="w-full py-2 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 font-medium transition-colors"
                     >
-                      {tr(language, 'Back to Fingerprint Authentication', 'ফিঙ্গারপ্রিন্ট যাচাইয়ে ফিরে যান')}
+                      {tr(language, 'Back to 6-Digit Gmail Code', '৬-ডিজিট জিমেইল কোড যাচাইয়ে ফিরে যান')}
                     </button>
                   )}
                 </div>
@@ -1349,10 +1357,10 @@ export function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <div className="bg-black text-white border-b border-[#C9A227]/35 px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-black text-white border-b border-zinc-800 px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold tracking-[0.2em] text-[#E4C76B]">
-            {tr(language, 'SHOPNEXA ROBI HUB CONTROL CENTER', 'SHOPNEXA ROBI HUB কন্ট্রোল সেন্টার')}
+            <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB CONTROL CENTER', 'SHOPNEXA ROBI HUB কন্ট্রোল সেন্টার')} />
           </p>
           <h1 className="font-display text-2xl font-semibold text-white">
             {tr(language, 'Administrator Dashboard', 'অ্যাডমিনিস্ট্রেটর ড্যাশবোর্ড')}
@@ -1377,15 +1385,15 @@ export function AdminDashboard() {
           <button
             type="button"
             onClick={() => navigate({ page: 'home', section: 'all' })}
-            className="px-3 py-2 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+            className="px-3 py-2 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
           >
-            <Eye className="w-3.5 h-3.5 text-[#E4C76B]" />
+            <Eye className="w-3.5 h-3.5 text-[#C9A227]" />
             <span>{tr(language, 'View Main Store', 'মেইন পেজ দেখুন')}</span>
           </button>
           <button
             type="button"
             onClick={() => setShowGithubModal(true)}
-            className="px-3.5 py-2 border border-[#C9A227]/70 bg-zinc-900 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-2 border border-[#C9A227]/50 bg-zinc-900 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold flex items-center gap-1.5 transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5" />
             <span>{tr(language, 'Sign In GitHub & Push', 'গিটহাবে সাইন ইন ও পুশ')}</span>
@@ -1407,7 +1415,7 @@ export function AdminDashboard() {
           <button
             type="button"
             onClick={logoutAdmin}
-            className="px-4 py-2 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-white text-xs font-semibold flex items-center gap-2 transition-colors"
+            className="px-4 py-2 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-white text-xs font-semibold flex items-center gap-2 transition-colors"
           >
             <LogOut className="w-4 h-4" />
             <span>{tr(language, 'Sign Out Admin', 'সাইন আউট')}</span>
@@ -1428,10 +1436,10 @@ export function AdminDashboard() {
                 className={`w-full px-4 py-2.5 text-left text-xs font-semibold flex items-center gap-2.5 border transition-colors ${
                   active
                     ? 'bg-[#C9A227] text-black border-[#C9A227]'
-                    : 'bg-zinc-900 text-zinc-200 border-zinc-800 hover:border-[#C9A227]/60 hover:text-white'
+                    : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-[#C9A227]/50 hover:text-white'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${active ? 'text-black' : 'text-[#E4C76B]'}`} />
+                <Icon className={`w-4 h-4 ${active ? 'text-black' : 'text-[#C9A227]'}`} />
                 <span>{item.label}</span>
               </button>
             );
@@ -1440,7 +1448,7 @@ export function AdminDashboard() {
 
         <main className="lg:col-span-9 space-y-6">
           {storageStats && storageStats.storage_persistent === false && (
-            <div className="bg-red-950/70 border border-red-500/70 p-4 text-xs space-y-1.5">
+            <div className="bg-red-950/40 border border-red-700/60 p-4 text-xs space-y-1.5">
               <div className="flex items-center gap-2 text-red-200 font-semibold">
                 <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
                 <span>
@@ -1451,7 +1459,7 @@ export function AdminDashboard() {
                   )}
                 </span>
               </div>
-              <p className="text-red-100/90 leading-relaxed">
+              <p className="text-red-300 leading-relaxed">
                 {tr(
                   language,
                   'To keep every product & photo FOREVER for free even when Render sleeps or restarts: create a free PostgreSQL database on neon.tech or supabase.com, copy the connection string, and add it in Render → Environment as DATABASE_URL. Once set, products & images auto-sync and auto-restore permanently!',
@@ -1687,7 +1695,7 @@ export function AdminDashboard() {
                         );
                       }
                     }}
-                    className="px-3.5 py-2 bg-zinc-950 border border-emerald-700/70 hover:border-emerald-400 text-emerald-300 text-xs font-semibold transition-colors"
+                    className="px-3.5 py-2 bg-emerald-950/40 border border-emerald-700/60 hover:border-emerald-500 text-emerald-300 text-xs font-semibold transition-colors"
                   >
                     {tr(language, 'Check Upload System', 'আপলোড সিস্টেম পরীক্ষা')}
                   </button>
@@ -1702,7 +1710,7 @@ export function AdminDashboard() {
                   <button
                     type="button"
                     onClick={() => setEditingProduct({ open: true, product: null, cloneFrom: null, defaultType: 'affiliate' })}
-                    className="px-4 py-2 bg-zinc-950 border border-[#C9A227]/60 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                    className="px-4 py-2 bg-zinc-950 border border-[#C9A227]/50 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   >
                     <Plus className="w-4 h-4" />
                     <span>{tr(language, 'Upload AliExpress Affiliate Product', 'AliExpress অ্যাফিলিয়েট পণ্য আপলোড')}</span>
@@ -1711,7 +1719,7 @@ export function AdminDashboard() {
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteAll(true)}
-                      className="px-3.5 py-2 bg-red-950/60 border border-red-700/70 hover:bg-red-900/80 text-red-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                      className="px-3.5 py-2 bg-red-950/40 border border-red-700/60 hover:bg-red-900/50 text-red-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>{tr(language, 'Delete All Products', 'সব পণ্য ডিলিট')}</span>
@@ -1723,7 +1731,7 @@ export function AdminDashboard() {
               {/* Unlimited Capacity & Real Persistent Storage Telemetry Bar */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-zinc-950 border border-zinc-800 p-3.5 text-xs">
                 <div className="flex items-start gap-2.5">
-                  <Package className="w-4 h-4 text-[#E4C76B] shrink-0 mt-0.5" />
+                  <Package className="w-4 h-4 text-[#C9A227] shrink-0 mt-0.5" />
                   <div>
                     <p className="text-[11px] text-zinc-400">{tr(language, 'Product Capacity', 'পণ্য আপলোড ক্ষমতা')}</p>
                     <p className="font-mono font-semibold text-white">
@@ -1736,7 +1744,7 @@ export function AdminDashboard() {
                   </div>
                 </div>
                 <div className="flex items-start gap-2.5">
-                  <HardDrive className="w-4 h-4 text-[#E4C76B] shrink-0 mt-0.5" />
+                  <HardDrive className="w-4 h-4 text-[#C9A227] shrink-0 mt-0.5" />
                   <div>
                     <p className="text-[11px] text-zinc-400">{tr(language, 'Used Storage (Media + DB)', 'ব্যবহৃত স্টোরেজ (ছবি + ডাটাবেজ)')}</p>
                     <p className="font-mono font-semibold text-white">
@@ -1754,7 +1762,7 @@ export function AdminDashboard() {
                   <Shield className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                   <div>
                     <p className="text-[11px] text-zinc-400">{tr(language, 'Product Lifetime Policy', 'পণ্য সংরক্ষণ নিয়ম')}</p>
-                    <p className="font-mono font-semibold text-emerald-300">
+                    <p className="font-mono font-semibold text-emerald-400">
                       {tr(language, 'Permanent · Manual Only', 'স্থায়ী · আজীবন থাকবে')}
                     </p>
                     <p className="text-[10px] text-zinc-400">
@@ -1763,7 +1771,7 @@ export function AdminDashboard() {
                   </div>
                 </div>
                 <div className="flex items-start gap-2.5">
-                  <Globe className={`w-4 h-4 shrink-0 mt-0.5 ${storageStats?.storage_persistent === false ? 'text-red-400' : storageStats?.storage_mode === 'cloud_postgres' ? 'text-emerald-400' : 'text-[#E4C76B]'}`} />
+                  <Globe className={`w-4 h-4 shrink-0 mt-0.5 ${storageStats?.storage_persistent === false ? 'text-red-400' : storageStats?.storage_mode === 'cloud_postgres' ? 'text-emerald-400' : 'text-[#C9A227]'}`} />
                   <div>
                     <p className="text-[11px] text-zinc-400">
                       {storageStats?.storage_mode === 'cloud_postgres'
@@ -1772,10 +1780,10 @@ export function AdminDashboard() {
                     </p>
                     {storageStats?.storage_mode === 'cloud_postgres' ? (
                       <>
-                        <p className="font-mono font-semibold text-emerald-300">
+                        <p className="font-mono font-semibold text-emerald-400">
                           {tr(language, 'Cloud PostgreSQL Active', 'ক্লাউড ডাটাবেজ সক্রিয়')}
                         </p>
-                        <p className="text-[10px] text-emerald-300/90">
+                        <p className="text-[10px] text-emerald-400">
                           {storageStats.cloud_db?.provider || tr(language, 'Auto-synced & permanent across restarts', 'অটো-সিঙ্ক চালু · রিস্টার্টেও মুছবে না')}
                         </p>
                       </>
@@ -1784,7 +1792,7 @@ export function AdminDashboard() {
                         <p className="font-mono font-semibold text-red-300">
                           {tr(language, 'Temporary (Ephemeral)', 'অস্থায়ী (রিস্টার্টে মুছবে)')}
                         </p>
-                        <p className="text-[10px] text-red-300/90">
+                        <p className="text-[10px] text-red-300">
                           {tr(language, 'Set DATABASE_URL (Neon/Supabase) in Render', 'Render-এ DATABASE_URL (Neon/Supabase) দিন')}
                         </p>
                       </>
@@ -1811,8 +1819,8 @@ export function AdminDashboard() {
               </div>
 
               {confirmDeleteAll && (
-                <div className="border border-red-500/70 bg-red-950/50 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <p className="text-red-100 font-semibold">
+                <div className="border border-red-700/60 bg-red-950/40 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <p className="text-red-200 font-semibold">
                     {tr(
                       language,
                       'Are you sure you want to delete all un-ordered products from your store?',
@@ -1855,7 +1863,7 @@ export function AdminDashboard() {
                       type="button"
                       disabled={bulkDeleting}
                       onClick={() => setConfirmDeleteAll(false)}
-                      className="px-3 py-1.5 border border-zinc-700 text-zinc-200 hover:text-white"
+                      className="px-3 py-1.5 border border-zinc-700 text-zinc-300 hover:text-white"
                     >
                       {tr(language, 'Cancel', 'বাতিল')}
                     </button>
@@ -1880,28 +1888,28 @@ export function AdminDashboard() {
                   onChange={(e) => setProdTypeFilter(e.target.value as 'all' | 'own' | 'affiliate')}
                   className="bg-zinc-950 border border-zinc-700 text-white px-2.5 py-2 focus:border-[#C9A227] focus:outline-none"
                 >
-                  <option value="all">{tr(language, 'All Types', 'সব ধরন')}</option>
-                  <option value="own">{tr(language, 'Own Products', 'নিজস্ব পণ্য')}</option>
-                  <option value="affiliate">{tr(language, 'AliExpress Affiliate', 'AliExpress অ্যাফিলিয়েট')}</option>
+                  <option value="all" className="bg-zinc-950 text-white">{tr(language, 'All Types', 'সব ধরন')}</option>
+                  <option value="own" className="bg-zinc-950 text-white">{tr(language, 'Own Products', 'নিজস্ব পণ্য')}</option>
+                  <option value="affiliate" className="bg-zinc-950 text-white">{tr(language, 'AliExpress Affiliate', 'AliExpress অ্যাফিলিয়েট')}</option>
                 </select>
                 <select
                   value={prodStatusFilter}
                   onChange={(e) => setProdStatusFilter(e.target.value as 'all' | 'active' | 'draft' | 'out_of_stock')}
                   className="bg-zinc-950 border border-zinc-700 text-white px-2.5 py-2 focus:border-[#C9A227] focus:outline-none"
                 >
-                  <option value="all">{tr(language, 'All Statuses', 'সব অবস্থা')}</option>
-                  <option value="active">{tr(language, 'Active (Live)', 'সক্রিয় (লাইভ)')}</option>
-                  <option value="draft">{tr(language, 'Draft (Hidden)', 'খসড়া (গোপন)')}</option>
-                  <option value="out_of_stock">{tr(language, 'Out of Stock', 'স্টক শেষ')}</option>
+                  <option value="all" className="bg-zinc-950 text-white">{tr(language, 'All Statuses', 'সব অবস্থা')}</option>
+                  <option value="active" className="bg-zinc-950 text-white">{tr(language, 'Active (Live)', 'সক্রিয় (লাইভ)')}</option>
+                  <option value="draft" className="bg-zinc-950 text-white">{tr(language, 'Draft (Hidden)', 'খসড়া (গোপন)')}</option>
+                  <option value="out_of_stock" className="bg-zinc-950 text-white">{tr(language, 'Out of Stock', 'স্টক শেষ')}</option>
                 </select>
                 <select
                   value={prodCategoryFilter === 'all' ? 'all' : String(prodCategoryFilter)}
                   onChange={(e) => setProdCategoryFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
                   className="bg-zinc-950 border border-zinc-700 text-white px-2.5 py-2 max-w-[180px] focus:border-[#C9A227] focus:outline-none"
                 >
-                  <option value="all">{tr(language, 'All Categories', 'সব ক্যাটাগরি')}</option>
+                  <option value="all" className="bg-zinc-950 text-white">{tr(language, 'All Categories', 'সব ক্যাটাগরি')}</option>
                   {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
+                    <option key={c.id} value={c.id} className="bg-zinc-950 text-white">
                       {translateCategory(c.name, language)}
                     </option>
                   ))}
@@ -1911,15 +1919,15 @@ export function AdminDashboard() {
                   onChange={(e) => setProdPageSize(Number(e.target.value) as 25 | 50 | 100)}
                   className="bg-zinc-950 border border-zinc-700 text-white px-2.5 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                 >
-                  <option value={25}>25 / {tr(language, 'page', 'পৃষ্ঠা')}</option>
-                  <option value={50}>50 / {tr(language, 'page', 'পৃষ্ঠা')}</option>
-                  <option value={100}>100 / {tr(language, 'page', 'পৃষ্ঠা')}</option>
+                  <option value={25} className="bg-zinc-950 text-white">25 / {tr(language, 'page', 'পৃষ্ঠা')}</option>
+                  <option value={50} className="bg-zinc-950 text-white">50 / {tr(language, 'page', 'পৃষ্ঠা')}</option>
+                  <option value={100} className="bg-zinc-950 text-white">100 / {tr(language, 'page', 'পৃষ্ঠা')}</option>
                 </select>
               </div>
 
               {/* Multi-Select Bulk Action Bar */}
               {selectedProductIds.length > 0 && (
-                <div className="border border-[#C9A227]/60 bg-[#C9A227]/10 p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="border border-[#C9A227]/40 bg-[#C9A227]/10 p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                   <span className="font-semibold text-[#E4C76B] font-mono">
                     {tr(language, `${selectedProductIds.length} product(s) selected`, `${selectedProductIds.length}টি পণ্য নির্বাচিত`)}
                   </span>
@@ -1936,7 +1944,7 @@ export function AdminDashboard() {
                       type="button"
                       disabled={bulkActionBusy}
                       onClick={() => void handleBulkStatusUpdate('draft')}
-                      className="px-3 py-1.5 border border-amber-500/70 text-amber-200 hover:bg-amber-950/60 font-semibold"
+                      className="px-3 py-1.5 border border-amber-700/60 bg-amber-950/40 text-amber-200 hover:bg-amber-900/50 font-semibold"
                     >
                       {tr(language, 'Set Draft', 'খসড়া (Draft) করুন')}
                     </button>
@@ -1965,8 +1973,8 @@ export function AdminDashboard() {
               )}
 
               {confirmBulkDeleteSelected && selectedProductIds.length > 0 && (
-                <div className="border border-red-500/70 bg-red-950/60 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <span className="text-red-100 font-semibold">
+                <div className="border border-red-700/60 bg-red-950/40 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <span className="text-red-200 font-semibold">
                     {tr(
                       language,
                       `Delete ${selectedProductIds.length} selected product(s)? (Products attached to existing orders will be preserved automatically.)`,
@@ -2020,7 +2028,7 @@ export function AdminDashboard() {
                       type="button"
                       disabled={bulkActionBusy}
                       onClick={() => setConfirmBulkDeleteSelected(false)}
-                      className="px-3 py-1.5 border border-zinc-700 text-zinc-200 hover:text-white"
+                      className="px-3 py-1.5 border border-zinc-700 text-zinc-300 hover:text-white"
                     >
                       {tr(language, 'Cancel', 'বাতিল')}
                     </button>
@@ -2072,7 +2080,7 @@ export function AdminDashboard() {
                         const isLiveOnMainPage = p.status !== 'draft';
                         const isSelected = selectedProductIds.includes(p.id);
                         return (
-                          <tr key={p.id} className={`hover:bg-zinc-950/60 ${isSelected ? 'bg-[#C9A227]/5' : ''}`}>
+                          <tr key={p.id} className={`hover:bg-zinc-950/70 ${isSelected ? 'bg-[#C9A227]/10' : ''}`}>
                             <td className="px-3 py-2.5">
                               <input
                                 type="checkbox"
@@ -2087,16 +2095,16 @@ export function AdminDashboard() {
                             </td>
                             <td className="px-3 py-2.5">
                               <div className="flex items-center gap-2.5">
-                                <div className="w-10 h-10 bg-zinc-950 border border-zinc-800 overflow-hidden shrink-0">
+                                <div className="w-10 h-10 bg-white border border-zinc-700 overflow-hidden shrink-0">
                                   <SmartImage src={p.images?.[0]} alt={p.name} className="w-full h-full object-cover" />
                                 </div>
-                                <span className="font-mono text-zinc-300 text-[11px]">{p.product_code}</span>
+                                <span className="font-mono text-zinc-400 text-[11px]">{p.product_code}</span>
                               </div>
                             </td>
                             <td className="px-3 py-2.5">
                               <div className="font-semibold text-white">{p.name}</div>
                               <div className="text-[10px] text-zinc-400">
-                                {p.brand || 'SHOPNEXA ROBI HUB'} · {translateCategory(p.category_name, language)}
+                                <BrandWordmark text={p.brand || 'SHOPNEXA ROBI HUB'} /> · {translateCategory(p.category_name, language)}
                               </div>
                             </td>
                             <td className="px-3 py-2.5 text-zinc-300 space-y-1">
@@ -2106,13 +2114,17 @@ export function AdminDashboard() {
                                   : tr(language, 'Own Product', 'নিজস্ব পণ্য')}
                               </div>
                               <div className={`text-[10px] font-semibold ${isLiveOnMainPage ? 'text-emerald-400' : 'text-amber-300'}`}>
-                                {isLiveOnMainPage
-                                  ? p.status === 'out_of_stock'
-                                    ? tr(language, 'Live (Out of Stock)', 'মেইন পেজে (স্টক শেষ)')
-                                    : p.product_type === 'affiliate'
-                                    ? tr(language, 'Live · Buy Now -> AliExpress ✓', 'লাইভ · Buy Now -> AliExpress ✓')
-                                    : tr(language, 'Live · SHOPNEXA Checkout ✓', 'লাইভ · নিজস্ব চেকআউট ✓')
-                                  : tr(language, 'Draft (Hidden from Main Page)', 'খসড়া — মেইন পেজে নেই')}
+                                {isLiveOnMainPage ? (
+                                  p.status === 'out_of_stock' ? (
+                                    tr(language, 'Live (Out of Stock)', 'মেইন পেজে (স্টক শেষ)')
+                                  ) : p.product_type === 'affiliate' ? (
+                                    tr(language, 'Live · Buy Now -> AliExpress ✓', 'লাইভ · Buy Now -> AliExpress ✓')
+                                  ) : (
+                                    <BrandWordmark text={tr(language, 'Live · SHOPNEXA Checkout ✓', 'লাইভ · নিজস্ব চেকআউট ✓')} />
+                                  )
+                                ) : (
+                                  tr(language, 'Draft (Hidden from Main Page)', 'খসড়া — মেইন পেজে নেই')
+                                )}
                               </div>
                               <button
                                 type="button"
@@ -2141,8 +2153,8 @@ export function AdminDashboard() {
                                 }}
                                 className={`px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
                                   isLiveOnMainPage
-                                    ? 'border-zinc-700 text-zinc-300 hover:border-amber-400 hover:text-amber-300'
-                                    : 'border-emerald-600 bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600 hover:text-white'
+                                    ? 'border-zinc-700 text-zinc-300 hover:border-amber-500 hover:text-amber-300'
+                                    : 'border-emerald-600 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-600 hover:text-white'
                                 }`}
                               >
                                 {isLiveOnMainPage
@@ -2239,7 +2251,7 @@ export function AdminDashboard() {
                                     defaultType: p.product_type,
                                   })
                                 }
-                                className="text-zinc-200 hover:text-[#E4C76B] inline-flex items-center gap-1"
+                                className="text-zinc-300 hover:text-[#E4C76B] inline-flex items-center gap-1"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                                 <span>{tr(language, 'Edit', 'এডিট')}</span>
@@ -2290,7 +2302,7 @@ export function AdminDashboard() {
                       type="button"
                       disabled={safeProdPage <= 1}
                       onClick={() => setProdPage((p) => Math.max(1, p - 1))}
-                      className="px-2.5 py-1.5 border border-zinc-700 bg-zinc-950 text-zinc-200 hover:border-[#C9A227] disabled:opacity-40 inline-flex items-center gap-1"
+                      className="px-2.5 py-1.5 border border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-[#C9A227] disabled:opacity-40 inline-flex items-center gap-1"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
                       <span>{tr(language, 'Prev', 'আগে')}</span>
@@ -2302,7 +2314,7 @@ export function AdminDashboard() {
                       type="button"
                       disabled={safeProdPage >= totalProdPages}
                       onClick={() => setProdPage((p) => Math.min(totalProdPages, p + 1))}
-                      className="px-2.5 py-1.5 border border-zinc-700 bg-zinc-950 text-zinc-200 hover:border-[#C9A227] disabled:opacity-40 inline-flex items-center gap-1"
+                      className="px-2.5 py-1.5 border border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-[#C9A227] disabled:opacity-40 inline-flex items-center gap-1"
                     >
                       <span>{tr(language, 'Next', 'পরের')}</span>
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -2387,11 +2399,13 @@ export function AdminDashboard() {
                     {tr(language, 'AliExpress Affiliate Products & Click Reports', 'AliExpress অ্যাফিলিয়েট পণ্য ও ক্লিক রিপোর্ট')}
                   </h2>
                   <p className="text-zinc-300 mt-0.5">
-                    {tr(
-                      language,
-                      'Active AliExpress affiliate products appear live on SHOPNEXA. Clicking Buy Now redirects shoppers directly to your AliExpress link.',
-                      'সক্রিয় AliExpress অ্যাফিলিয়েট পণ্যগুলো ওয়েবসাইটে লাইভ প্রদর্শিত হয় এবং ক্রেতা Buy Now চাপলে সরাসরি আপনার AliExpress লিংকে চলে যায়।'
-                    )}
+                    <BrandWordmark
+                      text={tr(
+                        language,
+                        'Active AliExpress affiliate products appear live on SHOPNEXA. Clicking Buy Now redirects shoppers directly to your AliExpress link.',
+                        'সক্রিয় AliExpress অ্যাফিলিয়েট পণ্যগুলো ওয়েবসাইটে লাইভ প্রদর্শিত হয় এবং ক্রেতা Buy Now চাপলে সরাসরি আপনার AliExpress লিংকে চলে যায়।'
+                      )}
+                    />
                   </p>
                 </div>
                 <button
@@ -2429,8 +2443,8 @@ export function AdminDashboard() {
                         adminProducts
                           .filter((p) => p.product_type === 'affiliate')
                           .map((p) => (
-                            <tr key={p.id} className="hover:bg-zinc-950/60">
-                              <td className="px-3 py-2.5 font-mono text-zinc-300">{p.product_code}</td>
+                            <tr key={p.id} className="hover:bg-zinc-950/70">
+                              <td className="px-3 py-2.5 font-mono text-zinc-400">{p.product_code}</td>
                               <td className="px-3 py-2.5 font-semibold text-white">{p.name}</td>
                               <td className="px-3 py-2.5 font-mono tabular-nums text-white">
                                 {formatPrice(p.sale_price || p.selling_price, p.currency || 'USD')}
@@ -2454,7 +2468,7 @@ export function AdminDashboard() {
                                 <button
                                   type="button"
                                   onClick={() => setEditingProduct({ open: true, product: p, defaultType: 'affiliate' })}
-                                  className="text-zinc-200 hover:text-[#E4C76B] inline-flex items-center gap-1"
+                                  className="text-zinc-300 hover:text-[#E4C76B] inline-flex items-center gap-1"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
                                   <span>{tr(language, 'Edit', 'এডিট')}</span>
@@ -2500,7 +2514,7 @@ export function AdminDashboard() {
                   <tbody className="divide-y divide-zinc-800">
                     {affiliateReports.byProduct.map((row: any) => (
                       <tr key={row.id}>
-                        <td className="px-3 py-2 font-mono text-zinc-300">{row.product_code}</td>
+                        <td className="px-3 py-2 font-mono text-zinc-400">{row.product_code}</td>
                         <td className="px-3 py-2 font-semibold text-white">{row.name}</td>
                         <td className="px-3 py-2 font-mono truncate max-w-xs">
                           {row.affiliate_url ? (
@@ -2567,7 +2581,7 @@ export function AdminDashboard() {
                   <button
                     type="button"
                     onClick={exportOrdersCsv}
-                    className="px-3 py-1.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-white font-semibold flex items-center gap-1"
+                    className="px-3 py-1.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-white font-semibold flex items-center gap-1"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>{tr(language, 'Export CSV', 'CSV ডাউনলোড')}</span>
@@ -2589,7 +2603,7 @@ export function AdminDashboard() {
                   </thead>
                   <tbody className="divide-y divide-zinc-800">
                     {filteredOrders.map((o) => (
-                      <tr key={o.id} className="hover:bg-zinc-950/60">
+                      <tr key={o.id} className="hover:bg-zinc-950/70">
                         <td className="px-3 py-2.5 font-mono font-semibold text-white">{o.order_number}</td>
                         <td className="px-3 py-2.5">
                           <p className="font-semibold text-white">{o.customer_name}</p>
@@ -2616,17 +2630,17 @@ export function AdminDashboard() {
               </div>
 
               {selectedOrder && (
-                <div className="border-2 border-[#C9A227]/60 p-5 space-y-4 bg-zinc-950 text-zinc-100">
+                <div className="border-2 border-[#C9A227]/40 p-5 space-y-4 bg-zinc-950 text-zinc-100">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold font-mono text-white">
                       {tr(language, 'Manage Order', 'অর্ডার ব্যবস্থাপনা')} {selectedOrder.order_number}
                     </h3>
                     <div className="flex gap-2">
-                      <button type="button" onClick={() => window.print()} className="px-3 py-1 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 flex items-center gap-1">
+                      <button type="button" onClick={() => window.print()} className="px-3 py-1 border border-zinc-700 bg-zinc-900 hover:border-[#C9A227] text-zinc-300 hover:text-white flex items-center gap-1">
                         <Printer className="w-3.5 h-3.5" />
                         <span>{tr(language, 'Print Invoice', 'ইনভয়েস প্রিন্ট')}</span>
                       </button>
-                      <button type="button" onClick={() => setSelectedOrder(null)} className="px-2 py-1 border border-zinc-700 hover:border-zinc-500 text-zinc-200">
+                      <button type="button" onClick={() => setSelectedOrder(null)} className="px-2 py-1 border border-zinc-700 bg-zinc-900 hover:border-zinc-500 text-zinc-300">
                         {tr(language, 'Close', 'বন্ধ')}
                       </button>
                     </div>
@@ -2634,7 +2648,7 @@ export function AdminDashboard() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
                       <p className="font-semibold text-white">{tr(language, 'Detailed Delivery Address', 'বিস্তারিত ডেলিভারি ঠিকানা')}</p>
-                      <p className="text-zinc-200 leading-relaxed">
+                      <p className="text-zinc-300 leading-relaxed">
                         {formatDetailedAddress(selectedOrder.address, language)}
                       </p>
                       {selectedOrder.address.landmark && (
@@ -2745,10 +2759,10 @@ export function AdminDashboard() {
                   </thead>
                   <tbody className="divide-y divide-zinc-800">
                     {customers.map((c) => (
-                      <tr key={c.id} className="hover:bg-zinc-950/60">
+                      <tr key={c.id} className="hover:bg-zinc-950/70">
                         <td className="px-3 py-2.5 font-semibold text-white">{c.name}</td>
                         <td className="px-3 py-2.5 text-zinc-300">{c.email} · {c.phone}</td>
-                        <td className="px-3 py-2.5 font-mono text-zinc-200">
+                        <td className="px-3 py-2.5 font-mono text-zinc-300">
                           {c.order_count} {tr(language, 'orders', 'টি অর্ডার')} · {formatPrice(c.total_spent)}
                         </td>
                         <td className="px-3 py-2.5 uppercase font-semibold text-[#E4C76B]">
@@ -2766,7 +2780,7 @@ export function AdminDashboard() {
                               });
                               await loadAllAdminData();
                             }}
-                            className="px-3 py-1 border border-zinc-700 text-zinc-200 hover:border-[#C9A227] hover:text-white transition-colors"
+                            className="px-3 py-1 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white transition-colors"
                           >
                             {c.status === 'active' ? tr(language, 'Suspend', 'স্থগিত করুন') : tr(language, 'Activate', 'সক্রিয় করুন')}
                           </button>
@@ -3124,7 +3138,7 @@ export function AdminDashboard() {
                           });
                           await loadAllAdminData();
                         }}
-                        className="px-3 py-1 border border-zinc-700 text-zinc-200 hover:border-red-400 hover:text-red-300"
+                        className="px-3 py-1 border border-zinc-700 text-zinc-300 hover:border-red-500 hover:text-red-400"
                       >
                         {tr(language, 'Reject', 'বাতিল করুন')}
                       </button>
@@ -3160,11 +3174,13 @@ export function AdminDashboard() {
                     {tr(language, 'Official Social Media & Telegram Links', 'অফিশিয়াল সোশ্যাল মিডিয়া ও টেলিগ্রাম লিংক')}
                   </h2>
                   <p className="text-zinc-300 mt-1">
-                    {tr(
-                      language,
-                      'Update all five official SHOPNEXA ROBI HUB social and customer support URLs shown in the website footer, homepage, and floating support widget.',
-                      'ওয়েবসাইটের ফুটার, হোমপেজ ও ফ্লোটিং সাপোর্ট বাটনে প্রদর্শিত SHOPNEXA ROBI HUB-এর ৫টি অফিশিয়াল সোশ্যাল ও টেলিগ্রাম লিংক এখান থেকে আপডেট করুন।'
-                    )}
+                    <BrandWordmark
+                      text={tr(
+                        language,
+                        'Update all five official SHOPNEXA ROBI HUB social and customer support URLs shown in the website footer, homepage, and floating support widget.',
+                        'ওয়েবসাইটের ফুটার, হোমপেজ ও ফ্লোটিং সাপোর্ট বাটনে প্রদর্শিত SHOPNEXA ROBI HUB-এর ৫টি অফিশিয়াল সোশ্যাল ও টেলিগ্রাম লিংক এখান থেকে আপডেট করুন।'
+                      )}
+                    />
                   </p>
                 </div>
 
@@ -3185,7 +3201,7 @@ export function AdminDashboard() {
                         href={siteForm.facebook_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-2 border border-zinc-700 text-zinc-200 hover:border-[#C9A227] hover:text-white font-semibold"
+                        className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
                       >
                         {tr(language, 'Test', 'পরীক্ষা')}
                       </a>
@@ -3207,7 +3223,7 @@ export function AdminDashboard() {
                         href={siteForm.youtube_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-2 border border-zinc-700 text-zinc-200 hover:border-[#C9A227] hover:text-white font-semibold"
+                        className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
                       >
                         {tr(language, 'Test', 'পরীক্ষা')}
                       </a>
@@ -3229,7 +3245,7 @@ export function AdminDashboard() {
                         href={siteForm.telegram_channel_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-2 border border-zinc-700 text-zinc-200 hover:border-[#C9A227] hover:text-white font-semibold"
+                        className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
                       >
                         {tr(language, 'Test', 'পরীক্ষা')}
                       </a>
@@ -3251,7 +3267,7 @@ export function AdminDashboard() {
                         href={siteForm.instagram_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-2 border border-zinc-700 text-zinc-200 hover:border-[#C9A227] hover:text-white font-semibold"
+                        className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
                       >
                         {tr(language, 'Test', 'পরীক্ষা')}
                       </a>
@@ -3273,7 +3289,7 @@ export function AdminDashboard() {
                         href={siteForm.telegram_support_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-2 border border-zinc-700 text-zinc-200 hover:border-[#C9A227] hover:text-white font-semibold"
+                        className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
                       >
                         {tr(language, 'Test', 'পরীক্ষা')}
                       </a>
@@ -3357,7 +3373,7 @@ export function AdminDashboard() {
                         res.ok ? 'success' : 'error'
                       );
                     }}
-                    className="px-3 py-1.5 border border-zinc-700 text-zinc-200 hover:border-[#C9A227] hover:text-white inline-flex items-center gap-1.5"
+                    className="px-3 py-1.5 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white inline-flex items-center gap-1.5"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{tr(language, 'Send Test Telegram Alert', 'টেস্ট টেলিগ্রাম সতর্কতা পাঠান')}</span>
@@ -3549,120 +3565,159 @@ export function AdminDashboard() {
                 </button>
               </form>
 
-              {/* Step 4 Biometric Fingerprint Enrollment & Recovery Codes Management */}
-              <div className="bg-zinc-900 border border-[#C9A227]/40 p-6 space-y-5">
+              {/* Step 4 Gmail OTP Email Delivery & Backup Recovery Codes Management */}
+              <div className="bg-zinc-900 border border-[#C9A227]/35 p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-[#E4C76B]">
-                      <Fingerprint className="w-5 h-5" />
+                    <div className="flex items-center gap-2 text-[#C9A227]">
+                      <Mail className="w-5 h-5" />
                       <h3 className="text-sm font-semibold text-white">
                         {tr(
                           language,
-                          'Fingerprint Biometric Devices & Backup Recovery (Step 4 Security)',
-                          'ফিঙ্গারপ্রিন্ট বায়োমেট্রিক ডিভাইস ও রিকভারি কোড (ধাপ ৪ নিরাপত্তা)'
+                          'Gmail OTP Verification Service & Backup Recovery (Step 4 Security)',
+                          'জিমেইল ভেরিফিকেশন কোড ও রিকভারি কোড (ধাপ ৪ নিরাপত্তা)'
                         )}
                       </h3>
                     </div>
                     <p className="text-xs text-zinc-400 mt-1">
                       {tr(
                         language,
-                        'Enroll your Android phone or computer so Step 4 unlocks via native device biometrics. No fingerprint image or raw biometric data ever leaves your device.',
-                        'ধাপ ৪-এ ফিঙ্গারপ্রিন্ট লগইনের জন্য আপনার অ্যান্ড্রয়েড ফোন বা কম্পিউটার নিবন্ধন করুন। কোনো ফিঙ্গারপ্রিন্ট ছবি বা ডেটা কখনোই সার্ভারে সংরক্ষণ হয় না।'
+                        'Connect your Gmail with a 16-character Google App Password so Step 4 sends a live 6-digit verification code to your registered Gmail on every login.',
+                        'প্রতিটি লগইনে আপনার নিবন্ধিত জিমেইলে ৬-ডিজিটের ভেরিফিকেশন কোড পাঠাতে আপনার জিমেইল ও ১৬-অক্ষরের Google App Password যুক্ত করুন।'
                       )}
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono px-2.5 py-1 border border-zinc-700 bg-zinc-950 text-zinc-300">
-                    {tr(language, 'Unused Recovery Codes:', 'অব্যবহৃত রিকভারি কোড:')}{' '}
-                    <strong className="text-[#E4C76B]">{securitySummary?.unusedRecoveryCodesCount ?? 0}</strong>
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`text-[11px] font-mono px-2.5 py-1 border ${
+                        securitySummary?.emailConfig?.configured
+                          ? 'border-emerald-700/60 bg-emerald-950/40 text-emerald-300'
+                          : 'border-amber-700/60 bg-amber-950/40 text-amber-300'
+                      }`}
+                    >
+                      {securitySummary?.emailConfig?.configured
+                        ? tr(
+                            language,
+                            `Gmail OTP Active (${securitySummary.emailConfig.maskedUser})`,
+                            `জিমেইল OTP সক্রিয় (${securitySummary.emailConfig.maskedUser})`
+                          )
+                        : tr(language, 'SMTP Not Configured', 'SMTP সেট করা হয়নি')}
+                    </span>
+                    <span className="text-[11px] font-mono px-2.5 py-1 border border-zinc-700 bg-zinc-950 text-zinc-300">
+                      {tr(language, 'Unused Recovery Codes:', 'অব্যবহৃত রিকভারি কোড:')}{' '}
+                      <strong className="text-[#E4C76B]">{securitySummary?.unusedRecoveryCodesCount ?? 0}</strong>
+                    </span>
+                  </div>
                 </div>
 
-                {/* Enroll Current Device */}
-                <div className="border border-zinc-800 bg-zinc-950/70 p-4 space-y-3">
+                {/* Configure Gmail SMTP */}
+                <form onSubmit={handleSaveSmtpConfig} className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-zinc-200">
+                      {tr(language, 'Configure Gmail Verification Sender (SMTP / App Password)', 'জিমেইল ভেরিফিকেশন SMTP সেটিংস')}
+                    </p>
+                    {securitySummary?.emailConfig?.source === 'env' && (
+                      <span className="text-[11px] text-[#E4C76B]">
+                        {tr(language, 'Currently using Server Env (.env)', 'সার্ভার এনভায়রনমেন্ট থেকে চালু আছে')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="block text-zinc-300 font-medium mb-1">
+                        {tr(language, 'Sender Gmail Address *', 'প্রেরক জিমেইল ঠিকানা *')}
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={smtpForm.smtpUser}
+                        onChange={(e) => setSmtpForm({ ...smtpForm, smtpUser: e.target.value })}
+                        placeholder={tr(language, 'e.g. yourname@gmail.com', 'যেমন: yourname@gmail.com')}
+                        className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-zinc-300 font-medium mb-1">
+                        {tr(language, 'Google App Password (16 chars) *', 'গুগল অ্যাপ পাসওয়ার্ড (১৬ অক্ষর) *')}
+                      </label>
+                      <input
+                        type="password"
+                        value={smtpForm.smtpPass}
+                        onChange={(e) => setSmtpForm({ ...smtpForm, smtpPass: e.target.value })}
+                        placeholder={tr(language, 'xxxx xxxx xxxx xxxx', 'xxxx xxxx xxxx xxxx')}
+                        className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-zinc-300 font-medium mb-1">
+                        {tr(language, 'SMTP Host', 'SMTP হোস্ট')}
+                      </label>
+                      <input
+                        type="text"
+                        value={smtpForm.smtpHost}
+                        onChange={(e) => setSmtpForm({ ...smtpForm, smtpHost: e.target.value })}
+                        className="w-full border border-zinc-700 bg-zinc-900 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-zinc-300 font-medium mb-1">
+                        {tr(language, 'Confirm Current Admin Password *', 'বর্তমান অ্যাডমিন পাসওয়ার্ড *')}
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        value={smtpForm.currentPasscode}
+                        onChange={(e) => setSmtpForm({ ...smtpForm, currentPasscode: e.target.value })}
+                        placeholder={tr(language, 'Required to save SMTP', 'সেভ করতে পাসওয়ার্ড দিন')}
+                        className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <p className="text-[11px] text-zinc-400">
+                      {tr(
+                        language,
+                        'Google Account → Security → 2-Step Verification → App passwords.',
+                        'গুগল অ্যাকাউন্ট → Security → 2-Step Verification → App passwords থেকে ১৬ অক্ষরের পাসওয়ার্ড নিন।'
+                      )}
+                    </p>
+                    <button
+                      type="submit"
+                      disabled={smtpSaving}
+                      className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black text-xs font-semibold transition-colors"
+                    >
+                      {smtpSaving
+                        ? tr(language, 'Saving...', 'সংরক্ষণ হচ্ছে...')
+                        : tr(language, 'Save Gmail SMTP Settings', 'জিমেইল SMTP সেভ করুন')}
+                    </button>
+                  </div>
+                </form>
+
+                {/* Send Test Verification Email */}
+                <form onSubmit={handleSendTestEmail} className="border border-zinc-800 bg-zinc-950 p-4 space-y-2.5">
                   <p className="text-xs font-semibold text-zinc-200">
-                    {tr(language, 'Enroll Current Device Fingerprint', 'বর্তমান ডিভাইসের ফিঙ্গারপ্রিন্ট যুক্ত করুন')}
+                    {tr(language, 'Test Gmail Verification Delivery', 'জিমেইল ভেরিফিকেশন ইমেইল টেস্ট করুন')}
                   </p>
                   <div className="flex flex-col sm:flex-row gap-2.5">
                     <input
-                      type="text"
-                      value={newDeviceLabel}
-                      onChange={(e) => setNewDeviceLabel(e.target.value)}
-                      placeholder={tr(language, 'Device label (e.g. Robi Android Phone)', 'ডিভাইসের নাম (যেমন: Robi Android Phone)')}
+                      type="email"
+                      required
+                      value={testEmailAddress}
+                      onChange={(e) => setTestEmailAddress(e.target.value)}
+                      placeholder={tr(language, 'Enter your Gmail to receive a test code', 'টেস্ট কোড পেতে আপনার জিমেইল লিখুন')}
                       className="flex-1 border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
                     />
                     <button
-                      type="button"
-                      disabled={bioEnrollBusy || !biometricSupport.supported}
-                      onClick={() => void handleEnrollAdditionalDevice()}
-                      className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                      type="submit"
+                      disabled={testEmailBusy}
+                      className="px-4 py-2 border border-[#C9A227] text-[#E4C76B] hover:bg-[#C9A227] hover:text-black text-xs font-semibold transition-colors"
                     >
-                      <Fingerprint className="w-4 h-4" />
-                      <span>
-                        {bioEnrollBusy
-                          ? tr(language, 'Enrolling...', 'নিবন্ধন হচ্ছে...')
-                          : tr(language, 'Enroll This Device', 'এই ডিভাইস নিবন্ধন করুন')}
-                      </span>
+                      {testEmailBusy
+                        ? tr(language, 'Sending...', 'পাঠানো হচ্ছে...')
+                        : tr(language, 'Send Test Email', 'টেস্ট ইমেইল পাঠান')}
                     </button>
                   </div>
-                  {!biometricSupport.supported && (
-                    <p className="text-[11px] text-amber-300">
-                      {tr(
-                        language,
-                        'WebAuthn biometrics is unavailable in this browser/frame. Open your live site URL on Chrome/Android to enroll a phone.',
-                        'এই ব্রাউজার বা ফ্রেমে বায়োমেট্রিক পাওয়া যাচ্ছে না। আপনার ফোন নিবন্ধন করতে লাইভ ওয়েবসাইট Chrome-এ খুলুন।'
-                      )}
-                    </p>
-                  )}
-                </div>
-
-                {/* Enrolled Devices List */}
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold text-zinc-300">
-                    {tr(language, 'Enrolled Biometric Devices', 'নিবন্ধিত বায়োমেট্রিক ডিভাইসসমূহ')}
-                  </p>
-                  {!securitySummary?.enrolledDevices?.length ? (
-                    <p className="text-xs text-zinc-500">
-                      {tr(
-                        language,
-                        'No fingerprint devices enrolled yet.',
-                        'এখনো কোনো ফিঙ্গারপ্রিন্ট ডিভাইস নিবন্ধিত হয়নি।'
-                      )}
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-zinc-800 border border-zinc-800 bg-zinc-950">
-                      {securitySummary.enrolledDevices.map((dev) => (
-                        <div key={dev.id} className="p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-2.5">
-                            <Smartphone className="w-4 h-4 text-[#E4C76B]" />
-                            <div>
-                              <p className="font-semibold text-white">{dev.device_label}</p>
-                              <p className="text-[11px] text-zinc-400">
-                                {tr(language, 'Added:', 'যুক্ত হয়েছে:')} {dev.created_at}
-                                {dev.last_used_at ? ` • ${tr(language, 'Last used:', 'সর্বশেষ ব্যবহার:')} ${dev.last_used_at}` : ''}
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const r = await fetch(`/api/admin/auth/webauthn/${dev.id}`, {
-                                method: 'DELETE',
-                                headers: { Authorization: `Bearer ${adminToken}` },
-                              });
-                              if (r.ok) {
-                                showToast(tr(language, 'Device removed', 'ডিভাইস সরানো হয়েছে'), 'info');
-                                await loadAllAdminData();
-                              }
-                            }}
-                            className="px-3 py-1 border border-red-800/70 text-red-300 hover:bg-red-900/40 text-[11px] font-semibold"
-                          >
-                            {tr(language, 'Remove', 'মুছুন')}
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                </form>
 
                 {/* Regenerate One-Time Recovery Codes */}
                 <form onSubmit={handleRegenerateRecoveryCodes} className="border-t border-zinc-800 pt-4 space-y-2.5">
@@ -3691,26 +3746,28 @@ export function AdminDashboard() {
                 </form>
               </div>
 
-              <div className="bg-black text-white border border-[#C9A227]/50 p-6 flex flex-wrap items-center justify-between gap-4">
+              <div className="bg-zinc-900 text-white border border-[#C9A227]/35 p-6 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <img
-                    src="/pwa-192x192.png"
+                    src="/icon.svg"
                     alt="SHOPNEXA ROBI HUB App Icon"
-                    className="w-14 h-14 rounded-2xl border border-[#C9A227]/80 shadow-lg shrink-0 object-cover"
+                    className="w-14 h-14 rounded-2xl border border-[#C9A227]/40 shadow-lg shrink-0 object-cover"
                   />
                   <div>
                     <p className="text-[11px] font-semibold tracking-[0.2em] text-[#E4C76B]">
                       {tr(language, 'INSTALLABLE MOBILE & DESKTOP APP', 'ইনস্টলযোগ্য মোবাইল ও ডেস্কটপ অ্যাপ')}
                     </p>
                     <h3 className="font-display text-xl font-semibold text-white mt-0.5">
-                      {tr(language, 'SHOPNEXA ROBI HUB App', 'SHOPNEXA ROBI HUB অ্যাপ')}
+                      <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB App', 'SHOPNEXA ROBI HUB অ্যাপ')} />
                     </h3>
                     <p className="text-zinc-300 mt-0.5">
-                      {tr(
-                        language,
-                        'Install SHOPNEXA ROBI HUB with its custom metallic gold app icon directly on your phone or desktop.',
-                        'কাস্টম সোনালি অ্যাপ আইকনসহ SHOPNEXA ROBI HUB সরাসরি আপনার ফোন বা কম্পিউটারে ইনস্টল করুন।'
-                      )}
+                      <BrandWordmark
+                        text={tr(
+                          language,
+                          'Install SHOPNEXA ROBI HUB with its custom metallic gold app icon directly on your phone or desktop.',
+                          'কাস্টম সোনালি অ্যাপ আইকনসহ SHOPNEXA ROBI HUB সরাসরি আপনার ফোন বা কম্পিউটারে ইনস্টল করুন।'
+                        )}
+                      />
                     </p>
                   </div>
                 </div>
@@ -3719,7 +3776,7 @@ export function AdminDashboard() {
                 </div>
               </div>
 
-              <div className="bg-zinc-900 border border-[#C9A227]/40 p-6 space-y-4">
+              <div className="bg-zinc-900 border border-[#C9A227]/35 p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h3 className="text-sm font-semibold text-[#E4C76B]">
@@ -3752,7 +3809,7 @@ export function AdminDashboard() {
                     href="https://github.com/login?return_to=%2Fronivv290-glitch%2FShopnexa%2Fupload%2Fmain"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-4 py-2 bg-zinc-950 border border-[#C9A227]/70 hover:border-[#E4C76B] text-[#E4C76B] hover:text-white font-semibold flex items-center gap-2 transition-colors"
+                    className="px-4 py-2 bg-zinc-950 border border-[#C9A227]/50 hover:border-[#C9A227] text-[#E4C76B] hover:bg-[#C9A227] hover:text-black font-semibold flex items-center gap-2 transition-colors"
                   >
                     <ExternalLink className="w-4 h-4" />
                     <span>{tr(language, 'Sign In & Upload to GitHub', 'গিটহাব সাইন ইন ও আপলোড')}</span>
@@ -3761,7 +3818,7 @@ export function AdminDashboard() {
                     href="https://github.com/new"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-4 py-2 border border-zinc-700 hover:border-[#C9A227] text-zinc-100 hover:text-[#E4C76B] font-semibold flex items-center gap-2 transition-colors"
+                    className="px-4 py-2 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-[#E4C76B] font-semibold flex items-center gap-2 transition-colors"
                   >
                     <ExternalLink className="w-4 h-4" />
                     <span>{tr(language, 'Create New GitHub Repo', 'নতুন গিটহাব রিপোজিটরি খুলুন')}</span>
@@ -3770,7 +3827,7 @@ export function AdminDashboard() {
                     href="https://github.com/signup"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-4 py-2 border border-zinc-700 hover:border-white text-zinc-200 hover:text-white font-semibold flex items-center gap-2 transition-colors"
+                    className="px-4 py-2 border border-zinc-700 hover:border-white text-zinc-300 hover:text-white font-semibold flex items-center gap-2 transition-colors"
                   >
                     <ExternalLink className="w-4 h-4" />
                     <span>{tr(language, 'Sign Up GitHub', 'গিটহাব সাইন আপ')}</span>
@@ -3779,7 +3836,7 @@ export function AdminDashboard() {
                     href="https://dashboard.render.com/web/srv-dc14ff0u01pc738o791g"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-4 py-2 border border-emerald-600/70 text-emerald-300 hover:bg-emerald-600 hover:text-black font-semibold flex items-center gap-2 transition-colors"
+                    className="px-4 py-2 border border-emerald-600 text-emerald-400 hover:bg-emerald-600 hover:text-white font-semibold flex items-center gap-2 transition-colors"
                   >
                     <ExternalLink className="w-4 h-4" />
                     <span>{tr(language, 'Open Render Deploy (srv-dc14ff0u01pc738o791g)', 'Render ডিপ্লয় খুলুন')}</span>
@@ -3794,11 +3851,13 @@ export function AdminDashboard() {
                       {tr(language, 'Complete Website A-to-Z Archive & Database Backup / Restore', 'সম্পূর্ণ ওয়েবসাইট (A–Z) ZIP ও ডাটাবেজ ব্যাকআপ / রিস্টোর')}
                     </h3>
                     <p className="text-zinc-300 mt-0.5">
-                      {tr(
-                        language,
-                        'Download the complete SHOPNEXA ROBI HUB website package (.zip), export your standalone SQLite database (.db), or restore a previously saved .zip (products + images) or .db backup so all your settings, products, images & orders stay intact after redeploying.',
-                        'সম্পূর্ণ SHOPNEXA ROBI HUB ওয়েবসাইট প্যাকেজ (.zip) বা SQLite ডাটাবেজ (.db) ডাউনলোড করুন, অথবা রি-ডিপ্লয় করার পর পূর্বের সংরক্ষিত .zip (পণ্য + ছবি) বা .db ব্যাকআপ রিস্টোর করে সব পণ্য, ছবি, সেটিংস ও অর্ডার অক্ষুণ্ণ রাখুন।'
-                      )}
+                      <BrandWordmark
+                        text={tr(
+                          language,
+                          'Download the complete SHOPNEXA ROBI HUB website package (.zip), export your standalone SQLite database (.db), or restore a previously saved .zip (products + images) or .db backup so all your settings, products, images & orders stay intact after redeploying.',
+                          'সম্পূর্ণ SHOPNEXA ROBI HUB ওয়েবসাইট প্যাকেজ (.zip) বা SQLite ডাটাবেজ (.db) ডাউনলোড করুন, অথবা রি-ডিপ্লয় করার পর পূর্বের সংরক্ষিত .zip (পণ্য + ছবি) বা .db ব্যাকআপ রিস্টোর করে সব পণ্য, ছবি, সেটিংস ও অর্ডার অক্ষুণ্ণ রাখুন।'
+                        )}
+                      />
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2.5">
@@ -3818,7 +3877,7 @@ export function AdminDashboard() {
                     <button
                       type="button"
                       onClick={() => void handleDownloadBackup()}
-                      className="px-4 py-2 border border-zinc-700 text-zinc-100 hover:border-[#C9A227] hover:text-[#E4C76B] font-semibold flex items-center gap-2 transition-colors"
+                      className="px-4 py-2 border border-zinc-700 text-zinc-200 hover:border-[#C9A227] hover:text-[#E4C76B] font-semibold flex items-center gap-2 transition-colors"
                     >
                       <Download className="w-4 h-4" />
                       <span>{tr(language, 'Download Database (.db)', 'ডাটাবেজ ডাউনলোড (.db)')}</span>
@@ -3827,7 +3886,7 @@ export function AdminDashboard() {
                       type="button"
                       disabled={restoreBusy}
                       onClick={() => restoreInputRef.current?.click()}
-                      className="px-4 py-2 border border-emerald-600/70 text-emerald-300 hover:bg-emerald-600 hover:text-black font-semibold flex items-center gap-2 transition-colors"
+                      className="px-4 py-2 border border-emerald-600 text-emerald-400 hover:bg-emerald-600 hover:text-white font-semibold flex items-center gap-2 transition-colors"
                     >
                       <Upload className="w-4 h-4" />
                       <span>{tr(language, 'Restore Backup (.zip / .db)', 'ব্যাকআপ রিস্টোর (.zip / .db)')}</span>
@@ -3843,7 +3902,7 @@ export function AdminDashboard() {
                 </div>
 
                 {restoreFile && (
-                  <div className="border border-[#C9A227]/60 bg-black/80 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="border border-[#C9A227]/40 bg-zinc-950 p-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1 text-xs">
                       <p className="font-semibold text-[#E4C76B]">
                         {tr(language, 'Ready to restore:', 'রিস্টোরের জন্য প্রস্তুত:')}{' '}
@@ -3880,7 +3939,7 @@ export function AdminDashboard() {
               </div>
 
               {blockedGmails.length > 0 && (
-                <div className="bg-zinc-900 border border-red-900/60 p-6 space-y-3">
+                <div className="bg-zinc-900 border border-red-700/60 p-6 space-y-3">
                   <div>
                     <h3 className="text-sm font-semibold text-red-300">
                       {tr(language, 'Blocked Unauthorized Gmails (Admin Security Trap)', 'ব্লক করা অননুমোদিত জিমেইল (নিরাপত্তা ফাঁদ)')}
@@ -3912,7 +3971,7 @@ export function AdminDashboard() {
                             showToast(`${tr(language, 'Unblocked', 'আনব্লক হয়েছে:')} ${b.email}`, 'success');
                             await loadAllAdminData();
                           }}
-                          className="px-3 py-1.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-[#E4C76B] text-[11px] font-semibold transition-colors"
+                          className="px-3 py-1.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-[#E4C76B] text-[11px] font-semibold transition-colors"
                         >
                           {tr(language, 'Unblock', 'আনব্লক')}
                         </button>
@@ -3928,7 +3987,7 @@ export function AdminDashboard() {
                     {tr(language, 'Recent Server Error Logs', 'সাম্প্রতিক সার্ভার ত্রুটি লগ')}
                   </h3>
                   {errorLogs.slice(0, 10).map((l: any) => (
-                    <div key={l.id} className="font-mono text-[11px] text-red-400 border-b border-zinc-800 pb-1">
+                    <div key={l.id} className="font-mono text-[11px] text-red-300 border-b border-zinc-800 pb-1">
                       [{l.created_at}] {l.route}: {l.message}
                     </div>
                   ))}
@@ -3960,8 +4019,8 @@ export function AdminDashboard() {
       )}
 
       {showGithubModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-zinc-950 border border-[#C9A227]/60 max-w-xl w-full p-6 space-y-5 text-xs shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-zinc-950 text-zinc-100 border border-[#C9A227]/40 max-w-xl w-full p-6 space-y-5 text-xs shadow-2xl">
             <div className="flex items-start justify-between gap-4 border-b border-zinc-800 pb-3">
               <div>
                 <p className="text-[11px] font-semibold tracking-[0.2em] text-[#E4C76B]">
@@ -3974,13 +4033,13 @@ export function AdminDashboard() {
               <button
                 type="button"
                 onClick={() => setShowGithubModal(false)}
-                className="text-zinc-400 hover:text-white px-2 py-1 border border-zinc-800"
+                className="text-zinc-400 hover:text-white px-2 py-1 border border-zinc-700"
               >
                 {tr(language, 'Close', 'বন্ধ করুন')}
               </button>
             </div>
 
-            <div className="space-y-2 text-zinc-300 leading-relaxed bg-zinc-900/70 border border-zinc-800 p-4">
+            <div className="space-y-2 text-zinc-300 leading-relaxed bg-zinc-900 border border-zinc-800 p-4">
               <p className="font-semibold text-white">
                 {tr(language, '3 Easy Steps to Push New Clean Website:', 'নতুন পরিষ্কার ওয়েবসাইট গিটহাব ও রেন্ডারে পুশ করার ৩টি সহজ ধাপ:')}
               </p>
@@ -4038,7 +4097,7 @@ export function AdminDashboard() {
                 href="https://github.com/new"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-4 py-2.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-[#E4C76B] font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="px-4 py-2.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-[#E4C76B] font-semibold flex items-center justify-center gap-2 transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />
                 <span>{tr(language, 'Create New GitHub Repo', 'নতুন গিটহাব রিপোজিটরি খুলুন')}</span>
@@ -4048,7 +4107,7 @@ export function AdminDashboard() {
                 href="https://github.com/signup"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-4 py-2.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-white font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="px-4 py-2.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-white font-semibold flex items-center justify-center gap-2 transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />
                 <span>{tr(language, 'Sign Up GitHub', 'নতুন গিটহাব সাইন আপ')}</span>
@@ -4058,7 +4117,7 @@ export function AdminDashboard() {
                 href="https://dashboard.render.com/web/srv-dc14ff0u01pc738o791g"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-4 py-2.5 border border-[#C9A227]/60 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="px-4 py-2.5 border border-[#C9A227]/50 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black font-semibold flex items-center justify-center gap-2 transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />
                 <span>{tr(language, '3. Open Render Deploy', '৩. Render ডিপ্লয় খুলুন')}</span>
@@ -4069,8 +4128,8 @@ export function AdminDashboard() {
       )}
 
       {freshRecoveryCodes && freshRecoveryCodes.length > 0 && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-zinc-950 border border-[#C9A227] max-w-lg w-full p-6 space-y-4 text-xs shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-zinc-950 text-zinc-100 border border-[#C9A227] max-w-lg w-full p-6 space-y-4 text-xs shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-zinc-800 pb-3">
               <div>
                 <p className="text-[11px] font-semibold tracking-[0.2em] text-[#E4C76B]">
@@ -4083,7 +4142,7 @@ export function AdminDashboard() {
               <button
                 type="button"
                 onClick={() => setFreshRecoveryCodes(null)}
-                className="text-zinc-400 hover:text-white px-2 py-1 border border-zinc-800"
+                className="text-zinc-400 hover:text-white px-2 py-1 border border-zinc-700"
               >
                 {tr(language, 'Close', 'বন্ধ করুন')}
               </button>
@@ -4091,13 +4150,13 @@ export function AdminDashboard() {
             <p className="text-zinc-300 leading-relaxed">
               {tr(
                 language,
-                'Use any of these single-use codes if fingerprint authentication is unavailable. For your security, they are hashed on the server and will NOT be shown again.',
-                'যদি কখনো ফিঙ্গারপ্রিন্ট কাজ না করে তবে এই কোডগুলোর যেকোনো একটি একবার করে ব্যবহার করে লগইন করতে পারবেন। নিরাপত্তার জন্য এগুলো আর দ্বিতীয়বার দেখানো হবে না।'
+                'Use any of these single-use codes if Gmail OTP verification is unavailable. For your security, they are hashed on the server and will NOT be shown again.',
+                'যদি কখনো জিমেইল ভেরিফিকেশন কোড না পান তবে এই কোডগুলোর যেকোনো একটি একবার করে ব্যবহার করে লগইন করতে পারবেন। নিরাপত্তার জন্য এগুলো আর দ্বিতীয়বার দেখানো হবে না।'
               )}
             </p>
             <div className="grid grid-cols-2 gap-2 bg-zinc-900 border border-zinc-800 p-4 font-mono text-sm text-[#E4C76B]">
               {freshRecoveryCodes.map((code) => (
-                <div key={code} className="px-2 py-1 bg-zinc-950 border border-zinc-800 text-center">
+                <div key={code} className="px-2 py-1 bg-zinc-950 border border-zinc-700 text-center">
                   {code}
                 </div>
               ))}
@@ -4142,7 +4201,7 @@ export function AdminDashboard() {
               <button
                 type="button"
                 onClick={() => setFreshRecoveryCodes(null)}
-                className="ml-auto px-4 py-2 border border-emerald-700/70 text-emerald-300 hover:bg-emerald-700/20 font-semibold"
+                className="ml-auto px-4 py-2 border border-emerald-600 text-emerald-400 hover:bg-emerald-950/40 font-semibold"
               >
                 {tr(language, 'I Have Saved These Codes', 'আমি কোডগুলো সেভ করেছি')}
               </button>

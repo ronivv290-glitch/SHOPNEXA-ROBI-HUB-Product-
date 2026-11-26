@@ -36,8 +36,27 @@ export interface TokenPayload {
   role: AppTokenRole;
   jti?: string;
   challenge?: string;
+  otpHash?: string;
+  resendCount?: number;
+  lastSentAt?: number;
   intent?: string;
   exp: number;
+}
+
+export function hashChallengeOtp(jti: string, otp: string): string {
+  return crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(`otp:${jti}:${otp.trim()}`)
+    .digest('hex');
+}
+
+export function verifyChallengeOtp(jti: string | undefined, otp: string, expectedHash: string | undefined): boolean {
+  if (!jti || !expectedHash || !otp) return false;
+  const candidateHex = hashChallengeOtp(jti, otp);
+  const a = Buffer.from(candidateHex, 'hex');
+  const b = Buffer.from(expectedHash, 'hex');
+  if (a.length === 0 || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 const revokedTokenDigests = new Map<string, number>();

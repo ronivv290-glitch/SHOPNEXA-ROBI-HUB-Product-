@@ -3,6 +3,7 @@ import { Send, Mail, MapPin } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { tr, translateSiteDefault } from '../i18n.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
+import { BrandWordmark } from './BrandWordmark.tsx';
 
 export function Footer() {
   const { settings, navigate, canShowCustomerDownload, language } = useStore();
@@ -25,7 +26,7 @@ export function Footer() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-10">
         {/* Customer Service */}
         <div className="space-y-3 text-xs">
-          <h3 className="font-semibold text-white tracking-wider">{tr(language, 'CUSTOMER SERVICE', 'কাস্টমার সার্ভিস')}</h3>
+          <h3 className="font-semibold text-[#E4C76B] tracking-wider">{tr(language, 'CUSTOMER SERVICE', 'কাস্টমার সার্ভিস')}</h3>
           <ul className="space-y-2 text-zinc-400">
             <li>
               <a
@@ -67,7 +68,9 @@ export function Footer() {
 
         {/* Shopping & Company */}
         <div className="space-y-3 text-xs">
-          <h3 className="font-semibold text-white tracking-wider">{tr(language, 'SHOPPING & COMPANY', 'শপিং ও প্রতিষ্ঠান')}</h3>
+          <h3 className="font-semibold text-[#E4C76B] tracking-wider">
+            <BrandWordmark text={tr(language, 'SHOPPING & COMPANY', 'শপিং ও প্রতিষ্ঠান')} />
+          </h3>
           <ul className="space-y-2 text-zinc-400">
             <li>
               <button type="button" onClick={() => navigate({ page: 'shop', filter: 'all' })} className="hover:text-[#E4C76B]">
@@ -109,7 +112,7 @@ export function Footer() {
 
         {/* Contact Information */}
         <div className="space-y-3 text-xs">
-          <h3 className="font-semibold text-white tracking-wider">{tr(language, 'CONTACT', 'যোগাযোগ')}</h3>
+          <h3 className="font-semibold text-[#E4C76B] tracking-wider">{tr(language, 'CONTACT', 'যোগাযোগ')}</h3>
           <div className="space-y-2.5 text-zinc-400">
             <div className="flex items-start gap-2">
               <Mail className="w-4 h-4 text-[#C9A227] shrink-0 mt-0.5" />
@@ -146,14 +149,14 @@ export function Footer() {
         </div>
       </div>
 
-      <div className="border-t border-zinc-900 py-5 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500">
-          <p>
-            © {new Date().getFullYear()} {settings?.brand_name || 'SHOPNEXA ROBI HUB'}.{' '}
+      <div className="border-t border-zinc-800 py-5 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-400">
+          <p className="text-zinc-300">
+            © {new Date().getFullYear()} <BrandWordmark text={settings?.brand_name || 'SHOPNEXA ROBI HUB'} />.{' '}
             {tr(language, 'All rights reserved.', 'সর্বস্বত্ব সংরক্ষিত।')}
           </p>
           <p className="text-center sm:text-right">
-            {sloganText} — {tr(language, 'Global Direct Marketplace · Rangpur, Bangladesh', 'গ্লোবাল ডাইরেক্ট মার্কেটপ্লেস · রংপুর, বাংলাদেশ')}
+            <BrandWordmark text={sloganText} /> — {tr(language, 'Global Direct Marketplace · Rangpur, Bangladesh', 'গ্লোবাল ডাইরেক্ট মার্কেটপ্লেস · রংপুর, বাংলাদেশ')}
           </p>
         </div>
       </div>

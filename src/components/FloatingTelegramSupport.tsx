@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Send, X, ExternalLink } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { tr, translateSiteDefault } from '../i18n.ts';
+import { BrandWordmark } from './BrandWordmark.tsx';
 
 export function FloatingTelegramSupport() {
   const { settings, language } = useStore();
@@ -19,13 +20,13 @@ export function FloatingTelegramSupport() {
   return (
     <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-2">
       {open && (
-        <div className="w-72 sm:w-80 bg-zinc-950 text-white border border-[#C9A227]/40 shadow-2xl p-4 space-y-3">
+        <div className="w-72 sm:w-80 bg-zinc-950 text-zinc-100 border border-[#C9A227]/40 shadow-2xl p-4 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-semibold text-[#E4C76B]">
-                {tr(language, 'SHOPNEXA ROBI HUB Customer Support', 'SHOPNEXA ROBI HUB কাস্টমার সাপোর্ট')}
+                <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB Customer Support', 'SHOPNEXA ROBI HUB কাস্টমার সাপোর্ট')} />
               </p>
-              <p className="text-xs font-mono text-zinc-300 mt-0.5">{supportUser}</p>
+              <p className="text-xs font-mono text-zinc-400 mt-0.5">{supportUser}</p>
             </div>
             <button
               type="button"
@@ -55,9 +56,9 @@ export function FloatingTelegramSupport() {
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-label={tr(language, 'Telegram Customer Support', 'টেলিগ্রাম কাস্টমার সাপোর্ট')}
-          className="h-11 px-4 bg-zinc-950 hover:bg-zinc-900 text-white border border-[#C9A227] shadow-lg flex items-center gap-2 text-xs font-semibold transition-colors"
+          className="h-11 px-4 bg-[#C9A227] hover:bg-[#E4C76B] text-black border border-[#E4C76B] shadow-lg flex items-center gap-2 text-xs font-semibold transition-colors"
         >
-          <Send className="w-4 h-4 text-[#E4C76B]" />
+          <Send className="w-4 h-4 text-black" />
           <span>{tr(language, 'Telegram Support', 'টেলিগ্রাম সাপোর্ট')}</span>
         </button>
       </div>

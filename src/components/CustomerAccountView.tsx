@@ -14,6 +14,7 @@ import { useStore } from '../context/StoreContext.tsx';
 import type { CustomerAddress, Order } from '../types.ts';
 import { ProductCard } from './ProductCard.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
+import { BrandWordmark } from './BrandWordmark.tsx';
 import {
   BD_DIVISIONS,
   BD_DISTRICTS,
@@ -287,18 +288,20 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
   const wishlistProducts = products.filter((p) => wishlistIds.includes(p.id));
   const isNewAddrBD = (newAddr.country || 'Bangladesh').toLowerCase() === 'bangladesh';
   const addrInputCls =
-    'bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none';
+    'bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none';
 
   if (!user || !authToken) {
     return (
       <div className="max-w-lg mx-auto px-4 py-14 space-y-6 text-zinc-100">
-        <div className="border border-zinc-800 p-8 bg-zinc-900 space-y-6">
+        <div className="border border-zinc-800 p-8 bg-zinc-900 space-y-6 shadow-xl">
           <div>
             <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
               {tr(language, 'CUSTOMER PORTAL', 'ক্রেতা পোর্টাল')}
             </p>
             <h1 className="font-display text-3xl font-semibold text-white mt-1">
-              {authMode === 'login' && tr(language, 'Sign In to SHOPNEXA ROBI HUB', 'অ্যাকাউন্টে লগইন করুন')}
+              {authMode === 'login' && (
+                <BrandWordmark text={tr(language, 'Sign In to SHOPNEXA ROBI HUB', 'অ্যাকাউন্টে লগইন করুন')} />
+              )}
               {authMode === 'register' && tr(language, 'Create Customer Account', 'নতুন ক্রেতা অ্যাকাউন্ট খুলুন')}
               {authMode === 'forgot' && tr(language, 'Forgot Password', 'পাসওয়ার্ড ভুলে গেছেন?')}
               {authMode === 'reset' && tr(language, 'Reset Password', 'পাসওয়ার্ড রিসেট করুন')}
@@ -309,7 +312,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
             {authMode === 'register' && (
               <>
                 <div>
-                  <label className="block font-medium text-zinc-200 mb-1">
+                  <label className="block font-medium text-zinc-300 mb-1">
                     {tr(language, 'Full Name', 'পূর্ণ নাম')}
                   </label>
                   <input
@@ -321,7 +324,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-200 mb-1">
+                  <label className="block font-medium text-zinc-300 mb-1">
                     {tr(language, 'Mobile Number', 'মোবাইল নম্বর')}
                   </label>
                   <input
@@ -335,7 +338,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
             )}
 
             <div>
-              <label className="block font-medium text-zinc-200 mb-1">
+              <label className="block font-medium text-zinc-300 mb-1">
                 {tr(language, 'Email Address', 'ইমেইল ঠিকানা')}
               </label>
               <input
@@ -349,7 +352,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
 
             {authMode === 'reset' && (
               <div>
-                <label className="block font-medium text-zinc-200 mb-1">
+                <label className="block font-medium text-zinc-300 mb-1">
                   {tr(language, 'Reset Code', 'রিসেট কোড')}
                 </label>
                 <input
@@ -364,7 +367,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
 
             {authMode !== 'forgot' && (
               <div>
-                <label className="block font-medium text-zinc-200 mb-1">
+                <label className="block font-medium text-zinc-300 mb-1">
                   {authMode === 'reset'
                     ? tr(language, 'New Password', 'নতুন পাসওয়ার্ড')
                     : tr(language, 'Password', 'পাসওয়ার্ড')}
@@ -403,7 +406,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                 <button type="button" onClick={() => setAuthMode('register')} className="font-semibold text-white hover:text-[#E4C76B]">
                   {tr(language, 'Create an account', 'নতুন অ্যাকাউন্ট খুলুন')}
                 </button>
-                <button type="button" onClick={() => setAuthMode('forgot')} className="text-zinc-300 hover:text-[#E4C76B]">
+                <button type="button" onClick={() => setAuthMode('forgot')} className="text-zinc-400 hover:text-[#E4C76B]">
                   {tr(language, 'Forgot password?', 'পাসওয়ার্ড ভুলে গেছেন?')}
                 </button>
               </>
@@ -481,7 +484,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                 className={`w-full px-4 py-3 text-left text-xs font-semibold flex items-center gap-2.5 border transition-colors ${
                   tab === item.id
                     ? 'bg-[#C9A227] text-black border-[#C9A227]'
-                    : 'bg-zinc-900 text-zinc-200 border-zinc-800 hover:border-[#C9A227]'
+                    : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-[#C9A227]'
                 }`}
               >
                 <Icon className={`w-4 h-4 ${tab === item.id ? 'text-black' : 'text-[#E4C76B]'}`} />
@@ -499,7 +502,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   {tr(language, 'Update Profile', 'প্রোফাইল আপডেট করুন')}
                 </h2>
                 <div>
-                  <label className="block font-medium text-zinc-200 mb-1">
+                  <label className="block font-medium text-zinc-300 mb-1">
                     {tr(language, 'Full Name', 'পূর্ণ নাম')}
                   </label>
                   <input
@@ -510,7 +513,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-200 mb-1">
+                  <label className="block font-medium text-zinc-300 mb-1">
                     {tr(language, 'Phone', 'মোবাইল নম্বর')}
                   </label>
                   <input
@@ -521,7 +524,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-200 mb-1">
+                  <label className="block font-medium text-zinc-300 mb-1">
                     {tr(language, 'Profile Picture', 'প্রোফাইল ছবি')}
                   </label>
                   <div className="flex gap-2">
@@ -530,9 +533,9 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                       value={profileAvatar}
                       onChange={(e) => setProfileAvatar(e.target.value)}
                       placeholder={tr(language, 'Image URL or upload', 'ছবির লিংক বা আপলোড করুন')}
-                      className="flex-1 bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none"
+                      className="flex-1 bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
                     />
-                    <label className="px-3 py-2 bg-zinc-800 border border-zinc-700 text-white cursor-pointer flex items-center gap-1 hover:border-[#C9A227]">
+                    <label className="px-3 py-2 bg-zinc-950 border border-zinc-700 text-white cursor-pointer flex items-center gap-1 hover:border-[#C9A227]">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{tr(language, 'Upload', 'আপলোড')}</span>
                       <input type="file" accept="image/*" onChange={(e) => void handleAvatarUpload(e)} className="hidden" />
@@ -549,7 +552,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   {tr(language, 'Change Password', 'পাসওয়ার্ড পরিবর্তন')}
                 </h2>
                 <div>
-                  <label className="block font-medium text-zinc-200 mb-1">
+                  <label className="block font-medium text-zinc-300 mb-1">
                     {tr(language, 'Current Password', 'বর্তমান পাসওয়ার্ড')}
                   </label>
                   <input
@@ -561,7 +564,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-200 mb-1">
+                  <label className="block font-medium text-zinc-300 mb-1">
                     {tr(language, 'New Password', 'নতুন পাসওয়ার্ড')}
                   </label>
                   <input
@@ -583,12 +586,12 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
           {tab === 'orders' && (
             <div className="space-y-4">
               {orders.length > 0 && (
-                <div className="bg-zinc-900 text-white border border-[#C9A227]/40 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="bg-zinc-900 text-zinc-100 border border-[#C9A227]/40 p-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs">
                     <p className="font-semibold text-[#E4C76B] tracking-wider">
                       {tr(language, 'BUYER APP DOWNLOAD', 'ক্রেতা অ্যাপ ডাউনলোড')}
                     </p>
-                    <p className="text-zinc-300 mt-0.5">
+                    <p className="text-zinc-400 mt-0.5">
                       {tr(
                         language,
                         'Available for verified buyers — browse products and track your orders directly.',
@@ -600,7 +603,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                 </div>
               )}
               {orders.length === 0 ? (
-                <div className="border border-zinc-800 bg-zinc-900 p-8 text-xs text-zinc-300">
+                <div className="border border-zinc-800 bg-zinc-900 p-8 text-xs text-zinc-400">
                   {tr(language, 'You have not placed any direct orders yet.', 'আপনি এখনো কোনো সরাসরি অর্ডার করেননি।')}
                 </div>
               ) : (
@@ -625,7 +628,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     </div>
                     <div className="space-y-1">
                       {o.items.map((it) => (
-                        <p key={it.id} className="text-zinc-200">
+                        <p key={it.id} className="text-zinc-300">
                           {it.quantity} × {it.product_name} ({[it.color_name, it.size_label].filter(Boolean).join(', ')})
                         </p>
                       ))}
@@ -670,16 +673,16 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                         <button
                           type="button"
                           onClick={() => addr.id && void handleDeleteAddress(addr.id)}
-                          className="text-zinc-400 hover:text-red-400"
+                          className="text-zinc-500 hover:text-red-400"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
-                    <p className="font-medium text-zinc-100">
+                    <p className="font-medium text-zinc-200">
                       {addr.full_name} · {addr.mobile}
                     </p>
-                    <p className="text-zinc-300 leading-relaxed">{formatDetailedAddress(addr, language)}</p>
+                    <p className="text-zinc-400 leading-relaxed">{formatDetailedAddress(addr, language)}</p>
                   </div>
                 ))}
               </div>
@@ -692,7 +695,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   <select
                     value={newAddr.country || 'Bangladesh'}
                     onChange={(e) => setNewAddr({ ...newAddr, country: e.target.value })}
-                    className="border border-[#C9A227]/60 px-3 py-1.5 bg-zinc-950 text-white font-semibold focus:outline-none"
+                    className="border border-[#C9A227]/40 px-3 py-1.5 bg-zinc-950 text-white font-semibold focus:outline-none focus:border-[#C9A227]"
                   >
                     {DELIVERY_COUNTRIES.map((c) => (
                       <option key={c.value} value={c.value} className="bg-zinc-950 text-white">
@@ -920,7 +923,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
           {tab === 'wishlist' && (
             <div>
               {wishlistProducts.length === 0 ? (
-                <div className="border border-zinc-800 bg-zinc-900 p-8 text-xs text-zinc-300">
+                <div className="border border-zinc-800 bg-zinc-900 p-8 text-xs text-zinc-400">
                   {tr(language, 'Your wishlist is empty.', 'আপনার পছন্দের তালিকায় এখনো কোনো পণ্য নেই।')}
                 </div>
               ) : (
@@ -951,7 +954,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                 </button>
               </div>
               {notifications.length === 0 ? (
-                <div className="border border-zinc-800 bg-zinc-900 p-8 text-xs text-zinc-300">
+                <div className="border border-zinc-800 bg-zinc-900 p-8 text-xs text-zinc-400">
                   {tr(language, 'No notifications yet.', 'এখনো কোনো নোটিফিকেশন আসেনি।')}
                 </div>
               ) : (
@@ -964,9 +967,9 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   >
                     <div className="flex justify-between font-semibold text-white">
                       <span>{n.title}</span>
-                      <span className="text-zinc-400 font-mono">{n.created_at.slice(0, 10)}</span>
+                      <span className="text-zinc-500 font-mono">{n.created_at.slice(0, 10)}</span>
                     </div>
-                    <p className="text-zinc-300 mt-1">{n.message}</p>
+                    <p className="text-zinc-400 mt-1">{n.message}</p>
                   </div>
                 ))
               )}

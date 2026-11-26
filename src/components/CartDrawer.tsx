@@ -3,6 +3,7 @@ import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, Tag } from 'lucide-rea
 import { useStore } from '../context/StoreContext.tsx';
 import { tr } from '../i18n.ts';
 import { SmartImage } from './SmartImage.tsx';
+import { BrandWordmark } from './BrandWordmark.tsx';
 
 export function CartDrawer() {
   const {
@@ -54,11 +55,11 @@ export function CartDrawer() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-[2px]">
-      <div className="w-full max-w-md bg-zinc-950 text-zinc-100 h-full flex flex-col shadow-2xl border-l border-[#C9A227]/35">
-        <div className="px-6 py-4 bg-black text-white flex items-center justify-between border-b border-[#C9A227]/30">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-[2px]">
+      <div className="w-full max-w-md bg-zinc-950 text-zinc-100 h-full flex flex-col shadow-2xl border-l border-zinc-800">
+        <div className="px-6 py-4 bg-zinc-900 text-zinc-100 flex items-center justify-between border-b border-zinc-800">
           <div className="flex items-center gap-2.5">
-            <ShoppingBag className="w-4 h-4 text-[#E4C76B]" />
+            <ShoppingBag className="w-4 h-4 text-[#C9A227]" />
             <h2 className="font-display text-xl font-semibold tracking-wide text-white">
               {tr(language, 'Shopping Bag', 'শপিং ব্যাগ')}
             </h2>
@@ -76,9 +77,15 @@ export function CartDrawer() {
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {cart.length === 0 ? (
             <div className="text-center py-16 space-y-4">
-              <ShoppingBag className="w-10 h-10 mx-auto text-zinc-600" />
+              <ShoppingBag className="w-10 h-10 mx-auto text-zinc-500" />
               <p className="text-sm text-zinc-300">
-                {tr(language, 'Your SHOPNEXA ROBI HUB bag is currently empty.', 'আপনার SHOPNEXA ROBI HUB শপিং ব্যাগটি বর্তমানে খালি।')}
+                <BrandWordmark
+                  text={tr(
+                    language,
+                    'Your SHOPNEXA ROBI HUB bag is currently empty.',
+                    'আপনার SHOPNEXA ROBI HUB শপিং ব্যাগটি বর্তমানে খালি।'
+                  )}
+                />
               </p>
               <button
                 type="button"
@@ -105,7 +112,7 @@ export function CartDrawer() {
 
               return (
                 <div key={item.id} className="flex gap-4 pb-5 border-b border-zinc-800">
-                  <div className="w-20 h-20 bg-white border border-zinc-700 shrink-0 overflow-hidden">
+                  <div className="w-20 h-20 bg-white border border-zinc-800 shrink-0 overflow-hidden">
                     <SmartImage src={img} alt={item.product.name} className="w-full h-full object-cover" />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -115,7 +122,7 @@ export function CartDrawer() {
                         type="button"
                         onClick={() => removeFromCart(item.id)}
                         aria-label={tr(language, 'Remove item', 'আইটেম সরান')}
-                        className="text-zinc-400 hover:text-red-400 shrink-0"
+                        className="text-zinc-500 hover:text-red-400 shrink-0"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -166,18 +173,18 @@ export function CartDrawer() {
           <div className="p-6 bg-zinc-900 border-t border-zinc-800 space-y-4">
             <form onSubmit={handleApplyCoupon} className="flex gap-2">
               <div className="relative flex-1">
-                <Tag className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Tag className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
                   placeholder={tr(language, 'Promo / Coupon code', 'প্রোমো / কুপন কোড')}
-                  className="w-full bg-zinc-950 border border-zinc-700 text-white placeholder:text-zinc-400 pl-8 pr-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                  className="w-full bg-zinc-950 border border-zinc-700 text-white placeholder:text-zinc-500 pl-8 pr-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
                 />
               </div>
               <button
                 type="submit"
-                className="px-4 py-2 bg-zinc-800 border border-zinc-700 hover:border-[#C9A227] text-white text-xs font-semibold transition-colors"
+                className="px-4 py-2 bg-zinc-950 border border-zinc-700 hover:border-[#C9A227] text-white text-xs font-semibold transition-colors"
               >
                 {tr(language, 'Apply', 'প্রয়োগ করুন')}
               </button>

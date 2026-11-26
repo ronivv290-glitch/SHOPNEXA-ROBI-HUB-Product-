@@ -534,6 +534,21 @@ export function initDatabase(): void {
   if (!cols.some((c) => c.name === 'gmail_v2_migrated')) {
     db.exec(`ALTER TABLE admin_config ADD COLUMN gmail_v2_migrated INTEGER NOT NULL DEFAULT 0`);
   }
+  if (!cols.some((c) => c.name === 'smtp_host')) {
+    db.exec(`ALTER TABLE admin_config ADD COLUMN smtp_host TEXT NOT NULL DEFAULT 'smtp.gmail.com'`);
+  }
+  if (!cols.some((c) => c.name === 'smtp_port')) {
+    db.exec(`ALTER TABLE admin_config ADD COLUMN smtp_port INTEGER NOT NULL DEFAULT 465`);
+  }
+  if (!cols.some((c) => c.name === 'smtp_user')) {
+    db.exec(`ALTER TABLE admin_config ADD COLUMN smtp_user TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!cols.some((c) => c.name === 'smtp_pass_enc')) {
+    db.exec(`ALTER TABLE admin_config ADD COLUMN smtp_pass_enc TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!cols.some((c) => c.name === 'smtp_from')) {
+    db.exec(`ALTER TABLE admin_config ADD COLUMN smtp_from TEXT NOT NULL DEFAULT ''`);
+  }
 
   const prodCols = db.prepare(`PRAGMA table_info(products)`).all() as Array<{ name: string }>;
   if (!prodCols.some((c) => c.name === 'request_id')) {

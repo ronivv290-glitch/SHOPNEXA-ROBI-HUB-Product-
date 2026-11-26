@@ -1,6 +1,7 @@
 import React from 'react';
 import { useStore } from '../context/StoreContext.tsx';
 import { tr } from '../i18n.ts';
+import { BrandWordmark } from './BrandWordmark.tsx';
 
 export function PolicyView({ policyKey }: { policyKey: string }) {
   const { settings, navigate, language } = useStore();
@@ -99,16 +100,20 @@ export function PolicyView({ policyKey }: { policyKey: string }) {
       <button
         type="button"
         onClick={() => navigate({ page: 'home' })}
-        className="text-xs font-semibold text-zinc-300 hover:text-[#E4C76B] transition-colors"
+        className="text-xs font-semibold text-zinc-400 hover:text-[#E4C76B] transition-colors"
       >
         ← {tr(language, 'Back to Homepage', 'হোমপেজে ফিরে যান')}
       </button>
-      <div className="border border-zinc-800 p-8 bg-zinc-900 space-y-4">
-        <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
-          {tr(language, 'SHOPNEXA ROBI HUB POLICY', 'SHOPNEXA ROBI HUB নীতিমালা')}
+      <div className="border border-zinc-800 p-8 bg-zinc-900 space-y-4 shadow-xl">
+        <p className="text-xs font-semibold tracking-[0.18em] text-[#C9A227]">
+          <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB POLICY', 'SHOPNEXA ROBI HUB নীতিমালা')} />
         </p>
-        <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white">{entry.title}</h1>
-        <p className="text-sm text-zinc-200 leading-relaxed whitespace-pre-line">{entry.body}</p>
+        <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white">
+          <BrandWordmark text={entry.title} />
+        </h1>
+        <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-line">
+          <BrandWordmark text={entry.body} />
+        </p>
       </div>
     </div>
   );

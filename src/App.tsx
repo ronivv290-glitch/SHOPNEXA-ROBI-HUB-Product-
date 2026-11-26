@@ -14,6 +14,7 @@ import { CartDrawer } from './components/CartDrawer.tsx';
 import { FloatingTelegramSupport } from './components/FloatingTelegramSupport.tsx';
 import { Footer } from './components/Footer.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
+import { BrandWordmark } from './components/BrandWordmark.tsx';
 
 function StorefrontShell() {
   const { loading, route, settings, language, toast, isBuyerAppMode } = useStore();
@@ -31,9 +32,9 @@ function StorefrontShell() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-white flex flex-col items-center justify-center gap-3">
-        <span className="font-display text-3xl sm:text-4xl font-semibold tracking-[0.2em] text-[#E4C76B] text-center px-4">
-          SHOPNEXA ROBI HUB
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center gap-3">
+        <span className="font-display text-3xl sm:text-4xl font-semibold tracking-[0.2em] text-[#C9A227] text-center px-4">
+          <BrandWordmark text="SHOPNEXA ROBI HUB" />
         </span>
         <p className="text-xs tracking-[0.25em] text-zinc-400">{t(language, 'tagline')}</p>
       </div>
@@ -73,8 +74,8 @@ function StorefrontShell() {
             toast.type === 'error'
               ? 'bg-red-950 text-red-100 border-red-700'
               : toast.type === 'success'
-              ? 'bg-zinc-950 text-[#E4C76B] border-[#C9A227]'
-              : 'bg-zinc-900 text-white border-zinc-700'
+              ? 'bg-zinc-900 text-[#E4C76B] border-[#C9A227]'
+              : 'bg-zinc-900 text-zinc-100 border-zinc-700'
           }`}
         >
           {toast.message}

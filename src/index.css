@@ -9,7 +9,7 @@
   --color-charcoal: #141417;
   --color-gold: #c9a227;
   --color-gold-light: #e4c76b;
-  --color-gold-dark: #9c7a16;
+  --color-gold-dark: #a68218;
   --color-ivory: #faf9f6;
 }
 
@@ -31,13 +31,13 @@
 }
 
 .gold-gradient-text {
-  background: linear-gradient(135deg, #f3e2a7 0%, #c9a227 50%, #9c7a16 100%);
+  background: linear-gradient(135deg, #e4c76b 0%, #c9a227 50%, #a68218 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .gold-shimmer-border {
-  border-color: rgba(201, 162, 39, 0.35);
+  border-color: rgba(201, 162, 39, 0.3);
 }
 
 @media (prefers-reduced-motion: reduce) {

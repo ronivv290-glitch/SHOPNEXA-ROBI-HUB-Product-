@@ -3,6 +3,7 @@ import { Search, Truck, ExternalLink, MapPin, AlertTriangle, Package } from 'luc
 import { useStore } from '../context/StoreContext.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { SmartImage } from './SmartImage.tsx';
+import { BrandWordmark } from './BrandWordmark.tsx';
 import {
   tr,
   translateOrderStatus,
@@ -59,13 +60,13 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
   return (
     <div className="max-w-3xl mx-auto px-4 py-14 space-y-8 text-zinc-100">
       <div className="space-y-2 text-center">
-        <p className="text-xs font-semibold tracking-[0.2em] text-[#E4C76B]">
+        <p className="text-xs font-semibold tracking-[0.2em] text-[#C9A227]">
           {tr(language, 'LOGISTICS & FULFILLMENT', 'ডেলিভারি ও অর্ডার ট্র্যাকিং')}
         </p>
         <h1 className="font-display text-4xl font-semibold text-white">
-          {tr(language, 'Track Your SHOPNEXA ROBI HUB Order', 'আপনার অর্ডার লাইভ ট্র্যাক করুন')}
+          <BrandWordmark text={tr(language, 'Track Your SHOPNEXA ROBI HUB Order', 'আপনার অর্ডার লাইভ ট্র্যাক করুন')} />
         </h1>
-        <p className="text-xs text-zinc-300">
+        <p className="text-xs text-zinc-400">
           {tr(
             language,
             'Enter your unique Order ID (e.g., SNX-...) to view live fulfillment, delivery destination, and courier status.',
@@ -75,10 +76,10 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
       </div>
 
       {lastCompletedOrder && result?.order_number !== lastCompletedOrder.order_number && (
-        <div className="border border-[#C9A227]/40 bg-zinc-900/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="border border-[#C9A227]/40 bg-zinc-900 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2">
-            <Package className="w-4 h-4 text-[#E4C76B]" />
-            <span className="text-zinc-200">
+            <Package className="w-4 h-4 text-[#C9A227]" />
+            <span className="text-zinc-300">
               {tr(language, 'Your recent order:', 'আপনার সাম্প্রতিক অর্ডার:')}{' '}
               <strong className="font-mono text-white">{lastCompletedOrder.order_number}</strong>
             </span>
@@ -101,14 +102,14 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
           e.preventDefault();
           void lookupOrder(query);
         }}
-        className="flex border border-zinc-700 bg-zinc-900 focus-within:border-[#C9A227]"
+        className="flex border border-zinc-800 bg-zinc-900 focus-within:border-[#C9A227]"
       >
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={tr(language, 'Enter Order ID (SNX-...)', 'অর্ডার আইডি লিখুন (যেমন: SNX-...)')}
-          className="flex-1 bg-transparent px-4 py-3 text-sm font-mono text-white placeholder:text-zinc-400 focus:outline-none"
+          className="flex-1 bg-transparent px-4 py-3 text-sm font-mono text-white placeholder:text-zinc-500 focus:outline-none"
         />
         <button
           type="submit"
@@ -120,10 +121,10 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
         </button>
       </form>
 
-      {error && <div className="border border-red-800 bg-red-950/60 text-red-200 p-4 text-xs">{error}</div>}
+      {error && <div className="border border-red-800 bg-red-950/40 text-red-300 p-4 text-xs">{error}</div>}
 
       {result && (
-        <div className="border border-zinc-800 p-6 space-y-6 bg-zinc-900">
+        <div className="border border-zinc-800 p-6 space-y-6 bg-zinc-900 shadow-xl">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
             <div>
               <p className="text-xs text-zinc-400">{tr(language, 'Order ID', 'অর্ডার আইডি')}</p>
@@ -148,13 +149,13 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
           </div>
 
           {isTerminalIssue ? (
-            <div className="border border-red-800/70 bg-red-950/40 p-4 flex items-center gap-3 text-xs text-red-200">
+            <div className="border border-red-800 bg-red-950/40 p-4 flex items-center gap-3 text-xs text-red-200">
               <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
               <div>
-                <p className="font-semibold text-white">
+                <p className="font-semibold text-red-100">
                   {translateOrderStatus(result.order_status, language)}
                 </p>
-                <p className="text-red-200/90 mt-0.5">
+                <p className="text-red-300 mt-0.5">
                   {tr(
                     language,
                     'If you have questions about this order, please contact support via Telegram.',
@@ -172,7 +173,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
                   <div
                     key={st}
                     className={`p-2 border text-center font-medium ${
-                      active ? 'border-[#C9A227] bg-zinc-950 text-[#E4C76B]' : 'border-zinc-800 bg-zinc-950/50 text-zinc-500'
+                      active ? 'border-[#C9A227] bg-[#C9A227]/15 text-[#E4C76B]' : 'border-zinc-800 bg-zinc-950 text-zinc-500'
                     }`}
                   >
                     {translateOrderStatus(st, language)}
@@ -186,7 +187,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
             <div>
               <p className="text-zinc-400">{tr(language, 'Courier Service', 'কুরিয়ার সার্ভিস')}</p>
               <p className="font-semibold text-white flex items-center gap-1 mt-0.5">
-                <Truck className="w-3.5 h-3.5 text-[#E4C76B]" />
+                <Truck className="w-3.5 h-3.5 text-[#C9A227]" />
                 <span>{result.courier_name || tr(language, 'Awaiting Dispatch', 'পাঠানোর অপেক্ষায়')}</span>
               </p>
             </div>
@@ -217,11 +218,11 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
 
           {destinationText && (
             <div className="bg-zinc-950 border border-zinc-800 p-4 text-xs space-y-1">
-              <p className="text-zinc-400 flex items-center gap-1.5 font-semibold">
-                <MapPin className="w-3.5 h-3.5 text-[#E4C76B]" />
+              <p className="text-zinc-300 flex items-center gap-1.5 font-semibold">
+                <MapPin className="w-3.5 h-3.5 text-[#C9A227]" />
                 <span>{tr(language, 'Delivery Destination', 'ডেলিভারির ঠিকানা')}</span>
               </p>
-              <p className="text-zinc-200 leading-relaxed">{destinationText}</p>
+              <p className="text-zinc-300 leading-relaxed">{destinationText}</p>
             </div>
           )}
 
@@ -231,7 +232,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
               <div key={it.id} className="flex items-center justify-between gap-3 py-2 border-b border-zinc-800 text-zinc-200">
                 <div className="flex items-center gap-3 min-w-0">
                   {it.product_image && (
-                    <div className="w-10 h-10 bg-white border border-zinc-700 shrink-0 overflow-hidden">
+                    <div className="w-10 h-10 bg-white border border-zinc-800 shrink-0 overflow-hidden">
                       <SmartImage src={it.product_image} alt={it.product_name} className="w-full h-full object-cover" />
                     </div>
                   )}
@@ -255,17 +256,19 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
             </div>
           </div>
 
-          <div className="bg-zinc-950 text-white border border-[#C9A227]/40 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-zinc-950 text-zinc-100 border border-[#C9A227]/35 p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs">
               <p className="font-semibold text-[#E4C76B] tracking-wider">
                 {tr(language, 'BUYER APP DOWNLOAD', 'অ্যাপ ডাউনলোড করুন')}
               </p>
               <p className="text-zinc-300 mt-0.5">
-                {tr(
-                  language,
-                  'Install the SHOPNEXA ROBI HUB Buyer App for products and live tracking.',
-                  'পণ্য ব্রাউজ ও লাইভ অর্ডার ট্র্যাক করতে SHOPNEXA ROBI HUB অ্যাপ ইনস্টল করুন।'
-                )}
+                <BrandWordmark
+                  text={tr(
+                    language,
+                    'Install the SHOPNEXA ROBI HUB Buyer App for products and live tracking.',
+                    'পণ্য ব্রাউজ ও লাইভ অর্ডার ট্র্যাক করতে SHOPNEXA ROBI HUB অ্যাপ ইনস্টল করুন।'
+                  )}
+                />
               </p>
             </div>
             <PWAInstallButton variant="banner" label={tr(language, 'Download App', 'অ্যাপ ডাউনলোড')} />

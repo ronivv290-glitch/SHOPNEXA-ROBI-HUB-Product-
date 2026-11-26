@@ -44,15 +44,17 @@ import {
   signToken,
   verifyToken,
   revokeToken,
+  hashChallengeOtp,
+  verifyChallengeOtp,
   isValidSafeUrl,
   sanitizeString,
   type AuthenticatedRequest,
 } from './server/security.ts';
 import {
-  getWebAuthnRequestContext,
-  verifyWebAuthnRegistration,
-  verifyWebAuthnAssertion,
-} from './server/webauthn.ts';
+  getEmailConfigStatus,
+  sendAdminVerificationEmail,
+  encryptSmtpSecret,
+} from './server/mailer.ts';
 import { sendTelegramAlert, isTelegramConfigured } from './server/telegram.ts';
 import { isGatewayEnvConfigured, verifyGatewayTransaction } from './server/payments.ts';
 import type { OrderStatus, PaymentMethod, PaymentStatus } from './src/types.ts';
@@ -656,7 +658,7 @@ app.post('/api/auth/change-password', requireAuth, (req: AuthenticatedRequest, r
   res.json({ message: 'Password updated successfully.' });
 });
 
-// ---------- ADMIN AUTHENTICATION (4-Step: Username -> Password -> Registered Gmail -> Fingerprint / Recovery) ----------
+// ---------- ADMIN AUTHENTICATION (4-Step: Username -> Password -> Registered Gmail -> Gmail OTP Verification / Recovery) ----------
 const RECOVERY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 function normalizeRecoveryCode(raw: string): string {
@@ -680,28 +682,13 @@ function generateAndStoreRecoveryCodes(count = 8): string[] {
   return plainCodes;
 }
 
-function getAdminBiometricState() {
-  const devices = db
-    .prepare(
-      `SELECT id, credential_id, device_label, transports_json, counter, created_at, last_used_at
-       FROM admin_webauthn_credentials
-       ORDER BY id DESC`
-    )
-    .all() as Array<{
-    id: number;
-    credential_id: string;
-    device_label: string;
-    transports_json: string;
-    counter: number;
-    created_at: string;
-    last_used_at: string | null;
-  }>;
+function getAdminVerificationState() {
   const recoveryRow = db
     .prepare(`SELECT COUNT(*) AS cnt FROM admin_recovery_codes WHERE used_at IS NULL`)
     .get() as { cnt: number } | undefined;
+  const emailConfig = getEmailConfigStatus();
   return {
-    devices,
-    hasEnrolledBiometric: devices.length > 0,
+    emailConfig,
     unusedRecoveryCodesCount: Number(recoveryRow?.cnt || 0),
     hasEnvRecoveryKey: Boolean(process.env.ADMIN_RECOVERY_KEY?.trim()),
   };
@@ -722,13 +709,14 @@ app.get('/api/admin/auth/status', (_req, res) => {
   const row = db.prepare(`SELECT setup_completed FROM admin_config WHERE id = 1`).get() as
     | { setup_completed: number }
     | undefined;
-  const bio = getAdminBiometricState();
+  const sec = getAdminVerificationState();
   res.json({
     envConfigured: Boolean(envPass),
     needsInitialSetup: !envPass && (!row || row.setup_completed !== 1),
     authSteps: 4,
-    hasEnrolledBiometric: bio.hasEnrolledBiometric,
-    hasRecoveryCodes: bio.unusedRecoveryCodesCount > 0 || bio.hasEnvRecoveryKey,
+    emailConfigured: sec.emailConfig.configured,
+    emailProvider: sec.emailConfig.provider,
+    hasRecoveryCodes: sec.unusedRecoveryCodesCount > 0 || sec.hasEnvRecoveryKey,
   });
 });
 
@@ -863,8 +851,8 @@ app.post('/api/admin/auth/step2-password', authLimiter, (req, res) => {
   res.json({ stepToken: nextToken, nextStep: 3 });
 });
 
-// Step 3: Match Registered Gmail Address (NO OTP, NO verification code sent)
-app.post('/api/admin/auth/step3-gmail', authLimiter, (req, res) => {
+// Step 3: Match Registered Gmail Address & Send 6-Digit Gmail Verification Code for Step 4
+app.post('/api/admin/auth/step3-gmail', authLimiter, async (req, res) => {
   const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
   const gmailInput = sanitizeString(req.body.gmail, 160).toLowerCase();
 
@@ -919,204 +907,164 @@ app.post('/api/admin/auth/step3-gmail', authLimiter, (req, res) => {
     return;
   }
 
-  const bio = getAdminBiometricState();
-  const { rpId } = getWebAuthnRequestContext(req);
-  const challenge = crypto.randomBytes(32).toString('base64url');
+  const sec = getAdminVerificationState();
+  const otpCode = String(crypto.randomInt(100000, 1000000));
+  const jti = crypto.randomBytes(12).toString('hex');
+  const otpHash = hashChallengeOtp(jti, otpCode);
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  let emailSent = false;
+  let deliveryError: string | undefined;
+  if (sec.emailConfig.configured) {
+    const mailRes = await sendAdminVerificationEmail({
+      toEmail: gmailInput,
+      otpCode,
+      adminUsername: row.admin_username,
+    });
+    emailSent = mailRes.sent;
+    if (!mailRes.sent) {
+      deliveryError = mailRes.error;
+      logServerError('/api/admin/auth/step3-gmail', `Email OTP delivery error: ${mailRes.error || 'unknown'}`);
+    }
+  }
 
   const step4Token = signToken(
     {
       userId: 0,
       email: 'admin-step4',
       role: 'admin_step_4',
-      jti: crypto.randomBytes(12).toString('hex'),
-      challenge,
+      jti,
+      otpHash,
+      resendCount: 0,
+      lastSentAt: nowSec,
     },
-    300
+    600
   );
 
   res.json({
     stepToken: step4Token,
     nextStep: 4,
-    hasEnrolledBiometric: bio.hasEnrolledBiometric,
-    hasRecoveryCodes: bio.unusedRecoveryCodesCount > 0 || bio.hasEnvRecoveryKey,
-    unusedRecoveryCodesCount: bio.unusedRecoveryCodesCount,
-    hasEnvRecoveryKey: bio.hasEnvRecoveryKey,
-    enrolledDevices: bio.devices.map((d) => ({
-      id: d.id,
-      device_label: d.device_label,
-      created_at: d.created_at,
-      last_used_at: d.last_used_at,
-    })),
-    webauthnOptions: bio.hasEnrolledBiometric
-      ? {
-          challenge,
-          rpId,
-          timeout: 60000,
-          userVerification: 'required',
-          allowCredentials: bio.devices.map((d) => {
-            let transports: string[] = [];
-            try {
-              transports = JSON.parse(d.transports_json || '[]');
-            } catch {
-              transports = [];
-            }
-            return {
-              id: d.credential_id,
-              type: 'public-key',
-              transports,
-            };
-          }),
-        }
-      : null,
-    webauthnRegisterOptions: !bio.hasEnrolledBiometric
-      ? {
-          challenge,
-          rp: { name: 'SHOPNEXA ROBI HUB Admin', id: rpId },
-          user: {
-            id: Buffer.from('shopnexa-admin-1').toString('base64url'),
-            name: row.admin_username,
-            displayName: `${row.admin_username} (Admin)`,
-          },
-          pubKeyCredParams: [
-            { type: 'public-key', alg: -7 },
-            { type: 'public-key', alg: -257 },
-          ],
-          authenticatorSelection: {
-            authenticatorAttachment: 'platform',
-            userVerification: 'required',
-            residentKey: 'preferred',
-          },
-          timeout: 60000,
-        }
-      : null,
+    emailConfigured: sec.emailConfig.configured,
+    emailSent,
+    emailProvider: sec.emailConfig.provider,
+    deliveryError,
+    hasRecoveryCodes: sec.unusedRecoveryCodesCount > 0 || sec.hasEnvRecoveryKey,
+    unusedRecoveryCodesCount: sec.unusedRecoveryCodesCount,
+    hasEnvRecoveryKey: sec.hasEnvRecoveryKey,
   });
 });
 
-// Step 4A: Verify Enrolled Fingerprint / Biometric Assertion (WebAuthn)
-app.post('/api/admin/auth/step4-webauthn/verify', authLimiter, (req, res) => {
+// Step 4A: Verify 6-Digit Gmail Verification Code
+app.post('/api/admin/auth/step4-gmail-otp/verify', authLimiter, (req, res) => {
   const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
-  const credential = req.body.credential;
+  const otp = sanitizeString(req.body.otp, 16).replace(/\D/g, '');
 
   const payload = verifyToken(stepToken);
-  if (!payload || payload.role !== 'admin_step_4' || !payload.challenge || isChallengeTokenBurned(stepToken)) {
-    res.status(401).json({ restart: true, error: 'Fingerprint session expired. Please sign in again.' });
+  if (!payload || payload.role !== 'admin_step_4' || !payload.otpHash || isChallengeTokenBurned(stepToken)) {
+    res.status(401).json({ restart: true, error: 'Gmail verification session expired. Please sign in again.' });
     return;
   }
 
-  const credId = sanitizeString(credential?.id || credential?.rawId, 512);
-  if (!credId) {
-    res.status(400).json({ error: 'Invalid biometric credential response.' });
+  if (otp.length !== 6) {
+    res.status(400).json({ error: 'Please enter the 6-digit Gmail verification code.' });
     return;
   }
 
-  const stored = db
-    .prepare(`SELECT id, credential_id, public_key_jwk, algorithm, counter FROM admin_webauthn_credentials WHERE credential_id = ?`)
-    .get(credId) as
-    | { id: number; credential_id: string; public_key_jwk: string; algorithm: number; counter: number }
-    | undefined;
-
-  if (!stored) {
-    res.status(401).json({ error: 'This biometric device is not enrolled for this administrator account.' });
-    return;
-  }
-
-  try {
-    const { rpId, allowedOrigins } = getWebAuthnRequestContext(req);
-    const result = verifyWebAuthnAssertion({
-      credential,
-      storedCredential: stored,
-      expectedChallenge: payload.challenge,
-      rpId,
-      allowedOrigins,
-    });
-
-    burnChallengeToken(stepToken, payload.exp);
-    if (payload.jti) stepAttemptFailures.delete(payload.jti);
-
-    db.prepare(
-      `UPDATE admin_webauthn_credentials SET counter = ?, last_used_at = datetime('now') WHERE id = ?`
-    ).run(result.newCounter, stored.id);
-
-    const row = db.prepare(`SELECT admin_username FROM admin_config WHERE id = 1`).get() as
-      | { admin_username: string }
-      | undefined;
-    const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
-    res.json({ token, role: 'admin', username: row?.admin_username || 'Robiul' });
-  } catch (err: any) {
+  if (!verifyChallengeOtp(payload.jti, otp, payload.otpHash)) {
     const locked = recordStepFailureAndCheckBurn(payload.jti, stepToken, payload.exp);
-    logServerError('/api/admin/auth/step4-webauthn/verify', err);
     res.status(401).json({
       restart: locked,
-      error: err instanceof Error ? err.message : 'Fingerprint authentication failed.',
+      error: locked
+        ? 'Too many incorrect verification code attempts. Please start again from Step 1.'
+        : 'Incorrect Gmail verification code. Please check your inbox and try again.',
     });
+    return;
   }
+
+  burnChallengeToken(stepToken, payload.exp);
+  if (payload.jti) stepAttemptFailures.delete(payload.jti);
+
+  const row = db.prepare(`SELECT admin_username FROM admin_config WHERE id = 1`).get() as
+    | { admin_username: string }
+    | undefined;
+  const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
+  res.json({ token, role: 'admin', username: row?.admin_username || 'Robiul' });
 });
 
-// Step 4B: Enroll First Biometric Device (STRICTLY only when 0 devices are enrolled yet + valid Step 4 token)
-app.post('/api/admin/auth/step4-enroll-device', authLimiter, (req, res) => {
+// Step 4B: Resend 6-Digit Gmail Verification Code (30s cooldown, max 3 resends per login session)
+app.post('/api/admin/auth/step4-gmail-otp/resend', authLimiter, async (req, res) => {
   const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
-  const credential = req.body.credential;
-  const deviceLabel = sanitizeString(req.body.deviceLabel || 'Admin Device', 80) || 'Admin Device';
+  const gmailInput = sanitizeString(req.body.gmail, 160).toLowerCase();
 
   const payload = verifyToken(stepToken);
-  if (!payload || payload.role !== 'admin_step_4' || !payload.challenge || isChallengeTokenBurned(stepToken)) {
-    res.status(401).json({ restart: true, error: 'Enrollment session expired. Please sign in again.' });
+  if (!payload || payload.role !== 'admin_step_4' || isChallengeTokenBurned(stepToken)) {
+    res.status(401).json({ restart: true, error: 'Verification session expired. Please start again from Step 1.' });
     return;
   }
 
-  const bio = getAdminBiometricState();
-  if (bio.hasEnrolledBiometric) {
-    res.status(403).json({
-      error: 'A biometric device is already enrolled. Authenticate with your enrolled device or recovery code.',
+  const row = db
+    .prepare(`SELECT admin_username, admin_email_hash FROM admin_config WHERE id = 1`)
+    .get() as { admin_username: string; admin_email_hash: string } | undefined;
+
+  if (!row || !gmailInput || !verifyPassword(gmailInput, row.admin_email_hash)) {
+    res.status(403).json({ restart: true, error: 'Registered Gmail mismatch. Please restart login.' });
+    return;
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const resendCount = Number(payload.resendCount || 0);
+  if (resendCount >= 3) {
+    res.status(429).json({ error: 'Maximum code resend limit reached for this session. Restart login to try again.' });
+    return;
+  }
+  const elapsed = nowSec - Number(payload.lastSentAt || 0);
+  if (elapsed < 30) {
+    res.status(429).json({ error: `Please wait ${30 - elapsed}s before requesting another code.` });
+    return;
+  }
+
+  const sec = getAdminVerificationState();
+  if (!sec.emailConfig.configured) {
+    res.status(400).json({ error: 'Gmail SMTP is not configured on the server yet.' });
+    return;
+  }
+
+  burnChallengeToken(stepToken, payload.exp);
+  if (payload.jti) stepAttemptFailures.delete(payload.jti);
+
+  const otpCode = String(crypto.randomInt(100000, 1000000));
+  const jti = crypto.randomBytes(12).toString('hex');
+  const otpHash = hashChallengeOtp(jti, otpCode);
+  const mailRes = await sendAdminVerificationEmail({
+    toEmail: gmailInput,
+    otpCode,
+    adminUsername: row.admin_username,
+  });
+
+  const nextToken = signToken(
+    {
+      userId: 0,
+      email: 'admin-step4',
+      role: 'admin_step_4',
+      jti,
+      otpHash,
+      resendCount: resendCount + 1,
+      lastSentAt: nowSec,
+    },
+    600
+  );
+
+  if (!mailRes.sent) {
+    logServerError('/api/admin/auth/step4-gmail-otp/resend', mailRes.error || 'Resend failed');
+    res.status(502).json({
+      stepToken: nextToken,
+      emailSent: false,
+      error: mailRes.error || 'Could not send Gmail verification code.',
     });
     return;
   }
 
-  try {
-    const { rpId, allowedOrigins } = getWebAuthnRequestContext(req);
-    const verified = verifyWebAuthnRegistration({
-      credential,
-      expectedChallenge: payload.challenge,
-      rpId,
-      allowedOrigins,
-    });
-
-    burnChallengeToken(stepToken, payload.exp);
-
-    db.prepare(
-      `INSERT INTO admin_webauthn_credentials (credential_id, public_key_jwk, algorithm, device_label, transports_json, counter, last_used_at)
-       VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`
-    ).run(
-      verified.credentialId,
-      verified.publicKeyJwk,
-      verified.algorithm,
-      deviceLabel,
-      JSON.stringify(verified.transports),
-      verified.counter
-    );
-
-    let generatedRecoveryCodes: string[] | undefined;
-    if (bio.unusedRecoveryCodesCount === 0) {
-      generatedRecoveryCodes = generateAndStoreRecoveryCodes(8);
-    }
-
-    const row = db.prepare(`SELECT admin_username FROM admin_config WHERE id = 1`).get() as
-      | { admin_username: string }
-      | undefined;
-    const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
-    res.json({
-      token,
-      role: 'admin',
-      username: row?.admin_username || 'Robiul',
-      enrolledDeviceLabel: deviceLabel,
-      recoveryCodes: generatedRecoveryCodes,
-    });
-  } catch (err: any) {
-    logServerError('/api/admin/auth/step4-enroll-device', err);
-    res.status(400).json({
-      error: err instanceof Error ? err.message : 'Device biometric enrollment failed.',
-    });
-  }
+  res.json({ stepToken: nextToken, emailSent: true });
 });
 
 // Step 4C: Secure Alternative Recovery Method (Single-use Recovery Code or server ADMIN_RECOVERY_KEY)
@@ -1185,7 +1133,7 @@ app.post('/api/admin/auth/step4-recovery', authLimiter, (req, res) => {
   res.json({ token, role: 'admin', username: row?.admin_username || 'Robiul' });
 });
 
-// Step 4D: One-time Recovery Initialization ONLY for legacy un-enrolled accounts with 0 devices & 0 recovery codes when biometric hardware is unavailable
+// Step 4D: One-time Recovery Initialization ONLY when email SMTP is not configured AND 0 recovery codes exist
 app.post('/api/admin/auth/step4-bootstrap-recovery', authLimiter, (req, res) => {
   const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
   const password = typeof req.body.password === 'string' ? req.body.password : '';
@@ -1196,10 +1144,10 @@ app.post('/api/admin/auth/step4-bootstrap-recovery', authLimiter, (req, res) => 
     return;
   }
 
-  const bio = getAdminBiometricState();
-  if (bio.hasEnrolledBiometric || bio.unusedRecoveryCodesCount > 0 || bio.hasEnvRecoveryKey) {
+  const sec = getAdminVerificationState();
+  if (sec.emailConfig.configured || sec.unusedRecoveryCodesCount > 0 || sec.hasEnvRecoveryKey) {
     res.status(403).json({
-      error: 'Recovery codes or a biometric device are already configured. Use those to sign in.',
+      error: 'Gmail verification or recovery codes are already configured. Use those to sign in.',
     });
     return;
   }
@@ -1236,132 +1184,77 @@ app.post('/api/admin/auth/logout', requireAdmin, (req: AuthenticatedRequest, res
 });
 
 app.get('/api/admin/auth/security-summary', requireAdmin, (_req, res) => {
-  const bio = getAdminBiometricState();
+  const sec = getAdminVerificationState();
   res.json({
-    enrolledDevices: bio.devices.map((d) => ({
-      id: d.id,
-      device_label: d.device_label,
-      created_at: d.created_at,
-      last_used_at: d.last_used_at,
-    })),
-    unusedRecoveryCodesCount: bio.unusedRecoveryCodesCount,
-    hasEnvRecoveryKey: bio.hasEnvRecoveryKey,
+    emailConfig: sec.emailConfig,
+    unusedRecoveryCodesCount: sec.unusedRecoveryCodesCount,
+    hasEnvRecoveryKey: sec.hasEnvRecoveryKey,
   });
 });
 
-app.post('/api/admin/auth/webauthn/register-options', requireAdmin, (req, res) => {
+app.put('/api/admin/auth/email-config', requireAdmin, (req, res) => {
+  const currentPasscode = typeof req.body.currentPasscode === 'string' ? req.body.currentPasscode : '';
+  const smtpHost = sanitizeString(req.body.smtpHost || 'smtp.gmail.com', 120) || 'smtp.gmail.com';
+  const smtpPort = Number(req.body.smtpPort || 465);
+  const smtpUser = sanitizeString(req.body.smtpUser, 160).toLowerCase();
+  const smtpPass = typeof req.body.smtpPass === 'string' ? req.body.smtpPass.trim() : '';
+  const smtpFrom = sanitizeString(req.body.smtpFrom, 180);
+
+  const row = db
+    .prepare(`SELECT admin_password_hash, admin_email_hash, smtp_pass_enc FROM admin_config WHERE id = 1`)
+    .get() as { admin_password_hash: string; admin_email_hash: string; smtp_pass_enc?: string } | undefined;
+
+  if (!row || !verifyAdminPasswordValue(currentPasscode, row.admin_password_hash)) {
+    res.status(401).json({ error: 'Current administrator password is incorrect.' });
+    return;
+  }
+
+  if (!smtpUser || !smtpUser.includes('@')) {
+    res.status(400).json({ error: 'Please enter a valid sender Gmail / email address.' });
+    return;
+  }
+
+  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+    res.status(400).json({ error: 'Invalid SMTP port.' });
+    return;
+  }
+
+  const finalPassEnc = smtpPass
+    ? encryptSmtpSecret(smtpPass.replace(/\s+/g, ''), row.admin_email_hash)
+    : row.smtp_pass_enc || '';
+
+  if (!finalPassEnc) {
+    res.status(400).json({ error: 'Please enter your Gmail App Password (16 characters).' });
+    return;
+  }
+
+  db.prepare(
+    `UPDATE admin_config SET smtp_host = ?, smtp_port = ?, smtp_user = ?, smtp_pass_enc = ?, smtp_from = ?, updated_at = datetime('now') WHERE id = 1`
+  ).run(smtpHost, smtpPort, smtpUser, finalPassEnc, smtpFrom);
+
+  res.json({ success: true, emailConfig: getEmailConfigStatus() });
+});
+
+app.post('/api/admin/auth/email-config/test', requireAdmin, async (req, res) => {
+  const testEmail = sanitizeString(req.body.testEmail, 160).toLowerCase();
+  if (!testEmail || !testEmail.includes('@')) {
+    res.status(400).json({ error: 'Please enter a valid Gmail address to send a test email.' });
+    return;
+  }
   const row = db.prepare(`SELECT admin_username FROM admin_config WHERE id = 1`).get() as
     | { admin_username: string }
     | undefined;
-  const bio = getAdminBiometricState();
-  const { rpId } = getWebAuthnRequestContext(req);
-  const challenge = crypto.randomBytes(32).toString('base64url');
-  const registerToken = signToken(
-    {
-      userId: 0,
-      email: 'admin-webauthn-register',
-      role: 'admin',
-      jti: crypto.randomBytes(12).toString('hex'),
-      challenge,
-      intent: 'webauthn_register',
-    },
-    300
-  );
-
-  res.json({
-    registerToken,
-    options: {
-      challenge,
-      rp: { name: 'SHOPNEXA ROBI HUB Admin', id: rpId },
-      user: {
-        id: Buffer.from('shopnexa-admin-1').toString('base64url'),
-        name: row?.admin_username || 'Robiul',
-        displayName: `${row?.admin_username || 'Robiul'} (Admin)`,
-      },
-      pubKeyCredParams: [
-        { type: 'public-key', alg: -7 },
-        { type: 'public-key', alg: -257 },
-      ],
-      excludeCredentials: bio.devices.map((d) => ({
-        id: d.credential_id,
-        type: 'public-key',
-      })),
-      authenticatorSelection: {
-        authenticatorAttachment: 'platform',
-        userVerification: 'required',
-        residentKey: 'preferred',
-      },
-      timeout: 60000,
-    },
+  const result = await sendAdminVerificationEmail({
+    toEmail: testEmail,
+    otpCode: String(crypto.randomInt(100000, 1000000)),
+    adminUsername: row?.admin_username || 'Admin',
+    isTest: true,
   });
-});
-
-app.post('/api/admin/auth/webauthn/register-verify', requireAdmin, (req, res) => {
-  const registerToken = typeof req.body.registerToken === 'string' ? req.body.registerToken.trim() : '';
-  const credential = req.body.credential;
-  const deviceLabel = sanitizeString(req.body.deviceLabel || 'Authorized Device', 80) || 'Authorized Device';
-
-  const payload = verifyToken(registerToken);
-  if (
-    !payload ||
-    payload.role !== 'admin' ||
-    payload.intent !== 'webauthn_register' ||
-    !payload.challenge ||
-    isChallengeTokenBurned(registerToken)
-  ) {
-    res.status(400).json({ error: 'Device enrollment challenge expired. Please try again.' });
+  if (!result.sent) {
+    res.status(400).json({ error: result.error || 'Test email delivery failed.' });
     return;
   }
-
-  try {
-    const { rpId, allowedOrigins } = getWebAuthnRequestContext(req);
-    const verified = verifyWebAuthnRegistration({
-      credential,
-      expectedChallenge: payload.challenge,
-      rpId,
-      allowedOrigins,
-    });
-    burnChallengeToken(registerToken, payload.exp);
-
-    db.prepare(
-      `INSERT INTO admin_webauthn_credentials (credential_id, public_key_jwk, algorithm, device_label, transports_json, counter)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(
-      verified.credentialId,
-      verified.publicKeyJwk,
-      verified.algorithm,
-      deviceLabel,
-      JSON.stringify(verified.transports),
-      verified.counter
-    );
-
-    const bio = getAdminBiometricState();
-    let generatedRecoveryCodes: string[] | undefined;
-    if (bio.unusedRecoveryCodesCount === 0) {
-      generatedRecoveryCodes = generateAndStoreRecoveryCodes(8);
-    }
-
-    res.json({
-      success: true,
-      deviceLabel,
-      recoveryCodes: generatedRecoveryCodes,
-    });
-  } catch (err: any) {
-    logServerError('/api/admin/auth/webauthn/register-verify', err);
-    res.status(400).json({
-      error: err instanceof Error ? err.message : 'Failed to enroll device fingerprint.',
-    });
-  }
-});
-
-app.delete('/api/admin/auth/webauthn/:id', requireAdmin, (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: 'Invalid device ID' });
-    return;
-  }
-  db.prepare(`DELETE FROM admin_webauthn_credentials WHERE id = ?`).run(id);
-  res.json({ success: true });
+  res.json({ success: true, provider: result.provider });
 });
 
 app.post('/api/admin/auth/recovery-codes/regenerate', requireAdmin, (req, res) => {
