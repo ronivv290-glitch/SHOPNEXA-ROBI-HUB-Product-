@@ -29,6 +29,12 @@ import {
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
+  Fingerprint,
+  CheckCircle2,
+  Lock,
+  Mail,
+  UserCheck,
+  Smartphone,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import type {
@@ -52,6 +58,12 @@ import { AdminProductEditor } from './AdminProductEditor.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { SmartImage } from './SmartImage.tsx';
 import { formatBytes } from '../utils/imageOptimizer.ts';
+import {
+  checkBiometricSupport,
+  formatWebAuthnError,
+  startWebAuthnAuthentication,
+  startWebAuthnRegistration,
+} from '../utils/webauthnClient.ts';
 
 type AdminTab =
   | 'overview'
@@ -85,14 +97,54 @@ export function AdminDashboard() {
   const [authStatus, setAuthStatus] = useState<{
     envConfigured: boolean;
     needsInitialSetup: boolean;
-    requiresUsername?: boolean;
-    requiresGmailVerification?: boolean;
+    authSteps?: number;
+    hasEnrolledBiometric?: boolean;
+    hasRecoveryCodes?: boolean;
   } | null>(null);
   const [adminUsername, setAdminUsername] = useState('');
   const [passcode, setPasscode] = useState('');
   const [gmailInput, setGmailInput] = useState('');
-  const [challengeToken, setChallengeToken] = useState('');
-  const [loginStep, setLoginStep] = useState<'credentials' | 'gmail'>('credentials');
+  const [stepToken, setStepToken] = useState('');
+  const [loginStep, setLoginStep] = useState<1 | 2 | 3 | 4>(1);
+  const [stepError, setStepError] = useState('');
+  const [step4Info, setStep4Info] = useState<{
+    hasEnrolledBiometric: boolean;
+    hasRecoveryCodes: boolean;
+    unusedRecoveryCodesCount: number;
+    hasEnvRecoveryKey: boolean;
+    enrolledDevices: Array<{
+      id: number;
+      device_label: string;
+      created_at: string;
+      last_used_at: string | null;
+    }>;
+    webauthnOptions: any;
+    webauthnRegisterOptions: any;
+  } | null>(null);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryCodeInput, setRecoveryCodeInput] = useState('');
+  const [bootstrapConfirmPassword, setBootstrapConfirmPassword] = useState('');
+  const [enrollDeviceLabel, setEnrollDeviceLabel] = useState('Admin Phone / PC');
+  const [biometricSupport, setBiometricSupport] = useState<{
+    supported: boolean;
+    platformAuthenticatorAvailable: boolean;
+  }>({ supported: false, platformAuthenticatorAvailable: false });
+  const [freshRecoveryCodes, setFreshRecoveryCodes] = useState<string[] | null>(null);
+  const [securitySummary, setSecuritySummary] = useState<{
+    enrolledDevices: Array<{
+      id: number;
+      device_label: string;
+      created_at: string;
+      last_used_at: string | null;
+    }>;
+    unusedRecoveryCodesCount: number;
+    hasEnvRecoveryKey: boolean;
+  } | null>(null);
+  const [newDeviceLabel, setNewDeviceLabel] = useState('');
+  const [bioEnrollBusy, setBioEnrollBusy] = useState(false);
+  const [regenRecoveryPass, setRegenRecoveryPass] = useState('');
+  const [regenRecoveryBusy, setRegenRecoveryBusy] = useState(false);
+
   const [adminDisplayName, setAdminDisplayName] = useState('');
   const [zipBusy, setZipBusy] = useState(false);
   const [githubZipBusy, setGithubZipBusy] = useState(false);
@@ -222,6 +274,7 @@ export function AdminDashboard() {
       .then((r) => r.json())
       .then(setAuthStatus)
       .catch(() => {});
+    void checkBiometricSupport().then(setBiometricSupport);
   }, []);
 
   const loadAllAdminData = useCallback(async () => {
@@ -232,7 +285,7 @@ export function AdminDashboard() {
         .then((r) => (r.ok ? r.json() : fallback))
         .catch(() => fallback);
 
-    const [an, pr, or, cu, af, cp, rv, sh, py, lg, bg, me, st] = await Promise.all([
+    const [an, pr, or, cu, af, cp, rv, sh, py, lg, bg, me, st, sec] = await Promise.all([
       safeJson<any>(`/api/admin/analytics?days=${daysFilter}`, null),
       safeJson<Product[]>('/api/admin/products', []),
       safeJson<Order[]>('/api/admin/orders', []),
@@ -252,10 +305,12 @@ export function AdminDashboard() {
       safeJson<any[]>('/api/admin/blocked-gmails', []),
       safeJson<any>('/api/admin/auth/me', null),
       safeJson<any>('/api/admin/storage-stats', null),
+      safeJson<any>('/api/admin/auth/security-summary', null),
     ]);
     if (an) setAnalytics(an);
     if (me?.username) setAdminDisplayName(me.username);
     if (st) setStorageStats(st);
+    if (sec) setSecuritySummary(sec);
     setAdminProducts(pr);
     setOrders(or);
     setCustomers(cu);
@@ -281,9 +336,40 @@ export function AdminDashboard() {
     setSelectedProductIds((prev) => prev.filter((id) => idSet.has(id)));
   }, [adminProducts]);
 
+  const resetLoginFlow = (keepBlocked = false) => {
+    setLoginStep(1);
+    setStepToken('');
+    setPasscode('');
+    setGmailInput('');
+    setStep4Info(null);
+    setRecoveryMode(false);
+    setRecoveryCodeInput('');
+    setBootstrapConfirmPassword('');
+    setStepError('');
+    if (!keepBlocked) setBlockedNotice('');
+  };
+
+  const completeAdminLogin = (data: {
+    token: string;
+    username?: string;
+    recoveryCodes?: string[];
+  }) => {
+    setBlockedNotice('');
+    setStepError('');
+    if (Array.isArray(data.recoveryCodes) && data.recoveryCodes.length > 0) {
+      setFreshRecoveryCodes(data.recoveryCodes);
+    }
+    if (data.username) setAdminDisplayName(data.username);
+    setAdminSession(data.token);
+    resetLoginFlow();
+    showToast(tr(language, '4-Step Admin Security Verified', '৪-ধাপের অ্যাডমিন নিরাপত্তা সফলভাবে সম্পন্ন হয়েছে'), 'success');
+  };
+
   const handleAdminAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authBusy) return;
     setAuthBusy(true);
+    setStepError('');
     try {
       if (authStatus?.needsInitialSetup) {
         const res = await fetch('/api/admin/auth/setup', {
@@ -293,97 +379,332 @@ export function AdminDashboard() {
         });
         const data = await res.json();
         if (!res.ok) {
-          showToast(data.error || tr(language, 'Authentication failed', 'অথেনটিকেশন ব্যর্থ হয়েছে'), 'error');
+          const msg = data.error || tr(language, 'Administrator setup failed', 'অ্যাডমিন সেটআপ ব্যর্থ হয়েছে');
+          setStepError(msg);
+          showToast(msg, 'error');
           return;
         }
-        setAdminSession(data.token);
-        setPasscode('');
-        setGmailInput('');
-        showToast(tr(language, 'Admin session authenticated', 'অ্যাডমিন সেশন সফলভাবে চালু হয়েছে'), 'success');
+        completeAdminLogin(data);
         return;
       }
 
-      if (loginStep === 'credentials') {
+      if (loginStep === 1) {
         setBlockedNotice('');
-        const res = await fetch('/api/admin/auth/login', {
+        const res = await fetch('/api/admin/auth/step1-username', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: adminUsername.trim(), passcode }),
+          body: JSON.stringify({ username: adminUsername.trim() }),
         });
         const data = await res.json();
         if (!res.ok) {
-          showToast(data.error || tr(language, 'Authentication failed', 'অথেনটিকেশন ব্যর্থ হয়েছে'), 'error');
+          const msg =
+            data.error ||
+            tr(language, 'Incorrect administrator username.', 'ভুল অ্যাডমিন ইউজারনেম দেওয়া হয়েছে।');
+          setStepError(msg);
+          showToast(msg, 'error');
           return;
         }
-        if (data.requiresGmailVerification && data.challengeToken) {
-          setChallengeToken(data.challengeToken);
-          setPasscode('');
-          setGmailInput('');
-          setLoginStep('gmail');
-          showToast(
-            tr(
-              language,
-              'Credentials verified. Complete Gmail verification.',
-              'অ্যাডমিন তথ্য যাচাই হয়েছে। এবার অনুমোদিত জিমেইল যাচাই করুন।'
-            ),
-            'info'
-          );
-          return;
-        }
-        if (data.token) {
-          setAdminSession(data.token);
-          setPasscode('');
-          showToast(tr(language, 'Admin session authenticated', 'অ্যাডমিন সেশন সফলভাবে চালু হয়েছে'), 'success');
-        }
+        setStepToken(data.stepToken);
+        setPasscode('');
+        setLoginStep(2);
         return;
       }
 
-      const res = await fetch('/api/admin/auth/verify-gmail', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ challengeToken, gmail: gmailInput.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        const msg = data.error || tr(language, 'Gmail verification failed', 'জিমেইল যাচাই ব্যর্থ হয়েছে');
-        showToast(msg, 'error');
-        if (data.blocked || res.status === 403 || res.status === 401) {
-          setBlockedNotice(msg);
-          setChallengeToken('');
-          setGmailInput('');
-          setLoginStep('credentials');
+      if (loginStep === 2) {
+        const res = await fetch('/api/admin/auth/step2-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stepToken, password: passcode }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const msg =
+            data.error || tr(language, 'Incorrect administrator password.', 'ভুল অ্যাডমিন পাসওয়ার্ড দেওয়া হয়েছে।');
+          setStepError(msg);
+          showToast(msg, 'error');
+          if (data.restart) {
+            resetLoginFlow();
+            setStepError(msg);
+          }
+          return;
         }
+        setStepToken(data.stepToken);
+        setPasscode('');
+        setGmailInput('');
+        setLoginStep(3);
         return;
       }
-      setBlockedNotice('');
-      setAdminSession(data.token);
-      if (data.username) setAdminDisplayName(data.username);
-      setGmailInput('');
-      setChallengeToken('');
-      setLoginStep('credentials');
-      showToast(tr(language, 'Admin session authenticated', 'অ্যাডমিন সেশন সফলভাবে চালু হয়েছে'), 'success');
+
+      if (loginStep === 3) {
+        const res = await fetch('/api/admin/auth/step3-gmail', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stepToken, gmail: gmailInput.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const msg =
+            data.error || tr(language, 'Registered Gmail verification failed.', 'নিবন্ধিত জিমেইল মেলেনি।');
+          showToast(msg, 'error');
+          if (data.blocked || data.restart || res.status === 403 || res.status === 401) {
+            resetLoginFlow(true);
+            setBlockedNotice(msg);
+          } else {
+            setStepError(msg);
+          }
+          return;
+        }
+        setStepToken(data.stepToken);
+        setGmailInput('');
+        const support = await checkBiometricSupport();
+        setBiometricSupport(support);
+        setStep4Info({
+          hasEnrolledBiometric: Boolean(data.hasEnrolledBiometric),
+          hasRecoveryCodes: Boolean(data.hasRecoveryCodes),
+          unusedRecoveryCodesCount: Number(data.unusedRecoveryCodesCount || 0),
+          hasEnvRecoveryKey: Boolean(data.hasEnvRecoveryKey),
+          enrolledDevices: Array.isArray(data.enrolledDevices) ? data.enrolledDevices : [],
+          webauthnOptions: data.webauthnOptions || null,
+          webauthnRegisterOptions: data.webauthnRegisterOptions || null,
+        });
+        setRecoveryMode(!support.supported);
+        setLoginStep(4);
+      }
     } finally {
       setAuthBusy(false);
     }
   };
 
+  const handleStep4BiometricVerify = async () => {
+    if (!step4Info?.webauthnOptions || !stepToken || authBusy) return;
+    setAuthBusy(true);
+    setStepError('');
+    try {
+      const credential = await startWebAuthnAuthentication(step4Info.webauthnOptions);
+      const res = await fetch('/api/admin/auth/step4-webauthn/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stepToken, credential }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg =
+          data.error ||
+          tr(language, 'Fingerprint verification failed.', 'ফিঙ্গারপ্রিন্ট যাচাই ব্যর্থ হয়েছে।');
+        setStepError(msg);
+        showToast(msg, 'error');
+        if (data.restart) {
+          resetLoginFlow();
+          setStepError(msg);
+        }
+        return;
+      }
+      completeAdminLogin(data);
+    } catch (err) {
+      const friendly = formatWebAuthnError(err, language);
+      setStepError(friendly);
+      showToast(friendly, 'error');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleStep4EnrollFirstDevice = async () => {
+    if (!step4Info?.webauthnRegisterOptions || !stepToken || authBusy) return;
+    setAuthBusy(true);
+    setStepError('');
+    try {
+      const credential = await startWebAuthnRegistration(step4Info.webauthnRegisterOptions);
+      const res = await fetch('/api/admin/auth/step4-enroll-device', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          stepToken,
+          credential,
+          deviceLabel: enrollDeviceLabel.trim() || 'Primary Admin Device',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg =
+          data.error ||
+          tr(language, 'Failed to enroll device fingerprint.', 'ডিভাইস ফিঙ্গারপ্রিন্ট নিবন্ধন ব্যর্থ হয়েছে।');
+        setStepError(msg);
+        showToast(msg, 'error');
+        if (data.restart) {
+          resetLoginFlow();
+          setStepError(msg);
+        }
+        return;
+      }
+      completeAdminLogin(data);
+    } catch (err) {
+      const friendly = formatWebAuthnError(err, language);
+      setStepError(friendly);
+      showToast(friendly, 'error');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleStep4RecoverySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stepToken || authBusy) return;
+    setAuthBusy(true);
+    setStepError('');
+    try {
+      const res = await fetch('/api/admin/auth/step4-recovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stepToken, recoveryCode: recoveryCodeInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg =
+          data.error || tr(language, 'Invalid or used recovery code.', 'রিকভারি কোডটি সঠিক নয় বা ব্যবহৃত হয়েছে।');
+        setStepError(msg);
+        showToast(msg, 'error');
+        if (data.restart) {
+          resetLoginFlow();
+          setStepError(msg);
+        }
+        return;
+      }
+      completeAdminLogin(data);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleStep4BootstrapRecovery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stepToken || authBusy) return;
+    setAuthBusy(true);
+    setStepError('');
+    try {
+      const res = await fetch('/api/admin/auth/step4-bootstrap-recovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stepToken, password: bootstrapConfirmPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || tr(language, 'Recovery initialization failed.', 'রিকভারি সেটআপ ব্যর্থ হয়েছে।');
+        setStepError(msg);
+        showToast(msg, 'error');
+        if (data.restart) {
+          resetLoginFlow();
+          setStepError(msg);
+        }
+        return;
+      }
+      completeAdminLogin(data);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleEnrollAdditionalDevice = async () => {
+    if (!adminToken || bioEnrollBusy) return;
+    setBioEnrollBusy(true);
+    try {
+      const optRes = await fetch('/api/admin/auth/webauthn/register-options', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const optData = await optRes.json();
+      if (!optRes.ok) {
+        showToast(optData.error || tr(language, 'Could not start device enrollment', 'ডিভাইস নিবন্ধন শুরু করা যায়নি'), 'error');
+        return;
+      }
+      const credential = await startWebAuthnRegistration(optData.options);
+      const verRes = await fetch('/api/admin/auth/webauthn/register-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({
+          registerToken: optData.registerToken,
+          credential,
+          deviceLabel: newDeviceLabel.trim() || 'Authorized Device',
+        }),
+      });
+      const verData = await verRes.json();
+      if (!verRes.ok) {
+        showToast(verData.error || tr(language, 'Device enrollment failed', 'ডিভাইস নিবন্ধন ব্যর্থ হয়েছে'), 'error');
+        return;
+      }
+      setNewDeviceLabel('');
+      if (Array.isArray(verData.recoveryCodes) && verData.recoveryCodes.length > 0) {
+        setFreshRecoveryCodes(verData.recoveryCodes);
+      }
+      showToast(tr(language, 'Fingerprint device enrolled securely', 'ফিঙ্গারপ্রিন্ট ডিভাইস সফলভাবে যুক্ত হয়েছে'), 'success');
+      await loadAllAdminData();
+    } catch (err) {
+      showToast(formatWebAuthnError(err, language), 'error');
+    } finally {
+      setBioEnrollBusy(false);
+    }
+  };
+
+  const handleRegenerateRecoveryCodes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken || regenRecoveryBusy) return;
+    setRegenRecoveryBusy(true);
+    try {
+      const res = await fetch('/api/admin/auth/recovery-codes/regenerate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ currentPasscode: regenRecoveryPass }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || tr(language, 'Could not regenerate recovery codes', 'রিকভারি কোড তৈরি করা যায়নি'), 'error');
+        return;
+      }
+      setRegenRecoveryPass('');
+      setFreshRecoveryCodes(data.recoveryCodes);
+      showToast(tr(language, 'New one-time recovery codes generated', 'নতুন রিকভারি কোড তৈরি হয়েছে'), 'success');
+      await loadAllAdminData();
+    } finally {
+      setRegenRecoveryBusy(false);
+    }
+  };
+
   if (!adminToken) {
+    const stepLabels = [
+      { step: 1, label: tr(language, 'Username', 'ইউজারনেম'), icon: UserCheck },
+      { step: 2, label: tr(language, 'Password', 'পাসওয়ার্ড'), icon: Lock },
+      { step: 3, label: tr(language, 'Gmail', 'জিমেইল'), icon: Mail },
+      { step: 4, label: tr(language, 'Fingerprint', 'ফিঙ্গারপ্রিন্ট'), icon: Fingerprint },
+    ] as const;
+
     return (
-      <div className="max-w-md mx-auto px-4 py-16">
-        <div className="border border-[#C9A227]/40 bg-zinc-950 text-white p-8 space-y-6 shadow-2xl">
+      <div className="min-h-[80vh] flex items-center justify-center px-3 sm:px-4 py-8 sm:py-14">
+        <div className="w-full max-w-md border border-[#C9A227]/40 bg-zinc-950 text-white p-5 sm:p-8 space-y-5 shadow-2xl">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 text-[#E4C76B]">
-              {loginStep === 'gmail' ? <KeyRound className="w-6 h-6 shrink-0" /> : <Shield className="w-6 h-6 shrink-0" />}
+              {loginStep === 4 ? (
+                <Fingerprint className="w-7 h-7 shrink-0" />
+              ) : loginStep === 3 ? (
+                <Mail className="w-6 h-6 shrink-0" />
+              ) : loginStep === 2 ? (
+                <KeyRound className="w-6 h-6 shrink-0" />
+              ) : (
+                <Shield className="w-6 h-6 shrink-0" />
+              )}
               <div>
-                <p className="text-xs font-semibold tracking-[0.2em]">
-                  {tr(language, 'SHOPNEXA ROBI HUB CONSOLE', 'SHOPNEXA ROBI HUB কন্ট্রোল প্যানেল')}
+                <p className="text-[11px] font-semibold tracking-[0.2em]">
+                  {tr(language, 'SHOPNEXA ROBI HUB CONSOLE', 'SHOPNEXA ROBI HUB অ্যাডমিন প্যানেল')}
                 </p>
-                <h1 className="font-display text-3xl font-semibold text-white">
+                <h1 className="font-display text-2xl sm:text-3xl font-semibold text-white">
                   {authStatus?.needsInitialSetup
-                    ? tr(language, 'Claim Administrator Access', 'অ্যাডমিন অ্যাক্সেস সেটআপ করুন')
-                    : loginStep === 'gmail'
-                    ? tr(language, 'Gmail Verification', 'জিমেইল যাচাইকরণ')
-                    : tr(language, 'Administrator Sign In', 'অ্যাডমিন সাইন ইন')}
+                    ? tr(language, 'Admin Security Setup', 'অ্যাডমিন নিরাপত্তা সেটআপ')
+                    : loginStep === 1
+                    ? tr(language, 'Step 1: Admin Username', 'ধাপ ১: অ্যাডমিন ইউজারনেম')
+                    : loginStep === 2
+                    ? tr(language, 'Step 2: Admin Password', 'ধাপ ২: অ্যাডমিন পাসওয়ার্ড')
+                    : loginStep === 3
+                    ? tr(language, 'Step 3: Registered Gmail', 'ধাপ ৩: নিবন্ধিত জিমেইল')
+                    : tr(language, 'Step 4: Fingerprint Auth', 'ধাপ ৪: ফিঙ্গারপ্রিন্ট যাচাই')}
                 </h1>
               </div>
             </div>
@@ -397,48 +718,152 @@ export function AdminDashboard() {
             </button>
           </div>
 
+          {!authStatus?.needsInitialSetup && (
+            <div className="grid grid-cols-4 gap-1.5 border border-zinc-800 bg-zinc-900/70 p-2">
+              {stepLabels.map(({ step, label, icon: Icon }) => {
+                const done = loginStep > step;
+                const active = loginStep === step;
+                return (
+                  <div
+                    key={step}
+                    className={`flex flex-col items-center justify-center py-2 px-1 text-center border transition-colors ${
+                      active
+                        ? 'border-[#C9A227] bg-[#C9A227]/15 text-[#E4C76B]'
+                        : done
+                        ? 'border-emerald-700/60 bg-emerald-950/30 text-emerald-300'
+                        : 'border-zinc-800 bg-zinc-950/60 text-zinc-500'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1">
+                      {done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Icon className="w-3.5 h-3.5" />}
+                      <span className="font-mono text-[10px] font-bold">{step}/4</span>
+                    </div>
+                    <span className="text-[10px] font-medium mt-0.5 truncate max-w-full">{label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           <p className="text-xs text-zinc-400 leading-relaxed">
             {authStatus?.needsInitialSetup
               ? tr(
                   language,
-                  'First-run security setup: configure your Administrator username and password (min 6 characters).',
-                  'প্রথমবারের নিরাপত্তা সেটআপ: আপনার অ্যাডমিন নাম এবং পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর) সেট করুন।'
+                  'First-run setup: configure your authorized Admin Username, Password (min 6 chars), and Registered Gmail.',
+                  'প্রথমবারের নিরাপত্তা সেটআপ: আপনার অ্যাডমিন ইউজারনেম, পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর) এবং নিবন্ধিত জিমেইল সেট করুন।'
                 )
-              : loginStep === 'gmail'
+              : loginStep === 1
               ? tr(
                   language,
-                  'Step 2 of 2: Enter your authorized administrator Gmail address to unlock the dashboard. Any unauthorized Gmail will be blocked immediately.',
-                  'ধাপ ২/২: ড্যাশবোর্ড আনলক করতে আপনার অনুমোদিত অ্যাডমিন জিমেইল লিখুন। অননুমোদিত যেকোনো জিমেইল সাথে সাথে ব্লক করা হবে।'
+                  'Step 1 of 4: Enter your registered administrator username.',
+                  'ধাপ ১/৪: আপনার নিবন্ধিত অ্যাডমিন ইউজারনেম লিখুন।'
+                )
+              : loginStep === 2
+              ? tr(
+                  language,
+                  'Step 2 of 4: Enter your administrator password.',
+                  'ধাপ ২/৪: আপনার অ্যাডমিন পাসওয়ার্ড লিখুন।'
+                )
+              : loginStep === 3
+              ? tr(
+                  language,
+                  'Step 3 of 4: Enter your registered Gmail address (no Gmail OTP or verification code is sent).',
+                  'ধাপ ৩/৪: আপনার নিবন্ধিত জিমেইল ঠিকানা লিখুন (কোনো জিমেইল OTP বা ভেরিফিকেশন কোড পাঠানো হবে না)।'
                 )
               : tr(
                   language,
-                  'Step 1 of 2: Enter your Administrator name and password to proceed to Gmail verification.',
-                  'ধাপ ১/২: জিমেইল যাচাইকরণে যেতে আপনার অ্যাডমিন নাম ও পাসওয়ার্ড লিখুন।'
+                  'Step 4 of 4: Complete native device fingerprint authentication to unlock the Admin Dashboard.',
+                  'ধাপ ৪/৪: অ্যাডমিন ড্যাশবোর্ড আনলক করতে আপনার ডিভাইসের ফিঙ্গারপ্রিন্ট / বায়োমেট্রিক যাচাই সম্পন্ন করুন।'
                 )}
           </p>
 
           {blockedNotice && (
-            <div className="border border-red-700/70 bg-red-950/40 px-4 py-3 text-xs text-red-200 leading-relaxed">
+            <div className="border border-red-700/70 bg-red-950/50 px-4 py-3 text-xs text-red-200 leading-relaxed">
               {blockedNotice}
             </div>
           )}
 
-          <form onSubmit={handleAdminAuth} className="space-y-4 text-xs" autoComplete="off">
-            {loginStep === 'credentials' || authStatus?.needsInitialSetup ? (
-              <>
+          {stepError && (
+            <div className="border border-amber-600/70 bg-amber-950/40 px-4 py-3 text-xs text-amber-200 leading-relaxed flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+              <span>{stepError}</span>
+            </div>
+          )}
+
+          {authStatus?.needsInitialSetup ? (
+            <form onSubmit={handleAdminAuth} className="space-y-4 text-xs" autoComplete="off">
+              <div>
+                <label className="block text-zinc-300 font-medium mb-1">
+                  {tr(language, 'Admin Username *', 'অ্যাডমিন ইউজারনেম *')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={adminUsername}
+                  onChange={(e) => setAdminUsername(e.target.value)}
+                  placeholder={tr(language, 'Enter admin username', 'অ্যাডমিন ইউজারনেম লিখুন')}
+                  className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-zinc-300 font-medium mb-1">
+                  {tr(language, 'Admin Password (min 6 chars) *', 'অ্যাডমিন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর) *')}
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value)}
+                  placeholder={tr(language, 'Create strong password', 'শক্তিশালী পাসওয়ার্ড লিখুন')}
+                  className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-zinc-300 font-medium mb-1">
+                  {tr(language, 'Registered Gmail Address *', 'নিবন্ধিত জিমেইল ঠিকানা *')}
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={gmailInput}
+                  onChange={(e) => setGmailInput(e.target.value)}
+                  placeholder={tr(language, 'Enter registered admin Gmail', 'নিবন্ধিত অ্যাডমিন জিমেইল লিখুন')}
+                  className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="w-full py-3 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors"
+              >
+                {authBusy
+                  ? tr(language, 'Securing Account...', 'অ্যাকাউন্ট সংরক্ষণ হচ্ছে...')
+                  : tr(language, 'Complete Setup & Enter Dashboard', 'সেটআপ সম্পন্ন করে ড্যাশবোর্ডে যান')}
+              </button>
+            </form>
+          ) : loginStep < 4 ? (
+            <form onSubmit={handleAdminAuth} className="space-y-4 text-xs" autoComplete="off">
+              {loginStep === 1 && (
                 <div>
                   <label className="block text-zinc-300 font-medium mb-1">
-                    {tr(language, 'Admin Name', 'অ্যাডমিন নাম')}
+                    {tr(language, 'Admin Username', 'অ্যাডমিন ইউজারনেম')}
                   </label>
                   <input
                     type="text"
                     required
+                    autoFocus
                     value={adminUsername}
                     onChange={(e) => setAdminUsername(e.target.value)}
-                    placeholder={tr(language, 'Enter admin name', 'অ্যাডমিন নাম লিখুন')}
-                    className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
+                    placeholder={tr(language, 'Enter registered admin username', 'নিবন্ধিত অ্যাডমিন ইউজারনেম লিখুন')}
+                    className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white text-sm focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
+              )}
+
+              {loginStep === 2 && (
                 <div>
                   <label className="block text-zinc-300 font-medium mb-1">
                     {tr(language, 'Admin Password', 'অ্যাডমিন পাসওয়ার্ড')}
@@ -446,81 +871,261 @@ export function AdminDashboard() {
                   <input
                     type="password"
                     required
+                    autoFocus
                     minLength={6}
                     value={passcode}
                     onChange={(e) => setPasscode(e.target.value)}
-                    placeholder={
-                      authStatus?.needsInitialSetup
-                        ? tr(language, 'Create admin password', 'অ্যাডমিন পাসওয়ার্ড তৈরি করুন')
-                        : tr(language, 'Enter admin password', 'অ্যাডমিন পাসওয়ার্ড লিখুন')
-                    }
-                    className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
+                    placeholder={tr(language, 'Enter your password', 'আপনার পাসওয়ার্ড লিখুন')}
+                    className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white text-sm focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
-                {authStatus?.needsInitialSetup && (
-                  <div>
-                    <label className="block text-zinc-300 font-medium mb-1">
-                      {tr(language, 'Authorized Gmail', 'অনুমোদিত জিমেইল')}
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={gmailInput}
-                      onChange={(e) => setGmailInput(e.target.value)}
-                      placeholder={tr(language, 'Enter authorized admin Gmail', 'অনুমোদিত অ্যাডমিন জিমেইল লিখুন')}
-                      className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
-                    />
+              )}
+
+              {loginStep === 3 && (
+                <div>
+                  <label className="block text-zinc-300 font-medium mb-1">
+                    {tr(language, 'Registered Gmail Address', 'নিবন্ধিত জিমেইল ঠিকানা')}
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    autoFocus
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={gmailInput}
+                    onChange={(e) => setGmailInput(e.target.value)}
+                    placeholder={tr(language, 'Enter registered admin Gmail', 'নিবন্ধিত অ্যাডমিন জিমেইল লিখুন')}
+                    className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white text-sm focus:border-[#C9A227] focus:outline-none"
+                  />
+                  <p className="text-[11px] text-zinc-500 mt-1.5">
+                    {tr(
+                      language,
+                      'Matched directly with your admin account — no OTP email is sent.',
+                      'সরাসরি আপনার অ্যাকাউন্টের সাথে মিলিয়ে দেখা হবে — কোনো OTP কোড পাঠানো হবে না।'
+                    )}
+                  </p>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="w-full py-3 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-60 text-black font-semibold transition-colors"
+              >
+                {authBusy
+                  ? tr(language, 'Verifying...', 'যাচাই করা হচ্ছে...')
+                  : loginStep === 1
+                  ? tr(language, 'Next: Password →', 'পরবর্তী: পাসওয়ার্ড →')
+                  : loginStep === 2
+                  ? tr(language, 'Next: Registered Gmail →', 'পরবর্তী: নিবন্ধিত জিমেইল →')
+                  : tr(language, 'Next: Fingerprint Authentication →', 'পরবর্তী: ফিঙ্গারপ্রিন্ট যাচাই →')}
+              </button>
+
+              {loginStep > 1 && (
+                <button
+                  type="button"
+                  onClick={() => resetLoginFlow()}
+                  className="w-full py-2.5 border border-zinc-700 hover:border-zinc-500 text-zinc-300 font-medium transition-colors"
+                >
+                  {tr(language, 'Restart from Step 1', 'ধাপ ১ থেকে আবার শুরু করুন')}
+                </button>
+              )}
+            </form>
+          ) : (
+            <div className="space-y-4 text-xs">
+              {!recoveryMode ? (
+                <div className="border border-[#C9A227]/40 bg-zinc-900/90 p-5 space-y-4 text-center">
+                  <div className="w-16 h-16 mx-auto rounded-full bg-[#C9A227]/15 border border-[#C9A227]/60 flex items-center justify-center text-[#E4C76B]">
+                    <Fingerprint className="w-9 h-9" />
                   </div>
-                )}
-              </>
-            ) : (
-              <div>
-                <label className="block text-zinc-300 font-medium mb-1">
-                  {tr(language, 'Authorized Gmail', 'অনুমোদিত জিমেইল')}
-                </label>
-                <input
-                  type="password"
-                  required
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={gmailInput}
-                  onChange={(e) => setGmailInput(e.target.value)}
-                  placeholder={tr(language, 'Enter authorized admin Gmail', 'অনুমোদিত অ্যাডমিন জিমেইল লিখুন')}
-                  className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
-                />
-              </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={authBusy}
-              className="w-full py-3 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors"
-            >
-              {authBusy
-                ? tr(language, 'Verifying...', 'যাচাই করা হচ্ছে...')
-                : authStatus?.needsInitialSetup
-                ? tr(language, 'Save & Enter Dashboard', 'সংরক্ষণ করুন ও ড্যাশবোর্ডে প্রবেশ করুন')
-                : loginStep === 'gmail'
-                ? tr(language, 'Verify Gmail & Enter Dashboard', 'জিমেইল যাচাই করে ড্যাশবোর্ডে প্রবেশ করুন')
-                : tr(language, 'Continue to Gmail Verification', 'জিমেইল যাচাইকরণে এগিয়ে যান')}
-            </button>
+                  {step4Info?.hasEnrolledBiometric ? (
+                    <>
+                      <div className="space-y-1">
+                        <h2 className="text-sm font-semibold text-white">
+                          {tr(language, 'Native Fingerprint Verification', 'ডিভাইস ফিঙ্গারপ্রিন্ট যাচাইকরণ')}
+                        </h2>
+                        <p className="text-[11px] text-zinc-400">
+                          {tr(
+                            language,
+                            `${step4Info.enrolledDevices.length} enrolled device(s) found. Verify with Android BiometricPrompt, Touch ID, or Windows Hello.`,
+                            `${step4Info.enrolledDevices.length}টি নিবন্ধিত ডিভাইস পাওয়া গেছে। আপনার ফোনের ফিঙ্গারপ্রিন্ট বা বায়োমেট্রিক দিয়ে যাচাই করুন।`
+                          )}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={authBusy || !biometricSupport.supported}
+                        onClick={() => void handleStep4BiometricVerify()}
+                        className="w-full py-3.5 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black font-semibold flex items-center justify-center gap-2 transition-colors"
+                      >
+                        <Fingerprint className="w-4 h-4" />
+                        <span>
+                          {authBusy
+                            ? tr(language, 'Waiting for Fingerprint...', 'ফিঙ্গারপ্রিন্টের জন্য অপেক্ষা করছে...')
+                            : tr(language, 'Verify Fingerprint & Enter Dashboard', 'ফিঙ্গারপ্রিন্ট যাচাই করে প্রবেশ করুন')}
+                        </span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="space-y-1">
+                        <h2 className="text-sm font-semibold text-white">
+                          {tr(language, 'Enroll Your Biometric Device First', 'প্রথমে আপনার ডিভাইসের ফিঙ্গারপ্রিন্ট নিবন্ধন করুন')}
+                        </h2>
+                        <p className="text-[11px] text-zinc-400 leading-relaxed">
+                          {tr(
+                            language,
+                            'Fingerprint login is allowed only after your authorized device is securely enrolled. Your fingerprint stays strictly inside your device hardware.',
+                            'নিরাপত্তার জন্য প্রথমে আপনার ফোন বা কম্পিউটারটি নিবন্ধন করতে হবে। কোনো ফিঙ্গারপ্রিন্ট ছবি বা ডেটা সার্ভারে সংরক্ষণ বা পাঠানো হয় না।'
+                          )}
+                        </p>
+                      </div>
 
-            {loginStep === 'gmail' && !authStatus?.needsInitialSetup && (
+                      {biometricSupport.supported ? (
+                        <div className="space-y-3 text-left">
+                          <div>
+                            <label className="block text-zinc-300 font-medium mb-1">
+                              {tr(language, 'Device Label', 'ডিভাইসের নাম')}
+                            </label>
+                            <input
+                              type="text"
+                              value={enrollDeviceLabel}
+                              onChange={(e) => setEnrollDeviceLabel(e.target.value)}
+                              placeholder={tr(language, 'e.g. Robi Android Phone', 'যেমন: Robi Android Phone')}
+                              className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white focus:border-[#C9A227] focus:outline-none"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            disabled={authBusy}
+                            onClick={() => void handleStep4EnrollFirstDevice()}
+                            className="w-full py-3.5 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black font-semibold flex items-center justify-center gap-2 transition-colors"
+                          >
+                            <Smartphone className="w-4 h-4" />
+                            <span>
+                              {authBusy
+                                ? tr(language, 'Enrolling Device...', 'নিবন্ধন হচ্ছে...')
+                                : tr(language, 'Enroll Fingerprint & Enter Dashboard', 'ফিঙ্গারপ্রিন্ট সেট করে প্রবেশ করুন')}
+                            </span>
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-amber-300">
+                          {tr(
+                            language,
+                            'WebAuthn / Biometric sensor is unavailable on this browser. Use the secure recovery method below.',
+                            'এই ব্রাউজারে বায়োমেট্রিক সুবিধা পাওয়া যায়নি। নিচের বিকল্প রিকভারি পদ্ধতি ব্যবহার করুন।'
+                          )}
+                        </p>
+                      )}
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStepError('');
+                      setRecoveryMode(true);
+                    }}
+                    className="w-full py-2 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-[#E4C76B] font-medium transition-colors"
+                  >
+                    {tr(
+                      language,
+                      'Fingerprint unavailable? Use Alternative Recovery Method',
+                      'ফিঙ্গারপ্রিন্ট কাজ না করলে বিকল্প রিকভারি পদ্ধতি ব্যবহার করুন'
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <div className="border border-zinc-700 bg-zinc-900/90 p-5 space-y-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-[#E4C76B]">
+                      {tr(language, 'Secure Alternative Recovery Method', 'নিরাপদ বিকল্প রিকভারি পদ্ধতি')}
+                    </h2>
+                    <p className="text-[11px] text-zinc-400 mt-1">
+                      {step4Info?.hasRecoveryCodes || step4Info?.hasEnvRecoveryKey
+                        ? tr(
+                            language,
+                            'Enter one of your single-use Admin Recovery Codes (or server recovery key) to unlock the dashboard.',
+                            'ড্যাশবোর্ড আনলক করতে আপনার সংরক্ষিত একটি ওয়ান-টাইম রিকভারি কোড লিখুন।'
+                          )
+                        : tr(
+                            language,
+                            'No biometric device or recovery codes are configured yet. Re-confirm your admin password to generate your one-time recovery codes.',
+                            'এখনো কোনো বায়োমেট্রিক ডিভাইস বা রিকভারি কোড তৈরি হয়নি। আপনার অ্যাডমিন পাসওয়ার্ড পুনরায় দিয়ে ওয়ান-টাইম রিকভারি কোড তৈরি করুন।'
+                          )}
+                    </p>
+                  </div>
+
+                  {step4Info?.hasRecoveryCodes || step4Info?.hasEnvRecoveryKey ? (
+                    <form onSubmit={handleStep4RecoverySubmit} className="space-y-3">
+                      <input
+                        type="text"
+                        required
+                        autoFocus
+                        value={recoveryCodeInput}
+                        onChange={(e) => setRecoveryCodeInput(e.target.value)}
+                        placeholder={tr(language, 'XXXX-XXXX-XXXX', 'XXXX-XXXX-XXXX')}
+                        className="w-full bg-zinc-950 border border-zinc-700 px-4 py-3 text-white font-mono uppercase tracking-wider focus:border-[#C9A227] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={authBusy}
+                        className="w-full py-3 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors"
+                      >
+                        {authBusy
+                          ? tr(language, 'Verifying Recovery Code...', 'রিকভারি কোড যাচাই হচ্ছে...')
+                          : tr(language, 'Verify Recovery Code & Enter', 'রিকভারি কোড যাচাই করে প্রবেশ করুন')}
+                      </button>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleStep4BootstrapRecovery} className="space-y-3">
+                      <input
+                        type="password"
+                        required
+                        autoFocus
+                        value={bootstrapConfirmPassword}
+                        onChange={(e) => setBootstrapConfirmPassword(e.target.value)}
+                        placeholder={tr(language, 'Re-enter Admin Password', 'পুনরায় অ্যাডমিন পাসওয়ার্ড লিখুন')}
+                        className="w-full bg-zinc-950 border border-zinc-700 px-4 py-3 text-white focus:border-[#C9A227] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={authBusy}
+                        className="w-full py-3 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors"
+                      >
+                        {authBusy
+                          ? tr(language, 'Generating Recovery Codes...', 'রিকভারি কোড তৈরি হচ্ছে...')
+                          : tr(language, 'Generate Recovery Codes & Enter Dashboard', 'রিকভারি কোড তৈরি করে প্রবেশ করুন')}
+                      </button>
+                    </form>
+                  )}
+
+                  {biometricSupport.supported && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStepError('');
+                        setRecoveryMode(false);
+                      }}
+                      className="w-full py-2 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 font-medium transition-colors"
+                    >
+                      {tr(language, 'Back to Fingerprint Authentication', 'ফিঙ্গারপ্রিন্ট যাচাইয়ে ফিরে যান')}
+                    </button>
+                  )}
+                </div>
+              )}
+
               <button
                 type="button"
-                onClick={() => {
-                  setLoginStep('credentials');
-                  setChallengeToken('');
-                  setGmailInput('');
-                }}
+                onClick={() => resetLoginFlow()}
                 className="w-full py-2.5 border border-zinc-700 hover:border-zinc-500 text-zinc-300 font-medium transition-colors"
               >
-                {tr(language, 'Back to Admin Name & Password', 'অ্যাডমিন নাম ও পাসওয়ার্ডে ফিরে যান')}
+                {tr(language, 'Restart Login from Step 1', 'ধাপ ১ থেকে পুনরায় লগইন করুন')}
               </button>
-            )}
-          </form>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -2944,6 +3549,148 @@ export function AdminDashboard() {
                 </button>
               </form>
 
+              {/* Step 4 Biometric Fingerprint Enrollment & Recovery Codes Management */}
+              <div className="bg-zinc-900 border border-[#C9A227]/40 p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 text-[#E4C76B]">
+                      <Fingerprint className="w-5 h-5" />
+                      <h3 className="text-sm font-semibold text-white">
+                        {tr(
+                          language,
+                          'Fingerprint Biometric Devices & Backup Recovery (Step 4 Security)',
+                          'ফিঙ্গারপ্রিন্ট বায়োমেট্রিক ডিভাইস ও রিকভারি কোড (ধাপ ৪ নিরাপত্তা)'
+                        )}
+                      </h3>
+                    </div>
+                    <p className="text-xs text-zinc-400 mt-1">
+                      {tr(
+                        language,
+                        'Enroll your Android phone or computer so Step 4 unlocks via native device biometrics. No fingerprint image or raw biometric data ever leaves your device.',
+                        'ধাপ ৪-এ ফিঙ্গারপ্রিন্ট লগইনের জন্য আপনার অ্যান্ড্রয়েড ফোন বা কম্পিউটার নিবন্ধন করুন। কোনো ফিঙ্গারপ্রিন্ট ছবি বা ডেটা কখনোই সার্ভারে সংরক্ষণ হয় না।'
+                      )}
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-mono px-2.5 py-1 border border-zinc-700 bg-zinc-950 text-zinc-300">
+                    {tr(language, 'Unused Recovery Codes:', 'অব্যবহৃত রিকভারি কোড:')}{' '}
+                    <strong className="text-[#E4C76B]">{securitySummary?.unusedRecoveryCodesCount ?? 0}</strong>
+                  </span>
+                </div>
+
+                {/* Enroll Current Device */}
+                <div className="border border-zinc-800 bg-zinc-950/70 p-4 space-y-3">
+                  <p className="text-xs font-semibold text-zinc-200">
+                    {tr(language, 'Enroll Current Device Fingerprint', 'বর্তমান ডিভাইসের ফিঙ্গারপ্রিন্ট যুক্ত করুন')}
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      type="text"
+                      value={newDeviceLabel}
+                      onChange={(e) => setNewDeviceLabel(e.target.value)}
+                      placeholder={tr(language, 'Device label (e.g. Robi Android Phone)', 'ডিভাইসের নাম (যেমন: Robi Android Phone)')}
+                      className="flex-1 border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={bioEnrollBusy || !biometricSupport.supported}
+                      onClick={() => void handleEnrollAdditionalDevice()}
+                      className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <Fingerprint className="w-4 h-4" />
+                      <span>
+                        {bioEnrollBusy
+                          ? tr(language, 'Enrolling...', 'নিবন্ধন হচ্ছে...')
+                          : tr(language, 'Enroll This Device', 'এই ডিভাইস নিবন্ধন করুন')}
+                      </span>
+                    </button>
+                  </div>
+                  {!biometricSupport.supported && (
+                    <p className="text-[11px] text-amber-300">
+                      {tr(
+                        language,
+                        'WebAuthn biometrics is unavailable in this browser/frame. Open your live site URL on Chrome/Android to enroll a phone.',
+                        'এই ব্রাউজার বা ফ্রেমে বায়োমেট্রিক পাওয়া যাচ্ছে না। আপনার ফোন নিবন্ধন করতে লাইভ ওয়েবসাইট Chrome-এ খুলুন।'
+                      )}
+                    </p>
+                  )}
+                </div>
+
+                {/* Enrolled Devices List */}
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-zinc-300">
+                    {tr(language, 'Enrolled Biometric Devices', 'নিবন্ধিত বায়োমেট্রিক ডিভাইসসমূহ')}
+                  </p>
+                  {!securitySummary?.enrolledDevices?.length ? (
+                    <p className="text-xs text-zinc-500">
+                      {tr(
+                        language,
+                        'No fingerprint devices enrolled yet.',
+                        'এখনো কোনো ফিঙ্গারপ্রিন্ট ডিভাইস নিবন্ধিত হয়নি।'
+                      )}
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-zinc-800 border border-zinc-800 bg-zinc-950">
+                      {securitySummary.enrolledDevices.map((dev) => (
+                        <div key={dev.id} className="p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2.5">
+                            <Smartphone className="w-4 h-4 text-[#E4C76B]" />
+                            <div>
+                              <p className="font-semibold text-white">{dev.device_label}</p>
+                              <p className="text-[11px] text-zinc-400">
+                                {tr(language, 'Added:', 'যুক্ত হয়েছে:')} {dev.created_at}
+                                {dev.last_used_at ? ` • ${tr(language, 'Last used:', 'সর্বশেষ ব্যবহার:')} ${dev.last_used_at}` : ''}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const r = await fetch(`/api/admin/auth/webauthn/${dev.id}`, {
+                                method: 'DELETE',
+                                headers: { Authorization: `Bearer ${adminToken}` },
+                              });
+                              if (r.ok) {
+                                showToast(tr(language, 'Device removed', 'ডিভাইস সরানো হয়েছে'), 'info');
+                                await loadAllAdminData();
+                              }
+                            }}
+                            className="px-3 py-1 border border-red-800/70 text-red-300 hover:bg-red-900/40 text-[11px] font-semibold"
+                          >
+                            {tr(language, 'Remove', 'মুছুন')}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Regenerate One-Time Recovery Codes */}
+                <form onSubmit={handleRegenerateRecoveryCodes} className="border-t border-zinc-800 pt-4 space-y-2.5">
+                  <p className="text-xs font-semibold text-zinc-200">
+                    {tr(language, 'Generate / Rotate One-Time Backup Recovery Codes', 'বিকল্প ওয়ান-টাইম রিকভারি কোড তৈরি / পরিবর্তন')}
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      type="password"
+                      required
+                      value={regenRecoveryPass}
+                      onChange={(e) => setRegenRecoveryPass(e.target.value)}
+                      placeholder={tr(language, 'Confirm current admin password *', 'বর্তমান অ্যাডমিন পাসওয়ার্ড লিখুন *')}
+                      className="flex-1 border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={regenRecoveryBusy}
+                      className="px-4 py-2 border border-[#C9A227] text-[#E4C76B] hover:bg-[#C9A227] hover:text-black text-xs font-semibold transition-colors"
+                    >
+                      {regenRecoveryBusy
+                        ? tr(language, 'Generating...', 'তৈরি হচ্ছে...')
+                        : tr(language, 'Generate 8 Recovery Codes', '৮টি রিকভারি কোড তৈরি করুন')}
+                    </button>
+                  </div>
+                </form>
+              </div>
+
               <div className="bg-black text-white border border-[#C9A227]/50 p-6 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <img
@@ -3141,8 +3888,8 @@ export function AdminDashboard() {
                     <p className="text-xs text-zinc-400 mt-0.5">
                       {tr(
                         language,
-                        'Anyone who entered a wrong Gmail during Step 2 admin verification was automatically blocked here.',
-                        'ধাপ ২ অ্যাডমিন যাচাইকরণে কেউ ভুল জিমেইল দিলে তা স্বয়ংক্রিয়ভাবে এখানে ব্লক হয়ে যায়।'
+                        'Anyone who entered a wrong Gmail during Step 3 admin verification was automatically blocked here.',
+                        'ধাপ ৩ অ্যাডমিন যাচাইকরণে কেউ ভুল জিমেইল দিলে তা স্বয়ংক্রিয়ভাবে এখানে ব্লক হয়ে যায়।'
                       )}
                     </p>
                   </div>
@@ -3316,6 +4063,89 @@ export function AdminDashboard() {
                 <ExternalLink className="w-4 h-4" />
                 <span>{tr(language, '3. Open Render Deploy', '৩. Render ডিপ্লয় খুলুন')}</span>
               </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {freshRecoveryCodes && freshRecoveryCodes.length > 0 && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-zinc-950 border border-[#C9A227] max-w-lg w-full p-6 space-y-4 text-xs shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-zinc-800 pb-3">
+              <div>
+                <p className="text-[11px] font-semibold tracking-[0.2em] text-[#E4C76B]">
+                  {tr(language, 'SAVE THESE CODES SAFELY', 'এই কোডগুলো নিরাপদ জায়গায় সংরক্ষণ করুন')}
+                </p>
+                <h3 className="font-display text-xl font-semibold text-white mt-0.5">
+                  {tr(language, 'One-Time Admin Recovery Codes', 'অ্যাডমিন ওয়ান-টাইম রিকভারি কোড')}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFreshRecoveryCodes(null)}
+                className="text-zinc-400 hover:text-white px-2 py-1 border border-zinc-800"
+              >
+                {tr(language, 'Close', 'বন্ধ করুন')}
+              </button>
+            </div>
+            <p className="text-zinc-300 leading-relaxed">
+              {tr(
+                language,
+                'Use any of these single-use codes if fingerprint authentication is unavailable. For your security, they are hashed on the server and will NOT be shown again.',
+                'যদি কখনো ফিঙ্গারপ্রিন্ট কাজ না করে তবে এই কোডগুলোর যেকোনো একটি একবার করে ব্যবহার করে লগইন করতে পারবেন। নিরাপত্তার জন্য এগুলো আর দ্বিতীয়বার দেখানো হবে না।'
+              )}
+            </p>
+            <div className="grid grid-cols-2 gap-2 bg-zinc-900 border border-zinc-800 p-4 font-mono text-sm text-[#E4C76B]">
+              {freshRecoveryCodes.map((code) => (
+                <div key={code} className="px-2 py-1 bg-zinc-950 border border-zinc-800 text-center">
+                  {code}
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(freshRecoveryCodes.join('\n'));
+                    showToast(tr(language, 'Recovery codes copied', 'রিকভারি কোড কপি হয়েছে'), 'success');
+                  } catch {
+                    showToast(tr(language, 'Copy manually from box above', 'উপর থেকে কোডগুলো কপি করে রাখুন'), 'info');
+                  }
+                }}
+                className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold flex items-center gap-1.5"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{tr(language, 'Copy All Codes', 'সব কোড কপি করুন')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const blob = new Blob(
+                    [`SHOPNEXA ROBI HUB Admin One-Time Recovery Codes\n\n${freshRecoveryCodes.join('\n')}\n`],
+                    { type: 'text/plain;charset=utf-8' }
+                  );
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'shopnexa-admin-recovery-codes.txt';
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                  setTimeout(() => URL.revokeObjectURL(url), 5000);
+                }}
+                className="px-4 py-2 border border-zinc-700 hover:border-[#C9A227] text-white font-semibold flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{tr(language, 'Download .txt', '.txt ডাউনলোড')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFreshRecoveryCodes(null)}
+                className="ml-auto px-4 py-2 border border-emerald-700/70 text-emerald-300 hover:bg-emerald-700/20 font-semibold"
+              >
+                {tr(language, 'I Have Saved These Codes', 'আমি কোডগুলো সেভ করেছি')}
+              </button>
             </div>
           </div>
         </div>

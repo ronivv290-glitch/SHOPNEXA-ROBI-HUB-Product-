@@ -43,10 +43,16 @@ import {
   verifyPassword,
   signToken,
   verifyToken,
+  revokeToken,
   isValidSafeUrl,
   sanitizeString,
   type AuthenticatedRequest,
 } from './server/security.ts';
+import {
+  getWebAuthnRequestContext,
+  verifyWebAuthnRegistration,
+  verifyWebAuthnAssertion,
+} from './server/webauthn.ts';
 import { sendTelegramAlert, isTelegramConfigured } from './server/telegram.ts';
 import { isGatewayEnvConfigured, verifyGatewayTransaction } from './server/payments.ts';
 import type { OrderStatus, PaymentMethod, PaymentStatus } from './src/types.ts';
@@ -650,17 +656,79 @@ app.post('/api/auth/change-password', requireAuth, (req: AuthenticatedRequest, r
   res.json({ message: 'Password updated successfully.' });
 });
 
-// ---------- ADMIN AUTHENTICATION (username + password + hidden Gmail verification) ----------
+// ---------- ADMIN AUTHENTICATION (4-Step: Username -> Password -> Registered Gmail -> Fingerprint / Recovery) ----------
+const RECOVERY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function normalizeRecoveryCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function generateAndStoreRecoveryCodes(count = 8): string[] {
+  db.prepare(`DELETE FROM admin_recovery_codes`).run();
+  const insertStmt = db.prepare(`INSERT INTO admin_recovery_codes (code_hash) VALUES (?)`);
+  const plainCodes: string[] = [];
+  for (let i = 0; i < count; i++) {
+    let raw = '';
+    const bytes = crypto.randomBytes(12);
+    for (let j = 0; j < 12; j++) {
+      raw += RECOVERY_ALPHABET[bytes[j] % RECOVERY_ALPHABET.length];
+    }
+    const formatted = `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
+    plainCodes.push(formatted);
+    insertStmt.run(hashPassword(normalizeRecoveryCode(formatted)));
+  }
+  return plainCodes;
+}
+
+function getAdminBiometricState() {
+  const devices = db
+    .prepare(
+      `SELECT id, credential_id, device_label, transports_json, counter, created_at, last_used_at
+       FROM admin_webauthn_credentials
+       ORDER BY id DESC`
+    )
+    .all() as Array<{
+    id: number;
+    credential_id: string;
+    device_label: string;
+    transports_json: string;
+    counter: number;
+    created_at: string;
+    last_used_at: string | null;
+  }>;
+  const recoveryRow = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM admin_recovery_codes WHERE used_at IS NULL`)
+    .get() as { cnt: number } | undefined;
+  return {
+    devices,
+    hasEnrolledBiometric: devices.length > 0,
+    unusedRecoveryCodesCount: Number(recoveryRow?.cnt || 0),
+    hasEnvRecoveryKey: Boolean(process.env.ADMIN_RECOVERY_KEY?.trim()),
+  };
+}
+
+function verifyAdminPasswordValue(passcode: string, storedHash: string): boolean {
+  const envPass = process.env.ADMIN_PASSCODE?.trim();
+  if (envPass) {
+    const a = Buffer.from(passcode);
+    const b = Buffer.from(envPass);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+  return verifyPassword(passcode, storedHash);
+}
+
 app.get('/api/admin/auth/status', (_req, res) => {
   const envPass = process.env.ADMIN_PASSCODE?.trim();
   const row = db.prepare(`SELECT setup_completed FROM admin_config WHERE id = 1`).get() as
     | { setup_completed: number }
     | undefined;
+  const bio = getAdminBiometricState();
   res.json({
     envConfigured: Boolean(envPass),
     needsInitialSetup: !envPass && (!row || row.setup_completed !== 1),
-    requiresUsername: true,
-    requiresGmailVerification: true,
+    authSteps: 4,
+    hasEnrolledBiometric: bio.hasEnrolledBiometric,
+    hasRecoveryCodes: bio.unusedRecoveryCodesCount > 0 || bio.hasEnvRecoveryKey,
   });
 });
 
@@ -673,24 +741,26 @@ app.post('/api/admin/auth/setup', authLimiter, (req, res) => {
     | { setup_completed: number }
     | undefined;
   if (row && row.setup_completed === 1) {
-    res.status(409).json({ error: 'Admin access has already been claimed.' });
+    res.status(409).json({ error: 'Unauthorized registration blocked: Administrator account already exists.' });
     return;
   }
   const username = sanitizeString(req.body.username || 'Robiul', 60);
   const passcode = typeof req.body.passcode === 'string' ? req.body.passcode : '';
   const gmail = sanitizeString(req.body.gmail, 160).toLowerCase();
-  if (passcode.length < 6 || !gmail || !gmail.includes('@')) {
-    res.status(400).json({ error: 'Admin username, password (min 6 characters), and valid Gmail are required.' });
+  if (username.length < 2 || passcode.length < 6 || !gmail || !gmail.includes('@')) {
+    res.status(400).json({ error: 'Admin username (min 2 chars), password (min 6 chars), and valid Gmail are required.' });
     return;
   }
   db.prepare(
     `UPDATE admin_config SET admin_username = ?, admin_password_hash = ?, admin_email_hash = ?, setup_completed = 1, gmail_v2_migrated = 1, updated_at = datetime('now') WHERE id = 1`
   ).run(username, hashPassword(passcode), hashPassword(gmail));
+  const recoveryCodes = generateAndStoreRecoveryCodes(8);
   const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
-  res.json({ token, role: 'admin', username });
+  res.json({ token, role: 'admin', username, recoveryCodes });
 });
 
 const burnedChallengeTokens = new Map<string, number>();
+const stepAttemptFailures = new Map<string, number>();
 
 function burnChallengeToken(token: string, expSeconds: number): void {
   const nowMs = Date.now();
@@ -706,56 +776,105 @@ function isChallengeTokenBurned(token: string): boolean {
   return burnedChallengeTokens.has(digest);
 }
 
-app.post('/api/admin/auth/login', authLimiter, (req, res) => {
+function recordStepFailureAndCheckBurn(jti: string | undefined, token: string, expSeconds: number): boolean {
+  if (!jti) {
+    burnChallengeToken(token, expSeconds);
+    return true;
+  }
+  const nextCount = (stepAttemptFailures.get(jti) || 0) + 1;
+  stepAttemptFailures.set(jti, nextCount);
+  if (nextCount >= 5) {
+    stepAttemptFailures.delete(jti);
+    burnChallengeToken(token, expSeconds);
+    return true;
+  }
+  return false;
+}
+
+// Step 1: Validate Registered Admin Username
+app.post('/api/admin/auth/step1-username', authLimiter, (req, res) => {
   const usernameInput = sanitizeString(req.body.username || '', 60);
-  const passcode = typeof req.body.passcode === 'string' ? req.body.passcode : '';
   const envPass = process.env.ADMIN_PASSCODE?.trim();
+  const row = db
+    .prepare(`SELECT admin_username, setup_completed FROM admin_config WHERE id = 1`)
+    .get() as { admin_username: string; setup_completed: number } | undefined;
+
+  if (!envPass && (!row || row.setup_completed !== 1)) {
+    res.status(400).json({ error: 'Initial administrator setup is required first.' });
+    return;
+  }
+
+  const expectedUsername = (row?.admin_username || 'Robiul').trim().toLowerCase();
+  if (!usernameInput || usernameInput.toLowerCase() !== expectedUsername) {
+    res.status(401).json({ error: 'Incorrect administrator username. Only authorized administrators may sign in.' });
+    return;
+  }
+
+  const stepToken = signToken(
+    {
+      userId: 0,
+      email: 'admin-step2',
+      role: 'admin_step_2',
+      jti: crypto.randomBytes(12).toString('hex'),
+    },
+    300
+  );
+  res.json({ stepToken, nextStep: 2 });
+});
+
+// Step 2: Validate Admin Password
+app.post('/api/admin/auth/step2-password', authLimiter, (req, res) => {
+  const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+
+  const payload = verifyToken(stepToken);
+  if (!payload || payload.role !== 'admin_step_2' || isChallengeTokenBurned(stepToken)) {
+    res.status(401).json({ restart: true, error: 'Authentication step expired. Please start from Step 1.' });
+    return;
+  }
 
   const row = db
     .prepare(`SELECT admin_username, admin_password_hash, setup_completed FROM admin_config WHERE id = 1`)
     .get() as { admin_username: string; admin_password_hash: string; setup_completed: number } | undefined;
 
-  const expectedUsername = (row?.admin_username || 'Robiul').toLowerCase();
-  if (!usernameInput || usernameInput.toLowerCase() !== expectedUsername) {
-    res.status(401).json({ error: 'Invalid administrator username or password.' });
+  if (!password || !row || !verifyAdminPasswordValue(password, row.admin_password_hash)) {
+    const locked = recordStepFailureAndCheckBurn(payload.jti, stepToken, payload.exp);
+    res.status(401).json({
+      restart: locked,
+      error: locked
+        ? 'Too many incorrect password attempts. Please start again from Step 1.'
+        : 'Incorrect administrator password.',
+    });
     return;
   }
 
-  if (envPass) {
-    if (passcode !== envPass) {
-      res.status(401).json({ error: 'Invalid administrator username or password.' });
-      return;
-    }
-  } else {
-    if (!row || row.setup_completed !== 1) {
-      res.status(400).json({ error: 'Initial administrator setup is required first.' });
-      return;
-    }
-    if (!verifyPassword(passcode, row.admin_password_hash)) {
-      res.status(401).json({ error: 'Invalid administrator username or password.' });
-      return;
-    }
-  }
+  burnChallengeToken(stepToken, payload.exp);
+  if (payload.jti) stepAttemptFailures.delete(payload.jti);
 
-  const challengeToken = signToken(
-    { userId: 0, email: `admin-mfa:${crypto.randomBytes(8).toString('hex')}`, role: 'admin_mfa_pending' },
+  const nextToken = signToken(
+    {
+      userId: 0,
+      email: 'admin-step3',
+      role: 'admin_step_3',
+      jti: crypto.randomBytes(12).toString('hex'),
+    },
     300
   );
-  res.json({ requiresGmailVerification: true, challengeToken });
+  res.json({ stepToken: nextToken, nextStep: 3 });
 });
 
-app.post('/api/admin/auth/verify-gmail', authLimiter, (req, res) => {
-  const challengeToken = typeof req.body.challengeToken === 'string' ? req.body.challengeToken.trim() : '';
+// Step 3: Match Registered Gmail Address (NO OTP, NO verification code sent)
+app.post('/api/admin/auth/step3-gmail', authLimiter, (req, res) => {
+  const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
   const gmailInput = sanitizeString(req.body.gmail, 160).toLowerCase();
 
-  const payload = verifyToken(challengeToken);
-  if (!payload || payload.role !== 'admin_mfa_pending' || isChallengeTokenBurned(challengeToken)) {
-    res.status(401).json({ blocked: true, error: 'Verification session locked or expired. Please sign in again.' });
+  const payload = verifyToken(stepToken);
+  if (!payload || payload.role !== 'admin_step_3' || isChallengeTokenBurned(stepToken)) {
+    res.status(401).json({ blocked: true, restart: true, error: 'Verification session expired. Please start again.' });
     return;
   }
 
-  // Every verification challenge is strictly single-use
-  burnChallengeToken(challengeToken, payload.exp);
+  burnChallengeToken(stepToken, payload.exp);
 
   const row = db
     .prepare(`SELECT admin_username, admin_email_hash FROM admin_config WHERE id = 1`)
@@ -767,6 +886,7 @@ app.post('/api/admin/auth/verify-gmail', authLimiter, (req, res) => {
   if (alreadyBlocked) {
     res.status(403).json({
       blocked: true,
+      restart: true,
       error: 'Access Blocked: This Gmail address has been permanently blocked for unauthorized admin access.',
     });
     return;
@@ -782,24 +902,481 @@ app.post('/api/admin/auth/verify-gmail', authLimiter, (req, res) => {
         gmailInput,
         clientIp,
         row?.admin_username || 'Robiul',
-        'Entered wrong Gmail during admin Step 2 verification'
+        'Entered wrong Gmail during admin Step 3 verification'
       );
       db.prepare(`UPDATE users SET status = 'blocked' WHERE email = ? AND role != 'admin'`).run(gmailInput);
     }
-    logServerError('/api/admin/auth/verify-gmail', `Blocked unauthorized Gmail attempt: ${gmailInput || '(empty)'}`);
+    logServerError('/api/admin/auth/step3-gmail', `Blocked unauthorized Gmail attempt: ${gmailInput || '(empty)'}`);
     void sendTelegramAlert(
       'support',
       `Security Alert: Unauthorized admin Gmail attempt blocked (${gmailInput || 'unknown'}, IP: ${clientIp || 'unknown'}).`
     );
     res.status(403).json({
       blocked: true,
-      error: 'Unauthorized Gmail! This Gmail address has been blocked immediately.',
+      restart: true,
+      error: 'Incorrect Gmail address! This Gmail does not match the registered admin account and has been blocked.',
     });
     return;
   }
 
+  const bio = getAdminBiometricState();
+  const { rpId } = getWebAuthnRequestContext(req);
+  const challenge = crypto.randomBytes(32).toString('base64url');
+
+  const step4Token = signToken(
+    {
+      userId: 0,
+      email: 'admin-step4',
+      role: 'admin_step_4',
+      jti: crypto.randomBytes(12).toString('hex'),
+      challenge,
+    },
+    300
+  );
+
+  res.json({
+    stepToken: step4Token,
+    nextStep: 4,
+    hasEnrolledBiometric: bio.hasEnrolledBiometric,
+    hasRecoveryCodes: bio.unusedRecoveryCodesCount > 0 || bio.hasEnvRecoveryKey,
+    unusedRecoveryCodesCount: bio.unusedRecoveryCodesCount,
+    hasEnvRecoveryKey: bio.hasEnvRecoveryKey,
+    enrolledDevices: bio.devices.map((d) => ({
+      id: d.id,
+      device_label: d.device_label,
+      created_at: d.created_at,
+      last_used_at: d.last_used_at,
+    })),
+    webauthnOptions: bio.hasEnrolledBiometric
+      ? {
+          challenge,
+          rpId,
+          timeout: 60000,
+          userVerification: 'required',
+          allowCredentials: bio.devices.map((d) => {
+            let transports: string[] = [];
+            try {
+              transports = JSON.parse(d.transports_json || '[]');
+            } catch {
+              transports = [];
+            }
+            return {
+              id: d.credential_id,
+              type: 'public-key',
+              transports,
+            };
+          }),
+        }
+      : null,
+    webauthnRegisterOptions: !bio.hasEnrolledBiometric
+      ? {
+          challenge,
+          rp: { name: 'SHOPNEXA ROBI HUB Admin', id: rpId },
+          user: {
+            id: Buffer.from('shopnexa-admin-1').toString('base64url'),
+            name: row.admin_username,
+            displayName: `${row.admin_username} (Admin)`,
+          },
+          pubKeyCredParams: [
+            { type: 'public-key', alg: -7 },
+            { type: 'public-key', alg: -257 },
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform',
+            userVerification: 'required',
+            residentKey: 'preferred',
+          },
+          timeout: 60000,
+        }
+      : null,
+  });
+});
+
+// Step 4A: Verify Enrolled Fingerprint / Biometric Assertion (WebAuthn)
+app.post('/api/admin/auth/step4-webauthn/verify', authLimiter, (req, res) => {
+  const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
+  const credential = req.body.credential;
+
+  const payload = verifyToken(stepToken);
+  if (!payload || payload.role !== 'admin_step_4' || !payload.challenge || isChallengeTokenBurned(stepToken)) {
+    res.status(401).json({ restart: true, error: 'Fingerprint session expired. Please sign in again.' });
+    return;
+  }
+
+  const credId = sanitizeString(credential?.id || credential?.rawId, 512);
+  if (!credId) {
+    res.status(400).json({ error: 'Invalid biometric credential response.' });
+    return;
+  }
+
+  const stored = db
+    .prepare(`SELECT id, credential_id, public_key_jwk, algorithm, counter FROM admin_webauthn_credentials WHERE credential_id = ?`)
+    .get(credId) as
+    | { id: number; credential_id: string; public_key_jwk: string; algorithm: number; counter: number }
+    | undefined;
+
+  if (!stored) {
+    res.status(401).json({ error: 'This biometric device is not enrolled for this administrator account.' });
+    return;
+  }
+
+  try {
+    const { rpId, allowedOrigins } = getWebAuthnRequestContext(req);
+    const result = verifyWebAuthnAssertion({
+      credential,
+      storedCredential: stored,
+      expectedChallenge: payload.challenge,
+      rpId,
+      allowedOrigins,
+    });
+
+    burnChallengeToken(stepToken, payload.exp);
+    if (payload.jti) stepAttemptFailures.delete(payload.jti);
+
+    db.prepare(
+      `UPDATE admin_webauthn_credentials SET counter = ?, last_used_at = datetime('now') WHERE id = ?`
+    ).run(result.newCounter, stored.id);
+
+    const row = db.prepare(`SELECT admin_username FROM admin_config WHERE id = 1`).get() as
+      | { admin_username: string }
+      | undefined;
+    const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
+    res.json({ token, role: 'admin', username: row?.admin_username || 'Robiul' });
+  } catch (err: any) {
+    const locked = recordStepFailureAndCheckBurn(payload.jti, stepToken, payload.exp);
+    logServerError('/api/admin/auth/step4-webauthn/verify', err);
+    res.status(401).json({
+      restart: locked,
+      error: err instanceof Error ? err.message : 'Fingerprint authentication failed.',
+    });
+  }
+});
+
+// Step 4B: Enroll First Biometric Device (STRICTLY only when 0 devices are enrolled yet + valid Step 4 token)
+app.post('/api/admin/auth/step4-enroll-device', authLimiter, (req, res) => {
+  const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
+  const credential = req.body.credential;
+  const deviceLabel = sanitizeString(req.body.deviceLabel || 'Admin Device', 80) || 'Admin Device';
+
+  const payload = verifyToken(stepToken);
+  if (!payload || payload.role !== 'admin_step_4' || !payload.challenge || isChallengeTokenBurned(stepToken)) {
+    res.status(401).json({ restart: true, error: 'Enrollment session expired. Please sign in again.' });
+    return;
+  }
+
+  const bio = getAdminBiometricState();
+  if (bio.hasEnrolledBiometric) {
+    res.status(403).json({
+      error: 'A biometric device is already enrolled. Authenticate with your enrolled device or recovery code.',
+    });
+    return;
+  }
+
+  try {
+    const { rpId, allowedOrigins } = getWebAuthnRequestContext(req);
+    const verified = verifyWebAuthnRegistration({
+      credential,
+      expectedChallenge: payload.challenge,
+      rpId,
+      allowedOrigins,
+    });
+
+    burnChallengeToken(stepToken, payload.exp);
+
+    db.prepare(
+      `INSERT INTO admin_webauthn_credentials (credential_id, public_key_jwk, algorithm, device_label, transports_json, counter, last_used_at)
+       VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`
+    ).run(
+      verified.credentialId,
+      verified.publicKeyJwk,
+      verified.algorithm,
+      deviceLabel,
+      JSON.stringify(verified.transports),
+      verified.counter
+    );
+
+    let generatedRecoveryCodes: string[] | undefined;
+    if (bio.unusedRecoveryCodesCount === 0) {
+      generatedRecoveryCodes = generateAndStoreRecoveryCodes(8);
+    }
+
+    const row = db.prepare(`SELECT admin_username FROM admin_config WHERE id = 1`).get() as
+      | { admin_username: string }
+      | undefined;
+    const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
+    res.json({
+      token,
+      role: 'admin',
+      username: row?.admin_username || 'Robiul',
+      enrolledDeviceLabel: deviceLabel,
+      recoveryCodes: generatedRecoveryCodes,
+    });
+  } catch (err: any) {
+    logServerError('/api/admin/auth/step4-enroll-device', err);
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Device biometric enrollment failed.',
+    });
+  }
+});
+
+// Step 4C: Secure Alternative Recovery Method (Single-use Recovery Code or server ADMIN_RECOVERY_KEY)
+app.post('/api/admin/auth/step4-recovery', authLimiter, (req, res) => {
+  const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
+  const rawCode = typeof req.body.recoveryCode === 'string' ? req.body.recoveryCode.trim() : '';
+
+  const payload = verifyToken(stepToken);
+  if (!payload || payload.role !== 'admin_step_4' || isChallengeTokenBurned(stepToken)) {
+    res.status(401).json({ restart: true, error: 'Recovery session expired. Please sign in again.' });
+    return;
+  }
+
+  if (!rawCode) {
+    res.status(400).json({ error: 'Please enter a valid recovery code.' });
+    return;
+  }
+
+  const envRecoveryKey = process.env.ADMIN_RECOVERY_KEY?.trim();
+  let matched = false;
+  let matchedCodeId: number | null = null;
+
+  if (envRecoveryKey) {
+    const a = Buffer.from(rawCode);
+    const b = Buffer.from(envRecoveryKey);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      matched = true;
+    }
+  }
+
+  if (!matched) {
+    const normalized = normalizeRecoveryCode(rawCode);
+    const unusedRows = db
+      .prepare(`SELECT id, code_hash FROM admin_recovery_codes WHERE used_at IS NULL`)
+      .all() as Array<{ id: number; code_hash: string }>;
+    for (const r of unusedRows) {
+      if (verifyPassword(normalized, r.code_hash)) {
+        matched = true;
+        matchedCodeId = r.id;
+        break;
+      }
+    }
+  }
+
+  if (!matched) {
+    const locked = recordStepFailureAndCheckBurn(payload.jti, stepToken, payload.exp);
+    res.status(401).json({
+      restart: locked,
+      error: locked
+        ? 'Too many invalid recovery attempts. Please start again from Step 1.'
+        : 'Invalid or already used recovery code.',
+    });
+    return;
+  }
+
+  if (matchedCodeId !== null) {
+    db.prepare(`UPDATE admin_recovery_codes SET used_at = datetime('now') WHERE id = ?`).run(matchedCodeId);
+  }
+  burnChallengeToken(stepToken, payload.exp);
+  if (payload.jti) stepAttemptFailures.delete(payload.jti);
+
+  const row = db.prepare(`SELECT admin_username FROM admin_config WHERE id = 1`).get() as
+    | { admin_username: string }
+    | undefined;
   const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
-  res.json({ token, role: 'admin', username: row.admin_username });
+  res.json({ token, role: 'admin', username: row?.admin_username || 'Robiul' });
+});
+
+// Step 4D: One-time Recovery Initialization ONLY for legacy un-enrolled accounts with 0 devices & 0 recovery codes when biometric hardware is unavailable
+app.post('/api/admin/auth/step4-bootstrap-recovery', authLimiter, (req, res) => {
+  const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+
+  const payload = verifyToken(stepToken);
+  if (!payload || payload.role !== 'admin_step_4' || isChallengeTokenBurned(stepToken)) {
+    res.status(401).json({ restart: true, error: 'Session expired. Please start again from Step 1.' });
+    return;
+  }
+
+  const bio = getAdminBiometricState();
+  if (bio.hasEnrolledBiometric || bio.unusedRecoveryCodesCount > 0 || bio.hasEnvRecoveryKey) {
+    res.status(403).json({
+      error: 'Recovery codes or a biometric device are already configured. Use those to sign in.',
+    });
+    return;
+  }
+
+  const row = db
+    .prepare(`SELECT admin_username, admin_password_hash FROM admin_config WHERE id = 1`)
+    .get() as { admin_username: string; admin_password_hash: string } | undefined;
+
+  if (!password || !row || !verifyAdminPasswordValue(password, row.admin_password_hash)) {
+    const locked = recordStepFailureAndCheckBurn(payload.jti, stepToken, payload.exp);
+    res.status(401).json({
+      restart: locked,
+      error: 'Administrator password confirmation is incorrect.',
+    });
+    return;
+  }
+
+  burnChallengeToken(stepToken, payload.exp);
+  const recoveryCodes = generateAndStoreRecoveryCodes(8);
+  const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
+  res.json({
+    token,
+    role: 'admin',
+    username: row.admin_username,
+    recoveryCodes,
+  });
+});
+
+app.post('/api/admin/auth/logout', requireAdmin, (req: AuthenticatedRequest, res) => {
+  if (req.rawToken) {
+    revokeToken(req.rawToken, req.auth?.exp);
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/auth/security-summary', requireAdmin, (_req, res) => {
+  const bio = getAdminBiometricState();
+  res.json({
+    enrolledDevices: bio.devices.map((d) => ({
+      id: d.id,
+      device_label: d.device_label,
+      created_at: d.created_at,
+      last_used_at: d.last_used_at,
+    })),
+    unusedRecoveryCodesCount: bio.unusedRecoveryCodesCount,
+    hasEnvRecoveryKey: bio.hasEnvRecoveryKey,
+  });
+});
+
+app.post('/api/admin/auth/webauthn/register-options', requireAdmin, (req, res) => {
+  const row = db.prepare(`SELECT admin_username FROM admin_config WHERE id = 1`).get() as
+    | { admin_username: string }
+    | undefined;
+  const bio = getAdminBiometricState();
+  const { rpId } = getWebAuthnRequestContext(req);
+  const challenge = crypto.randomBytes(32).toString('base64url');
+  const registerToken = signToken(
+    {
+      userId: 0,
+      email: 'admin-webauthn-register',
+      role: 'admin',
+      jti: crypto.randomBytes(12).toString('hex'),
+      challenge,
+      intent: 'webauthn_register',
+    },
+    300
+  );
+
+  res.json({
+    registerToken,
+    options: {
+      challenge,
+      rp: { name: 'SHOPNEXA ROBI HUB Admin', id: rpId },
+      user: {
+        id: Buffer.from('shopnexa-admin-1').toString('base64url'),
+        name: row?.admin_username || 'Robiul',
+        displayName: `${row?.admin_username || 'Robiul'} (Admin)`,
+      },
+      pubKeyCredParams: [
+        { type: 'public-key', alg: -7 },
+        { type: 'public-key', alg: -257 },
+      ],
+      excludeCredentials: bio.devices.map((d) => ({
+        id: d.credential_id,
+        type: 'public-key',
+      })),
+      authenticatorSelection: {
+        authenticatorAttachment: 'platform',
+        userVerification: 'required',
+        residentKey: 'preferred',
+      },
+      timeout: 60000,
+    },
+  });
+});
+
+app.post('/api/admin/auth/webauthn/register-verify', requireAdmin, (req, res) => {
+  const registerToken = typeof req.body.registerToken === 'string' ? req.body.registerToken.trim() : '';
+  const credential = req.body.credential;
+  const deviceLabel = sanitizeString(req.body.deviceLabel || 'Authorized Device', 80) || 'Authorized Device';
+
+  const payload = verifyToken(registerToken);
+  if (
+    !payload ||
+    payload.role !== 'admin' ||
+    payload.intent !== 'webauthn_register' ||
+    !payload.challenge ||
+    isChallengeTokenBurned(registerToken)
+  ) {
+    res.status(400).json({ error: 'Device enrollment challenge expired. Please try again.' });
+    return;
+  }
+
+  try {
+    const { rpId, allowedOrigins } = getWebAuthnRequestContext(req);
+    const verified = verifyWebAuthnRegistration({
+      credential,
+      expectedChallenge: payload.challenge,
+      rpId,
+      allowedOrigins,
+    });
+    burnChallengeToken(registerToken, payload.exp);
+
+    db.prepare(
+      `INSERT INTO admin_webauthn_credentials (credential_id, public_key_jwk, algorithm, device_label, transports_json, counter)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).run(
+      verified.credentialId,
+      verified.publicKeyJwk,
+      verified.algorithm,
+      deviceLabel,
+      JSON.stringify(verified.transports),
+      verified.counter
+    );
+
+    const bio = getAdminBiometricState();
+    let generatedRecoveryCodes: string[] | undefined;
+    if (bio.unusedRecoveryCodesCount === 0) {
+      generatedRecoveryCodes = generateAndStoreRecoveryCodes(8);
+    }
+
+    res.json({
+      success: true,
+      deviceLabel,
+      recoveryCodes: generatedRecoveryCodes,
+    });
+  } catch (err: any) {
+    logServerError('/api/admin/auth/webauthn/register-verify', err);
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to enroll device fingerprint.',
+    });
+  }
+});
+
+app.delete('/api/admin/auth/webauthn/:id', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: 'Invalid device ID' });
+    return;
+  }
+  db.prepare(`DELETE FROM admin_webauthn_credentials WHERE id = ?`).run(id);
+  res.json({ success: true });
+});
+
+app.post('/api/admin/auth/recovery-codes/regenerate', requireAdmin, (req, res) => {
+  const currentPasscode = typeof req.body.currentPasscode === 'string' ? req.body.currentPasscode : '';
+  const row = db
+    .prepare(`SELECT admin_password_hash FROM admin_config WHERE id = 1`)
+    .get() as { admin_password_hash: string } | undefined;
+
+  if (!row || !verifyAdminPasswordValue(currentPasscode, row.admin_password_hash)) {
+    res.status(401).json({ error: 'Current administrator password is incorrect.' });
+    return;
+  }
+
+  const recoveryCodes = generateAndStoreRecoveryCodes(8);
+  res.json({ recoveryCodes });
 });
 
 app.get('/api/admin/auth/me', requireAdmin, (_req, res) => {
@@ -823,7 +1400,7 @@ app.put('/api/admin/auth/credentials', requireAdmin, (req, res) => {
     .prepare(`SELECT admin_username, admin_password_hash, admin_email_hash FROM admin_config WHERE id = 1`)
     .get() as { admin_username: string; admin_password_hash: string; admin_email_hash: string } | undefined;
 
-  if (!row || !verifyPassword(currentPasscode, row.admin_password_hash)) {
+  if (!row || !verifyAdminPasswordValue(currentPasscode, row.admin_password_hash)) {
     res.status(401).json({ error: 'Current admin password is incorrect.' });
     return;
   }
@@ -1396,7 +1973,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
             pItem.productId
           );
         }
-        recalculateProductMetrics(pItem.productId);
+        recalculateProductMetrics(pItem.productId, { markOutOfStockOnZero: true });
 
         const updatedProd = db.prepare(`SELECT name, total_stock, low_stock_threshold FROM products WHERE id = ?`).get(
           pItem.productId
@@ -2141,23 +2718,31 @@ function validateProductInput(
   }
 
   const rawSelling = parseSafeNumber(
-    b.selling_price !== undefined ? b.selling_price : existingProduct?.selling_price ?? 0,
+    b.selling_price !== undefined && b.selling_price !== '' ? b.selling_price : existingProduct?.selling_price ?? 0,
     0
   );
   const rawOriginal = parseSafeNumber(
-    b.original_price !== undefined ? b.original_price : existingProduct?.original_price ?? rawSelling,
-    rawSelling
+    b.original_price !== undefined
+      ? b.original_price === ''
+        ? 0
+        : b.original_price
+      : existingProduct?.original_price ?? 0,
+    0
   );
   const rawSale = parseSafeNumber(
-    b.sale_price !== undefined && b.sale_price !== '' ? b.sale_price : rawSelling,
-    rawSelling
+    b.sale_price !== undefined
+      ? b.sale_price === ''
+        ? 0
+        : b.sale_price
+      : existingProduct?.sale_price ?? 0,
+    0
   );
   const rawWholesale = parseSafeNumber(
-    b.wholesale_price !== undefined ? b.wholesale_price : existingProduct?.wholesale_price ?? 0,
+    b.wholesale_price !== undefined && b.wholesale_price !== '' ? b.wholesale_price : existingProduct?.wholesale_price ?? 0,
     0
   );
   const rawShipping = parseSafeNumber(
-    b.shipping_cost !== undefined ? b.shipping_cost : existingProduct?.shipping_cost ?? 0,
+    b.shipping_cost !== undefined && b.shipping_cost !== '' ? b.shipping_cost : existingProduct?.shipping_cost ?? 0,
     0
   );
 
@@ -2201,8 +2786,8 @@ function validateProductInput(
   }
 
   const sellingPrice = rawSelling > 0 ? rawSelling : rawSale > 0 ? rawSale : rawOriginal;
-  const salePrice = rawSale > 0 ? rawSale : sellingPrice;
-  const originalPrice = rawOriginal >= salePrice ? rawOriginal : sellingPrice;
+  const salePrice = rawSale > 0 ? rawSale : 0;
+  const originalPrice = rawOriginal > 0 ? rawOriginal : 0;
 
   let affiliateUrl = sanitizeString(b.affiliate_url ?? existingProduct?.affiliate_url ?? '', 4000);
   if (productType === 'affiliate') {
@@ -2212,8 +2797,8 @@ function validateProductInput(
         status: 400,
         field: 'affiliate_url',
         code: 'INVALID_AFFILIATE_URL',
-        error: 'অ্যাফিলিয়েট পণ্যের জন্য সঠিক AliExpress / পার্টনার লিংক (http:// বা https://) প্রয়োজন।',
-        fixHint: 'সম্পূর্ণ সঠিক লিংক দিন, যেমন: https://s.click.aliexpress.com/...',
+        error: 'অ্যাফিলিয়েট পণ্যের জন্য সঠিক পার্টনার লিংক (http:// বা https://) প্রয়োজন।',
+        fixHint: 'সম্পূর্ণ সঠিক লিংক দিন, যেমন: https://...',
       };
     }
   } else {
@@ -2252,8 +2837,8 @@ function validateProductInput(
   }
 
   const totalStock = parseSafeNumber(
-    b.total_stock !== undefined ? b.total_stock : existingProduct?.total_stock ?? 20,
-    20
+    b.total_stock !== undefined && b.total_stock !== '' ? b.total_stock : existingProduct?.total_stock ?? 0,
+    0
   );
   if (Number.isNaN(totalStock) || totalStock < 0) {
     return {
@@ -2262,7 +2847,7 @@ function validateProductInput(
       field: 'total_stock',
       code: 'INVALID_STOCK',
       error: 'স্টকের পরিমাণ ০ বা তার বেশি হতে হবে।',
-      fixHint: 'সঠিক স্টক সংখ্যা লিখুন (যেমন: 20 বা ২০)।',
+      fixHint: 'সঠিক স্টক সংখ্যা লিখুন (যেমন: 20 বা ২০) অথবা খালি রাখুন।',
     };
   }
 
@@ -2274,7 +2859,7 @@ function validateProductInput(
       name: sanitizeString(c.name, 60),
       hex_code: /^#[0-9a-fA-F]{3,8}$/.test(String(c.hex_code || '')) ? String(c.hex_code) : '#09090B',
       images: Array.isArray(c.images) ? c.images.filter((u: any) => isValidSafeUrl(String(u))) : [],
-      stock: Math.max(0, Math.round(parseSafeNumber(c.stock, 10) || 0)),
+      stock: Math.max(0, Math.round(parseSafeNumber(c.stock, 0) || 0)),
       price_override:
         c.price_override !== null && c.price_override !== '' && c.price_override !== undefined
           ? parseSafeNumber(c.price_override, 0)
@@ -2290,7 +2875,7 @@ function validateProductInput(
       category_type: sanitizeString(s.category_type || 'general', 30),
       size_system: sanitizeString(s.size_system || 'Standard', 30),
       label: sanitizeString(s.label, 60),
-      stock: Math.max(0, Math.round(parseSafeNumber(s.stock, 10) || 0)),
+      stock: Math.max(0, Math.round(parseSafeNumber(s.stock, 0) || 0)),
       price_override:
         s.price_override !== null && s.price_override !== '' && s.price_override !== undefined
           ? parseSafeNumber(s.price_override, 0)
@@ -2301,8 +2886,8 @@ function validateProductInput(
   const rawVars = Array.isArray(b.variations) ? b.variations : existingProduct?.variations ?? [];
   const variations = rawVars.map((v: any) => ({
     ...v,
-    price: Math.max(0, parseSafeNumber(v.price, salePrice) || salePrice),
-    stock: Math.max(0, Math.round(parseSafeNumber(v.stock, 10) || 0)),
+    price: Math.max(0, parseSafeNumber(v.price, 0) || 0),
+    stock: Math.max(0, Math.round(parseSafeNumber(v.stock, 0) || 0)),
     is_available: v.is_available !== false,
   }));
 
@@ -2384,23 +2969,30 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
     }
 
     const v = validated.data;
-    const discountAmount = Math.max(0, Number((v.originalPrice - v.salePrice).toFixed(2)));
-    const discountPercentage = v.originalPrice > 0 ? Math.round((discountAmount / v.originalPrice) * 100) : 0;
+    const activeEffectivePrice = v.salePrice > 0 ? v.salePrice : v.sellingPrice;
+    const discountAmount =
+      v.originalPrice > activeEffectivePrice && activeEffectivePrice > 0
+        ? Math.max(0, Number((v.originalPrice - activeEffectivePrice).toFixed(2)))
+        : 0;
+    const discountPercentage =
+      discountAmount > 0 && v.originalPrice > 0 ? Math.round((discountAmount / v.originalPrice) * 100) : 0;
 
-    const productCode = sanitizeString(b.product_code, 60) || `SNX-${Date.now().toString().slice(-6)}`;
-    const sku = sanitizeString(b.sku, 60) || `SKU-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const productCode = sanitizeString(b.product_code, 60);
+    const sku = sanitizeString(b.sku, 60);
 
-    const duplicateCode = db.prepare(`SELECT id FROM products WHERE product_code = ?`).get(productCode);
-    if (duplicateCode) {
-      productError(
-        res,
-        409,
-        'product_code',
-        'DUPLICATE_PRODUCT_CODE',
-        `প্রোডাক্ট কোড "${productCode}" আগে থেকেই ব্যবহৃত হয়েছে।`,
-        'প্রোডাক্ট কোড ঘরটি খালি রাখুন (অটো তৈরি হবে) অথবা নতুন একটি কোড দিন।'
-      );
-      return;
+    if (productCode) {
+      const duplicateCode = db.prepare(`SELECT id FROM products WHERE product_code = ?`).get(productCode);
+      if (duplicateCode) {
+        productError(
+          res,
+          409,
+          'product_code',
+          'DUPLICATE_PRODUCT_CODE',
+          `প্রোডাক্ট কোড "${productCode}" আগে থেকেই ব্যবহৃত হয়েছে।`,
+          'প্রোডাক্ট কোড ঘরটি খালি রাখুন অথবা নতুন একটি কোড দিন।'
+        );
+        return;
+      }
     }
 
     const normalizedChildren = {
@@ -2463,8 +3055,8 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
           Math.max(0, parseSafeNumber(b.tax_rate, 0) || 0),
           sanitizeString(b.tax_info, 160),
           sanitizeString(b.package_contents, 500),
-          Math.max(1, Math.round(parseSafeNumber(b.number_of_pieces, 1) || 1)),
-          Math.max(1, Math.round(parseSafeNumber(b.package_quantity, 1) || 1)),
+          Math.max(0, Math.round(parseSafeNumber(b.number_of_pieces, 0) || 0)),
+          Math.max(0, Math.round(parseSafeNumber(b.package_quantity, 0) || 0)),
           sanitizeString(b.package_length, 40),
           sanitizeString(b.package_width, 40),
           sanitizeString(b.package_height, 40),
@@ -2474,7 +3066,7 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
           JSON.stringify(b.specs || {}),
           JSON.stringify(Array.isArray(b.size_chart) ? b.size_chart : []),
           v.totalStock,
-          Math.max(0, Math.round(parseSafeNumber(b.low_stock_threshold, 5) || 5)),
+          Math.max(0, Math.round(parseSafeNumber(b.low_stock_threshold, 0) || 0)),
           v.affiliateUrl,
           sanitizeString(b.estimated_delivery, 160),
           sanitizeString(b.shipping_info, 400),
@@ -2568,8 +3160,32 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
     }
 
     const v = validated.data;
-    const discountAmount = Math.max(0, Number((v.originalPrice - v.salePrice).toFixed(2)));
-    const discountPercentage = v.originalPrice > 0 ? Math.round((discountAmount / v.originalPrice) * 100) : 0;
+    const activeEffectivePrice = v.salePrice > 0 ? v.salePrice : v.sellingPrice;
+    const discountAmount =
+      v.originalPrice > activeEffectivePrice && activeEffectivePrice > 0
+        ? Math.max(0, Number((v.originalPrice - activeEffectivePrice).toFixed(2)))
+        : 0;
+    const discountPercentage =
+      discountAmount > 0 && v.originalPrice > 0 ? Math.round((discountAmount / v.originalPrice) * 100) : 0;
+
+    const updatedProductCode = sanitizeString(b.product_code ?? existing.product_code, 60);
+    if (updatedProductCode) {
+      const duplicateCode = db
+        .prepare(`SELECT id FROM products WHERE product_code = ? AND id != ?`)
+        .get(updatedProductCode, id);
+      if (duplicateCode) {
+        productError(
+          res,
+          409,
+          'product_code',
+          'DUPLICATE_PRODUCT_CODE',
+          `প্রোডাক্ট কোড "${updatedProductCode}" আগে থেকেই ব্যবহৃত হয়েছে।`,
+          'প্রোডাক্ট কোড ঘরটি খালি রাখুন অথবা নতুন একটি কোড দিন।'
+        );
+        return;
+      }
+    }
+
     const normalizedChildren = {
       ...b,
       colors: v.colors,
@@ -2580,7 +3196,7 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
     db.transaction(() => {
       db.prepare(
         `UPDATE products SET
-          sku = ?, name = ?, brand = ?, manufacturer = ?, product_type = ?, category_id = ?, subcategory = ?,
+          product_code = ?, sku = ?, name = ?, brand = ?, manufacturer = ?, product_type = ?, category_id = ?, subcategory = ?,
           short_description = ?, full_description = ?, highlights_json = ?, country_of_origin = ?, images_json = ?, video_url = ?,
           status = ?, is_featured = ?, is_new_arrival = ?, is_trending = ?, is_best_seller = ?, is_special_offer = ?, is_recommended = ?, collection_tag = ?,
           original_price = ?, selling_price = ?, discount_amount = ?, discount_percentage = ?, sale_price = ?, currency = ?, wholesale_price = ?, shipping_cost = ?, tax_rate = ?, tax_info = ?,
@@ -2588,6 +3204,7 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
           specs_json = ?, size_chart_json = ?, total_stock = ?, low_stock_threshold = ?, affiliate_url = ?, estimated_delivery = ?, shipping_info = ?, return_policy = ?, updated_at = datetime('now')
         WHERE id = ?`
       ).run(
+        updatedProductCode,
         sanitizeString(b.sku ?? existing.sku, 60),
         v.name,
         sanitizeString(b.brand ?? existing.brand, 100),
@@ -2620,8 +3237,8 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
         Math.max(0, parseSafeNumber(b.tax_rate ?? existing.tax_rate, 0) || 0),
         sanitizeString(b.tax_info ?? existing.tax_info, 160),
         sanitizeString(b.package_contents ?? existing.package_contents, 500),
-        Math.max(1, Math.round(parseSafeNumber(b.number_of_pieces ?? existing.number_of_pieces, 1) || 1)),
-        Math.max(1, Math.round(parseSafeNumber(b.package_quantity ?? existing.package_quantity, 1) || 1)),
+        Math.max(0, Math.round(parseSafeNumber(b.number_of_pieces ?? existing.number_of_pieces, 0) || 0)),
+        Math.max(0, Math.round(parseSafeNumber(b.package_quantity ?? existing.package_quantity, 0) || 0)),
         sanitizeString(b.package_length ?? existing.package_length, 40),
         sanitizeString(b.package_width ?? existing.package_width, 40),
         sanitizeString(b.package_height ?? existing.package_height, 40),
@@ -2631,7 +3248,7 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
         JSON.stringify(b.specs ?? existing.specs),
         JSON.stringify(Array.isArray(b.size_chart) ? b.size_chart : existing.size_chart),
         v.totalStock,
-        Math.max(0, Math.round(parseSafeNumber(b.low_stock_threshold ?? existing.low_stock_threshold, 5) || 5)),
+        Math.max(0, Math.round(parseSafeNumber(b.low_stock_threshold ?? existing.low_stock_threshold, 0) || 0)),
         v.affiliateUrl,
         sanitizeString(b.estimated_delivery ?? existing.estimated_delivery, 160),
         sanitizeString(b.shipping_info ?? existing.shipping_info, 400),

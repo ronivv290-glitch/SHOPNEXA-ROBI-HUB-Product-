@@ -155,6 +155,25 @@ export function initDatabase(): void {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS admin_webauthn_credentials (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      credential_id TEXT NOT NULL UNIQUE,
+      public_key_jwk TEXT NOT NULL,
+      algorithm INTEGER NOT NULL DEFAULT -7,
+      device_label TEXT NOT NULL DEFAULT 'Authorized Device',
+      transports_json TEXT DEFAULT '[]',
+      counter INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_used_at TEXT DEFAULT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS admin_recovery_codes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code_hash TEXT NOT NULL,
+      used_at TEXT DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS categories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL UNIQUE,
@@ -169,8 +188,8 @@ export function initDatabase(): void {
 
     CREATE TABLE IF NOT EXISTS products (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      product_code TEXT NOT NULL UNIQUE,
-      sku TEXT NOT NULL,
+      product_code TEXT DEFAULT '',
+      sku TEXT DEFAULT '',
       name TEXT NOT NULL,
       brand TEXT NOT NULL DEFAULT '',
       manufacturer TEXT DEFAULT '',
@@ -520,7 +539,105 @@ export function initDatabase(): void {
   if (!prodCols.some((c) => c.name === 'request_id')) {
     db.exec(`ALTER TABLE products ADD COLUMN request_id TEXT DEFAULT ''`);
   }
+
+  // Safely migrate legacy products table where product_code had inline UNIQUE constraint so blank product_code works
+  const prodSchemaRow = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'products'`)
+    .get() as { sql?: string } | undefined;
+  if (prodSchemaRow?.sql && /product_code\s+TEXT\s+NOT\s+NULL\s+UNIQUE/i.test(prodSchemaRow.sql)) {
+    db.pragma('foreign_keys = OFF');
+    try {
+      db.transaction(() => {
+        db.exec(`
+          CREATE TABLE products_v2 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            product_code TEXT DEFAULT '',
+            sku TEXT DEFAULT '',
+            name TEXT NOT NULL,
+            brand TEXT NOT NULL DEFAULT '',
+            manufacturer TEXT DEFAULT '',
+            product_type TEXT NOT NULL DEFAULT 'own',
+            category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+            subcategory TEXT DEFAULT '',
+            short_description TEXT DEFAULT '',
+            full_description TEXT DEFAULT '',
+            highlights_json TEXT DEFAULT '[]',
+            country_of_origin TEXT DEFAULT '',
+            images_json TEXT DEFAULT '[]',
+            video_url TEXT DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'active',
+            is_featured INTEGER NOT NULL DEFAULT 0,
+            is_new_arrival INTEGER NOT NULL DEFAULT 0,
+            is_trending INTEGER NOT NULL DEFAULT 0,
+            is_best_seller INTEGER NOT NULL DEFAULT 0,
+            is_special_offer INTEGER NOT NULL DEFAULT 0,
+            is_recommended INTEGER NOT NULL DEFAULT 0,
+            collection_tag TEXT DEFAULT '',
+            original_price REAL NOT NULL DEFAULT 0,
+            selling_price REAL NOT NULL DEFAULT 0,
+            discount_amount REAL NOT NULL DEFAULT 0,
+            discount_percentage REAL NOT NULL DEFAULT 0,
+            sale_price REAL NOT NULL DEFAULT 0,
+            currency TEXT NOT NULL DEFAULT 'USD',
+            wholesale_price REAL NOT NULL DEFAULT 0,
+            shipping_cost REAL NOT NULL DEFAULT 0,
+            tax_rate REAL NOT NULL DEFAULT 0,
+            tax_info TEXT DEFAULT '',
+            package_contents TEXT DEFAULT '',
+            number_of_pieces INTEGER NOT NULL DEFAULT 0,
+            package_quantity INTEGER NOT NULL DEFAULT 0,
+            package_length TEXT DEFAULT '',
+            package_width TEXT DEFAULT '',
+            package_height TEXT DEFAULT '',
+            package_weight TEXT DEFAULT '',
+            shipping_weight TEXT DEFAULT '',
+            included_accessories TEXT DEFAULT '',
+            specs_json TEXT DEFAULT '{}',
+            size_chart_json TEXT DEFAULT '[]',
+            total_stock INTEGER NOT NULL DEFAULT 0,
+            low_stock_threshold INTEGER NOT NULL DEFAULT 0,
+            total_colors INTEGER NOT NULL DEFAULT 0,
+            total_sizes INTEGER NOT NULL DEFAULT 0,
+            total_variations INTEGER NOT NULL DEFAULT 0,
+            affiliate_url TEXT DEFAULT '',
+            estimated_delivery TEXT DEFAULT '',
+            shipping_info TEXT DEFAULT '',
+            return_policy TEXT DEFAULT '',
+            rating_avg REAL NOT NULL DEFAULT 0,
+            review_count INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            request_id TEXT DEFAULT ''
+          );
+          INSERT INTO products_v2 (
+            id, product_code, sku, name, brand, manufacturer, product_type, category_id, subcategory,
+            short_description, full_description, highlights_json, country_of_origin, images_json, video_url,
+            status, is_featured, is_new_arrival, is_trending, is_best_seller, is_special_offer, is_recommended, collection_tag,
+            original_price, selling_price, discount_amount, discount_percentage, sale_price, currency, wholesale_price, shipping_cost, tax_rate, tax_info,
+            package_contents, number_of_pieces, package_quantity, package_length, package_width, package_height, package_weight, shipping_weight, included_accessories,
+            specs_json, size_chart_json, total_stock, low_stock_threshold, total_colors, total_sizes, total_variations,
+            affiliate_url, estimated_delivery, shipping_info, return_policy, rating_avg, review_count, created_at, updated_at, request_id
+          )
+          SELECT
+            id, COALESCE(product_code, ''), COALESCE(sku, ''), name, brand, manufacturer, product_type, category_id, subcategory,
+            short_description, full_description, highlights_json, country_of_origin, images_json, video_url,
+            status, is_featured, is_new_arrival, is_trending, is_best_seller, is_special_offer, is_recommended, collection_tag,
+            original_price, selling_price, discount_amount, discount_percentage, sale_price, currency, wholesale_price, shipping_cost, tax_rate, tax_info,
+            package_contents, number_of_pieces, package_quantity, package_length, package_width, package_height, package_weight, shipping_weight, included_accessories,
+            specs_json, size_chart_json, total_stock, low_stock_threshold, total_colors, total_sizes, total_variations,
+            affiliate_url, estimated_delivery, shipping_info, return_policy, rating_avg, review_count, created_at, updated_at, COALESCE(request_id, '')
+          FROM products;
+          DROP TABLE products;
+          ALTER TABLE products_v2 RENAME TO products;
+        `);
+      })();
+    } finally {
+      db.pragma('foreign_keys = ON');
+    }
+  }
+
   db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_products_product_code ON products(product_code) WHERE product_code IS NOT NULL AND product_code != '';
     CREATE UNIQUE INDEX IF NOT EXISTS idx_products_request_id ON products(request_id) WHERE request_id IS NOT NULL AND request_id != '';
     CREATE INDEX IF NOT EXISTS idx_products_status_id ON products(status, id DESC);
     CREATE INDEX IF NOT EXISTS idx_products_type_status ON products(product_type, status);
@@ -558,7 +675,10 @@ export function initDatabase(): void {
   seedInitialData();
 }
 
-export function recalculateProductMetrics(productId: number): void {
+export function recalculateProductMetrics(
+  productId: number,
+  options?: { markOutOfStockOnZero?: boolean }
+): void {
   const colors = db
     .prepare(`SELECT id, is_available, stock FROM product_colors WHERE product_id = ?`)
     .all(productId) as Array<{ id: number; is_available: number; stock: number }>;
@@ -612,8 +732,8 @@ export function recalculateProductMetrics(productId: number): void {
     }
   }
 
-  const currentProd = db.prepare(`SELECT total_stock, status FROM products WHERE id = ?`).get(productId) as
-    | { total_stock: number; status: string }
+  const currentProd = db.prepare(`SELECT total_stock, status, product_type FROM products WHERE id = ?`).get(productId) as
+    | { total_stock: number; status: string; product_type: string }
     | undefined;
 
   const finalStock =
@@ -623,14 +743,14 @@ export function recalculateProductMetrics(productId: number): void {
         : currentProd?.total_stock ?? 0
       : currentProd?.total_stock ?? 0;
 
-  const nextStatus =
-    currentProd?.status === 'draft'
-      ? 'draft'
-      : currentProd?.status === 'out_of_stock' && finalStock <= 0
-      ? 'out_of_stock'
-      : finalStock <= 0
-      ? 'out_of_stock'
-      : 'active';
+  let nextStatus = currentProd?.status || 'active';
+  if (currentProd?.status === 'draft') {
+    nextStatus = 'draft';
+  } else if (options?.markOutOfStockOnZero && currentProd?.product_type !== 'affiliate' && finalStock <= 0) {
+    nextStatus = 'out_of_stock';
+  } else if (currentProd?.status === 'out_of_stock' && finalStock > 0) {
+    nextStatus = 'active';
+  }
 
   db.prepare(
     `UPDATE products
@@ -674,7 +794,9 @@ export function verifyProductUpload(
     key: 'db_record',
     label: '১. ডাটাবেজে পণ্য সংরক্ষণ',
     passed: true,
-    detail: `ID #${product.id} (${product.product_code}) সফলভাবে সংরক্ষিত`,
+    detail: product.product_code
+      ? `ID #${product.id} (${product.product_code}) সফলভাবে সংরক্ষিত`
+      : `ID #${product.id} সফলভাবে সংরক্ষিত`,
   });
 
   const imagesToVerify = product.images || [];
@@ -2081,6 +2203,8 @@ function seedCatalogProducts(): void {
 const RESTORABLE_TABLES = [
   'users',
   'admin_config',
+  'admin_webauthn_credentials',
+  'admin_recovery_codes',
   'categories',
   'products',
   'product_colors',

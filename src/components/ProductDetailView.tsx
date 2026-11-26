@@ -280,11 +280,19 @@ export function ProductDetailView({ productId }: { productId: number }) {
         <div className="lg:col-span-5 space-y-6">
           <div className="space-y-2 border-b border-zinc-800 pb-5">
             <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-              <span className="font-semibold uppercase tracking-wider text-[#E4C76B]">{product.brand}</span>
-              <span aria-hidden="true">·</span>
+              {product.brand && (
+                <>
+                  <span className="font-semibold uppercase tracking-wider text-[#E4C76B]">{product.brand}</span>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
               <span className="text-zinc-200">{translateCategory(product.category_name, language)}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono text-zinc-400">{product.product_code}</span>
+              {product.product_code && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono text-zinc-400">{product.product_code}</span>
+                </>
+              )}
             </div>
 
             <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white leading-tight">
@@ -338,7 +346,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
               )}
             </div>
 
-            <p className="text-xs font-mono text-zinc-400">SKU: {activeSku}</p>
+            {activeSku && <p className="text-xs font-mono text-zinc-400">SKU: {activeSku}</p>}
           </div>
 
           <p className="text-sm text-zinc-200 leading-relaxed">{product.short_description}</p>
@@ -609,18 +617,28 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 <p>{product.return_policy}</p>
               </div>
             </div>
-            <div className="flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-[#E4C76B] shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold text-white">{tr(language, 'Origin & Authenticity', 'উৎপাদন দেশ ও আসল নিশ্চয়তা')}</p>
-                <p>
-                  {tr(language, 'Country of Origin:', 'উৎপাদন দেশ:')}{' '}
-                  {translateCountry(product.country_of_origin || 'International', language)} ·{' '}
-                  {tr(language, 'Manufacturer:', 'প্রস্তুতকারক:')}{' '}
-                  {product.manufacturer || product.brand}
-                </p>
+            {(product.country_of_origin || product.manufacturer || product.brand) && (
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-[#E4C76B] shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold text-white">{tr(language, 'Origin & Authenticity', 'উৎপাদন দেশ ও আসল নিশ্চয়তা')}</p>
+                  <p>
+                    {product.country_of_origin && (
+                      <>
+                        {tr(language, 'Country of Origin:', 'উৎপাদন দেশ:')}{' '}
+                        {translateCountry(product.country_of_origin, language)}
+                      </>
+                    )}
+                    {product.country_of_origin && (product.manufacturer || product.brand) && ' · '}
+                    {(product.manufacturer || product.brand) && (
+                      <>
+                        {tr(language, 'Manufacturer:', 'প্রস্তুতকারক:')} {product.manufacturer || product.brand}
+                      </>
+                    )}
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>
@@ -698,40 +716,57 @@ export function ProductDetailView({ productId }: { productId: number }) {
             </dl>
           </div>
 
-          <div className="border border-zinc-800 bg-zinc-900">
-            <div className="px-5 py-3 bg-black text-[#E4C76B] text-xs font-semibold tracking-wider flex items-center gap-2 border-b border-zinc-800">
-              <Package className="w-4 h-4 text-[#E4C76B]" />
-              <span>{tr(language, 'PACKAGING & DIMENSIONS', 'প্যাকেজিং ও মাপজোক')}</span>
+          {(product.package_contents ||
+            product.number_of_pieces > 0 ||
+            product.package_length ||
+            product.package_width ||
+            product.package_height ||
+            product.package_weight ||
+            product.shipping_weight ||
+            product.included_accessories) && (
+            <div className="border border-zinc-800 bg-zinc-900">
+              <div className="px-5 py-3 bg-black text-[#E4C76B] text-xs font-semibold tracking-wider flex items-center gap-2 border-b border-zinc-800">
+                <Package className="w-4 h-4 text-[#E4C76B]" />
+                <span>{tr(language, 'PACKAGING & DIMENSIONS', 'প্যাকেজিং ও মাপজোক')}</span>
+              </div>
+              <dl className="divide-y divide-zinc-800 text-xs">
+                {product.package_contents && (
+                  <div className="px-5 py-2.5 flex justify-between gap-4">
+                    <dt className="text-zinc-400">{tr(language, 'Package Contents', 'প্যাকেজের ভেতর যা থাকছে')}</dt>
+                    <dd className="text-white text-right">{product.package_contents}</dd>
+                  </div>
+                )}
+                {product.number_of_pieces > 0 && (
+                  <div className="px-5 py-2.5 flex justify-between gap-4">
+                    <dt className="text-zinc-400">{tr(language, 'Number of Pieces', 'মোট সংখ্যা (Pieces)')}</dt>
+                    <dd className="font-mono tabular-nums text-white">{product.number_of_pieces}</dd>
+                  </div>
+                )}
+                {[product.package_length, product.package_width, product.package_height].some(Boolean) && (
+                  <div className="px-5 py-2.5 flex justify-between gap-4">
+                    <dt className="text-zinc-400">{tr(language, 'Dimensions (L × W × H)', 'মাপ (দৈর্ঘ্য × প্রস্থ × উচ্চতা)')}</dt>
+                    <dd className="font-mono text-white">
+                      {[product.package_length, product.package_width, product.package_height].filter(Boolean).join(' × ')}
+                    </dd>
+                  </div>
+                )}
+                {(product.package_weight || product.shipping_weight) && (
+                  <div className="px-5 py-2.5 flex justify-between gap-4">
+                    <dt className="text-zinc-400">{tr(language, 'Package / Shipping Weight', 'প্যাকেজ / শিপিং ওজন')}</dt>
+                    <dd className="font-mono text-white">
+                      {[product.package_weight, product.shipping_weight].filter(Boolean).join(' / ')}
+                    </dd>
+                  </div>
+                )}
+                {product.included_accessories && (
+                  <div className="px-5 py-2.5 flex justify-between gap-4">
+                    <dt className="text-zinc-400">{tr(language, 'Included Accessories', 'সংযুক্ত এক্সেসরিজ')}</dt>
+                    <dd className="text-white text-right">{product.included_accessories}</dd>
+                  </div>
+                )}
+              </dl>
             </div>
-            <dl className="divide-y divide-zinc-800 text-xs">
-              <div className="px-5 py-2.5 flex justify-between gap-4">
-                <dt className="text-zinc-400">{tr(language, 'Package Contents', 'প্যাকেজের ভেতর যা থাকছে')}</dt>
-                <dd className="text-white text-right">{product.package_contents || tr(language, 'Standard retail unit', 'স্ট্যান্ডার্ড ইউনিট')}</dd>
-              </div>
-              <div className="px-5 py-2.5 flex justify-between gap-4">
-                <dt className="text-zinc-400">{tr(language, 'Number of Pieces', 'মোট সংখ্যা (Pieces)')}</dt>
-                <dd className="font-mono tabular-nums text-white">{product.number_of_pieces}</dd>
-              </div>
-              <div className="px-5 py-2.5 flex justify-between gap-4">
-                <dt className="text-zinc-400">{tr(language, 'Dimensions (L × W × H)', 'মাপ (দৈর্ঘ্য × প্রস্থ × উচ্চতা)')}</dt>
-                <dd className="font-mono text-white">
-                  {[product.package_length, product.package_width, product.package_height].filter(Boolean).join(' × ') || tr(language, 'Standard', 'স্ট্যান্ডার্ড')}
-                </dd>
-              </div>
-              <div className="px-5 py-2.5 flex justify-between gap-4">
-                <dt className="text-zinc-400">{tr(language, 'Package / Shipping Weight', 'প্যাকেজ / শিপিং ওজন')}</dt>
-                <dd className="font-mono text-white">
-                  {product.package_weight || 'N/A'} / {product.shipping_weight || 'N/A'}
-                </dd>
-              </div>
-              {product.included_accessories && (
-                <div className="px-5 py-2.5 flex justify-between gap-4">
-                  <dt className="text-zinc-400">{tr(language, 'Included Accessories', 'সংযুক্ত এক্সেসরিজ')}</dt>
-                  <dd className="text-white text-right">{product.included_accessories}</dd>
-                </div>
-              )}
-            </dl>
-          </div>
+          )}
         </div>
       </div>
 

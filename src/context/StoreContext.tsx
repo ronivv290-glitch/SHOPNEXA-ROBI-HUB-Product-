@@ -368,9 +368,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [language, showToast]);
 
   const logoutAdmin = useCallback(() => {
+    const tokenToRevoke = adminToken;
     setAdminToken(null);
+    if (tokenToRevoke) {
+      void fetch('/api/admin/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenToRevoke}` },
+      }).catch(() => {});
+    }
     showToast(tr(language, 'Signed out of Admin Console', 'অ্যাডমিন কনসোল থেকে সাইন আউট হয়েছে'), 'info');
-  }, [language, showToast]);
+  }, [adminToken, language, showToast]);
 
   const addToCart = useCallback(
     (

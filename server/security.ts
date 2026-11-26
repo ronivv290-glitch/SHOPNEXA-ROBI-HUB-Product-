@@ -22,16 +22,53 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
+export type AppTokenRole =
+  | 'customer'
+  | 'admin'
+  | 'admin_mfa_pending'
+  | 'admin_step_2'
+  | 'admin_step_3'
+  | 'admin_step_4';
+
 export interface TokenPayload {
   userId: number;
   email: string;
-  role: 'customer' | 'admin' | 'admin_mfa_pending';
+  role: AppTokenRole;
+  jti?: string;
+  challenge?: string;
+  intent?: string;
   exp: number;
+}
+
+const revokedTokenDigests = new Map<string, number>();
+
+export function revokeToken(token: string, expSeconds?: number): void {
+  if (!token) return;
+  const nowMs = Date.now();
+  for (const [k, expMs] of revokedTokenDigests.entries()) {
+    if (expMs <= nowMs) revokedTokenDigests.delete(k);
+  }
+  const digest = crypto.createHash('sha256').update(token).digest('hex');
+  const fallbackExpMs = nowMs + 7 * 24 * 60 * 60 * 1000;
+  revokedTokenDigests.set(digest, expSeconds ? Math.max(nowMs + 60_000, expSeconds * 1000) : fallbackExpMs);
+}
+
+export function isTokenRevoked(token: string): boolean {
+  if (!token) return false;
+  const digest = crypto.createHash('sha256').update(token).digest('hex');
+  const expMs = revokedTokenDigests.get(digest);
+  if (!expMs) return false;
+  if (expMs <= Date.now()) {
+    revokedTokenDigests.delete(digest);
+    return false;
+  }
+  return true;
 }
 
 export function signToken(payload: Omit<TokenPayload, 'exp'>, ttlSeconds = 60 * 60 * 24 * 7): string {
   const data: TokenPayload = {
     ...payload,
+    jti: payload.jti || crypto.randomBytes(12).toString('hex'),
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
   };
   const encoded = Buffer.from(JSON.stringify(data)).toString('base64url');
@@ -41,6 +78,7 @@ export function signToken(payload: Omit<TokenPayload, 'exp'>, ttlSeconds = 60 * 
 
 export function verifyToken(token: string): TokenPayload | null {
   if (!token || !token.includes('.')) return null;
+  if (isTokenRevoked(token)) return null;
   const [encoded, sig] = token.split('.');
   const expectedSig = crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest('base64url');
   const sigBuf = Buffer.from(sig);
@@ -78,6 +116,7 @@ export function sanitizeString(val: unknown, maxLen = 2000): string {
 
 export interface AuthenticatedRequest extends Request {
   auth?: TokenPayload;
+  rawToken?: string;
 }
 
 export function attachOptionalAuth(req: AuthenticatedRequest, _res: Response, next: NextFunction): void {
@@ -87,13 +126,14 @@ export function attachOptionalAuth(req: AuthenticatedRequest, _res: Response, ne
     const verified = verifyToken(token);
     if (verified) {
       req.auth = verified;
+      req.rawToken = token;
     }
   }
   next();
 }
 
 export function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-  if (!req.auth || req.auth.role === 'admin_mfa_pending') {
+  if (!req.auth || (req.auth.role !== 'customer' && req.auth.role !== 'admin')) {
     res.status(401).json({ error: 'Authentication required' });
     return;
   }
