@@ -4,7 +4,7 @@ import { db } from './db.ts';
 
 export interface EmailConfigStatus {
   configured: boolean;
-  provider: 'resend' | 'smtp' | 'none';
+  provider: 'resend' | 'brevo' | 'smtp' | 'none';
   source: 'env' | 'db' | 'none';
   host: string;
   port: number;
@@ -12,10 +12,10 @@ export interface EmailConfigStatus {
   fromEmail: string;
 }
 
-interface ResolvedMailTransport {
-  provider: 'resend' | 'smtp' | 'none';
-  source: 'env' | 'db' | 'none';
-  resendApiKey?: string;
+interface MailTransportCandidate {
+  provider: 'resend' | 'brevo' | 'smtp';
+  source: 'env' | 'db';
+  apiKey?: string;
   host: string;
   port: number;
   user: string;
@@ -64,27 +64,12 @@ function maskEmailAddress(email: string): string {
   return `${local[0]}***${local[local.length - 1]}${domain}`;
 }
 
-function resolveMailTransport(): ResolvedMailTransport {
-  const envUser = process.env.SMTP_USER?.trim() || '';
-  const envPass = process.env.SMTP_PASS?.trim() || '';
-  if (envUser && envPass) {
-    const host = process.env.SMTP_HOST?.trim() || 'smtp.gmail.com';
-    const port = Number(process.env.SMTP_PORT || 465);
-    const from = process.env.SMTP_FROM?.trim() || `SHOPNEXA ROBI HUB <${envUser}>`;
-    return {
-      provider: 'smtp',
-      source: 'env',
-      host,
-      port: Number.isFinite(port) && port > 0 ? port : 465,
-      user: envUser,
-      pass: envPass,
-      from,
-    };
-  }
+function resolveAllMailTransports(): MailTransportCandidate[] {
+  const candidates: MailTransportCandidate[] = [];
 
   const row = db
     .prepare(
-      `SELECT admin_email_hash, smtp_host, smtp_port, smtp_user, smtp_pass_enc, smtp_from
+      `SELECT admin_email_hash, smtp_host, smtp_port, smtp_user, smtp_pass_enc, smtp_from, brevo_api_key_enc, brevo_from
        FROM admin_config
        WHERE id = 1`
     )
@@ -96,8 +81,86 @@ function resolveMailTransport(): ResolvedMailTransport {
         smtp_user?: string;
         smtp_pass_enc?: string;
         smtp_from?: string;
+        brevo_api_key_enc?: string;
+        brevo_from?: string;
       }
     | undefined;
+
+  const envBrevoKey = process.env.BREVO_API_KEY?.trim() || '';
+  if (envBrevoKey) {
+    const senderEmail =
+      process.env.BREVO_FROM?.trim() ||
+      row?.brevo_from?.trim() ||
+      process.env.SMTP_USER?.trim() ||
+      row?.smtp_user?.trim() ||
+      '';
+    candidates.push({
+      provider: 'brevo',
+      source: 'env',
+      apiKey: envBrevoKey,
+      host: 'api.brevo.com',
+      port: 443,
+      user: senderEmail || 'brevo-api',
+      pass: envBrevoKey,
+      from: senderEmail,
+    });
+  }
+
+  if (row?.brevo_api_key_enc?.trim()) {
+    const decryptedBrevoKey = decryptSmtpSecret(row.brevo_api_key_enc, row.admin_email_hash || '');
+    if (decryptedBrevoKey) {
+      const senderEmail =
+        row.brevo_from?.trim() ||
+        process.env.BREVO_FROM?.trim() ||
+        row.smtp_user?.trim() ||
+        '';
+      candidates.push({
+        provider: 'brevo',
+        source: 'db',
+        apiKey: decryptedBrevoKey,
+        host: 'api.brevo.com',
+        port: 443,
+        user: senderEmail || 'brevo-api',
+        pass: decryptedBrevoKey,
+        from: senderEmail,
+      });
+    }
+  }
+
+  const resendKey = process.env.RESEND_API_KEY?.trim() || '';
+  if (resendKey) {
+    const from =
+      process.env.RESEND_FROM?.trim() ||
+      process.env.SMTP_FROM?.trim() ||
+      'SHOPNEXA ROBI HUB <onboarding@resend.dev>';
+    candidates.push({
+      provider: 'resend',
+      source: 'env',
+      apiKey: resendKey,
+      host: 'api.resend.com',
+      port: 443,
+      user: 'resend',
+      pass: resendKey,
+      from,
+    });
+  }
+
+  const envUser = process.env.SMTP_USER?.trim() || '';
+  const envPass = process.env.SMTP_PASS?.trim() || '';
+  if (envUser && envPass) {
+    const host = process.env.SMTP_HOST?.trim() || 'smtp.gmail.com';
+    const port = Number(process.env.SMTP_PORT || 465);
+    const from = process.env.SMTP_FROM?.trim() || `SHOPNEXA ROBI HUB <${envUser}>`;
+    candidates.push({
+      provider: 'smtp',
+      source: 'env',
+      host,
+      port: Number.isFinite(port) && port > 0 ? port : 465,
+      user: envUser,
+      pass: envPass,
+      from,
+    });
+  }
 
   if (row?.smtp_user?.trim() && row?.smtp_pass_enc?.trim()) {
     const decryptedPass = decryptSmtpSecret(row.smtp_pass_enc, row.admin_email_hash || '');
@@ -106,7 +169,7 @@ function resolveMailTransport(): ResolvedMailTransport {
       const port = Number(row.smtp_port || 465);
       const user = row.smtp_user.trim();
       const from = row.smtp_from?.trim() || `SHOPNEXA ROBI HUB <${user}>`;
-      return {
+      candidates.push({
         provider: 'smtp',
         source: 'db',
         host,
@@ -114,47 +177,66 @@ function resolveMailTransport(): ResolvedMailTransport {
         user,
         pass: decryptedPass,
         from,
-      };
+      });
     }
   }
 
-  const resendKey = process.env.RESEND_API_KEY?.trim() || '';
-  if (resendKey) {
-    const from = process.env.SMTP_FROM?.trim() || process.env.RESEND_FROM?.trim() || 'SHOPNEXA ROBI HUB <onboarding@resend.dev>';
-    return {
-      provider: 'resend',
-      source: 'env',
-      resendApiKey: resendKey,
-      host: 'api.resend.com',
-      port: 443,
-      user: 'resend',
-      pass: resendKey,
-      from,
-    };
-  }
-
-  return {
-    provider: 'none',
-    source: 'none',
-    host: process.env.SMTP_HOST?.trim() || row?.smtp_host?.trim() || 'smtp.gmail.com',
-    port: Number(process.env.SMTP_PORT || row?.smtp_port || 465),
-    user: '',
-    pass: '',
-    from: '',
-  };
+  return candidates;
 }
 
 export function getEmailConfigStatus(): EmailConfigStatus {
-  const cfg = resolveMailTransport();
+  const candidates = resolveAllMailTransports();
+  if (candidates.length === 0) {
+    return {
+      configured: false,
+      provider: 'none',
+      source: 'none',
+      host: process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
+      port: Number(process.env.SMTP_PORT || 465),
+      maskedUser: '',
+      fromEmail: '',
+    };
+  }
+  const primary = candidates[0];
   return {
-    configured: cfg.provider !== 'none',
-    provider: cfg.provider,
-    source: cfg.source,
-    host: cfg.host,
-    port: cfg.port,
-    maskedUser: cfg.user ? maskEmailAddress(cfg.user) : '',
-    fromEmail: cfg.from ? cfg.from : '',
+    configured: true,
+    provider: primary.provider,
+    source: primary.source,
+    host: primary.host,
+    port: primary.port,
+    maskedUser: primary.user ? maskEmailAddress(primary.user) : '',
+    fromEmail: primary.from,
   };
+}
+
+async function sendViaSmtpPort(
+  cfg: MailTransportCandidate,
+  port: number,
+  mail: { to: string; subject: string; text: string; html: string }
+): Promise<void> {
+  const smtpOptions: Parameters<typeof nodemailer.createTransport>[0] & { family?: number } = {
+    host: cfg.host,
+    port,
+    secure: port === 465,
+    requireTLS: port === 587,
+    family: 4,
+    auth: {
+      user: cfg.user,
+      pass: cfg.pass,
+    },
+    connectionTimeout: 6000,
+    greetingTimeout: 6000,
+    socketTimeout: 10000,
+  };
+  const transporter = nodemailer.createTransport(smtpOptions);
+
+  await transporter.sendMail({
+    from: cfg.from,
+    to: mail.to,
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+  });
 }
 
 export async function sendAdminVerificationEmail(params: {
@@ -162,13 +244,13 @@ export async function sendAdminVerificationEmail(params: {
   otpCode: string;
   adminUsername: string;
   isTest?: boolean;
-}): Promise<{ sent: boolean; provider: 'resend' | 'smtp' | 'none'; error?: string }> {
-  const cfg = resolveMailTransport();
-  if (cfg.provider === 'none') {
+}): Promise<{ sent: boolean; provider: 'resend' | 'brevo' | 'smtp' | 'none'; error?: string }> {
+  const candidates = resolveAllMailTransports();
+  if (candidates.length === 0) {
     return {
       sent: false,
       provider: 'none',
-      error: 'Email SMTP or Resend is not configured on the server yet.',
+      error: 'Email service (Resend / Brevo / SMTP) is not configured on the server yet.',
     };
   }
 
@@ -196,7 +278,7 @@ export async function sendAdminVerificationEmail(params: {
           Hello <strong>${escapeHtml(params.adminUsername)}</strong>,<br />
           ${
             params.isTest
-              ? 'Your Gmail SMTP delivery is connected and ready for 4-step Admin Verification.'
+              ? 'Your Gmail verification delivery is connected and ready for 4-step Admin Verification.'
               : 'Enter the 6-digit verification code below to complete Step 4 and unlock the SHOPNEXA ROBI HUB Admin Dashboard.'
           }
         </p>
@@ -212,56 +294,85 @@ export async function sendAdminVerificationEmail(params: {
     </div>
   `;
 
-  try {
-    if (cfg.provider === 'resend' && cfg.resendApiKey) {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${cfg.resendApiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: cfg.from,
-          to: [params.toEmail],
-          subject,
-          text: textBody,
-          html: htmlBody,
-        }),
-      });
-      if (!res.ok) {
+  const errors: string[] = [];
+
+  for (const cfg of candidates) {
+    if (cfg.provider === 'resend' && cfg.apiKey) {
+      try {
+        const res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${cfg.apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: cfg.from,
+            to: [params.toEmail],
+            subject,
+            text: textBody,
+            html: htmlBody,
+          }),
+        });
+        if (res.ok) {
+          return { sent: true, provider: 'resend' };
+        }
         const errText = await res.text().catch(() => 'Resend API request failed');
-        return { sent: false, provider: 'resend', error: errText.slice(0, 240) };
+        errors.push(`Resend: ${errText.slice(0, 160)}`);
+      } catch (err) {
+        errors.push(`Resend: ${err instanceof Error ? err.message : 'Request failed'}`);
       }
-      return { sent: true, provider: 'resend' };
+      continue;
     }
 
-    const transporter = nodemailer.createTransport({
-      host: cfg.host,
-      port: cfg.port,
-      secure: cfg.port === 465,
-      auth: {
-        user: cfg.user,
-        pass: cfg.pass,
-      },
-      connectionTimeout: 12000,
-      greetingTimeout: 12000,
-      socketTimeout: 15000,
-    });
+    if (cfg.provider === 'brevo' && cfg.apiKey) {
+      try {
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'api-key': cfg.apiKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            sender: { name: 'SHOPNEXA ROBI HUB', email: cfg.from || params.toEmail },
+            to: [{ email: params.toEmail }],
+            subject,
+            textContent: textBody,
+            htmlContent: htmlBody,
+          }),
+        });
+        if (res.ok) {
+          return { sent: true, provider: 'brevo' };
+        }
+        const errText = await res.text().catch(() => 'Brevo API request failed');
+        errors.push(`Brevo: ${errText.slice(0, 160)}`);
+      } catch (err) {
+        errors.push(`Brevo: ${err instanceof Error ? err.message : 'Request failed'}`);
+      }
+      continue;
+    }
 
-    await transporter.sendMail({
-      from: cfg.from,
-      to: params.toEmail,
-      subject,
-      text: textBody,
-      html: htmlBody,
-    });
-
-    return { sent: true, provider: 'smtp' };
-  } catch (err) {
-    return {
-      sent: false,
-      provider: cfg.provider,
-      error: err instanceof Error ? err.message : 'Failed to send verification email.',
-    };
+    if (cfg.provider === 'smtp') {
+      const portsToTry = cfg.port === 587 ? [587, 465] : [cfg.port, 587];
+      for (const port of portsToTry) {
+        try {
+          await sendViaSmtpPort(cfg, port, {
+            to: params.toEmail,
+            subject,
+            text: textBody,
+            html: htmlBody,
+          });
+          return { sent: true, provider: 'smtp' };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'SMTP send failed';
+          errors.push(`SMTP:${port}: ${msg}`);
+        }
+      }
+    }
   }
+
+  return {
+    sent: false,
+    provider: candidates[0].provider,
+    error: errors.join(' | ').slice(0, 280) || 'Failed to send verification email.',
+  };
 }

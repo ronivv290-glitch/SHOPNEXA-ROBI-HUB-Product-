@@ -549,6 +549,15 @@ export function initDatabase(): void {
   if (!cols.some((c) => c.name === 'smtp_from')) {
     db.exec(`ALTER TABLE admin_config ADD COLUMN smtp_from TEXT NOT NULL DEFAULT ''`);
   }
+  if (!cols.some((c) => c.name === 'admin_secret_number_hash')) {
+    db.exec(`ALTER TABLE admin_config ADD COLUMN admin_secret_number_hash TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!cols.some((c) => c.name === 'brevo_api_key_enc')) {
+    db.exec(`ALTER TABLE admin_config ADD COLUMN brevo_api_key_enc TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!cols.some((c) => c.name === 'brevo_from')) {
+    db.exec(`ALTER TABLE admin_config ADD COLUMN brevo_from TEXT NOT NULL DEFAULT ''`);
+  }
 
   const prodCols = db.prepare(`PRAGMA table_info(products)`).all() as Array<{ name: string }>;
   if (!prodCols.some((c) => c.name === 'request_id')) {

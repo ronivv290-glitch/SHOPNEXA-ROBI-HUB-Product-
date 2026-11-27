@@ -122,7 +122,7 @@ export function AdminDashboard() {
   const [securitySummary, setSecuritySummary] = useState<{
     emailConfig: {
       configured: boolean;
-      provider: 'resend' | 'smtp' | 'none';
+      provider: 'resend' | 'brevo' | 'smtp' | 'none';
       source: 'env' | 'db' | 'none';
       host: string;
       port: number;
@@ -132,15 +132,12 @@ export function AdminDashboard() {
     unusedRecoveryCodesCount: number;
     hasEnvRecoveryKey: boolean;
   } | null>(null);
-  const [smtpForm, setSmtpForm] = useState({
-    smtpHost: 'smtp.gmail.com',
-    smtpPort: '465',
-    smtpUser: '',
-    smtpPass: '',
-    smtpFrom: '',
+  const [brevoForm, setBrevoForm] = useState({
+    brevoApiKey: '',
+    brevoFrom: '',
     currentPasscode: '',
   });
-  const [smtpSaving, setSmtpSaving] = useState(false);
+  const [brevoSaving, setBrevoSaving] = useState(false);
   const [testEmailAddress, setTestEmailAddress] = useState('');
   const [testEmailBusy, setTestEmailBusy] = useState(false);
   const [regenRecoveryPass, setRegenRecoveryPass] = useState('');
@@ -615,33 +612,30 @@ export function AdminDashboard() {
     }
   };
 
-  const handleSaveSmtpConfig = async (e: React.FormEvent) => {
+  const handleSaveBrevoConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminToken || smtpSaving) return;
-    setSmtpSaving(true);
+    if (!adminToken || brevoSaving) return;
+    setBrevoSaving(true);
     try {
-      const res = await fetch('/api/admin/auth/email-config', {
+      const res = await fetch('/api/admin/auth/brevo-config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
         body: JSON.stringify({
-          smtpHost: smtpForm.smtpHost.trim() || 'smtp.gmail.com',
-          smtpPort: Number(smtpForm.smtpPort || 465),
-          smtpUser: smtpForm.smtpUser.trim(),
-          smtpPass: smtpForm.smtpPass.trim(),
-          smtpFrom: smtpForm.smtpFrom.trim(),
-          currentPasscode: smtpForm.currentPasscode,
+          brevoApiKey: brevoForm.brevoApiKey.trim(),
+          brevoFrom: brevoForm.brevoFrom.trim(),
+          currentPasscode: brevoForm.currentPasscode,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || tr(language, 'Failed to save Gmail verification settings', 'জিমেইল সেটিংস সংরক্ষণ ব্যর্থ হয়েছে'), 'error');
+        showToast(data.error || tr(language, 'Failed to save Brevo settings', 'ব্রেভো সেটিংস সংরক্ষণ ব্যর্থ হয়েছে'), 'error');
         return;
       }
-      setSmtpForm((prev) => ({ ...prev, smtpPass: '', currentPasscode: '' }));
-      showToast(tr(language, 'Gmail verification service saved securely', 'জিমেইল ভেরিফিকেশন সার্ভিস সফলভাবে সেভ হয়েছে'), 'success');
+      setBrevoForm((prev) => ({ ...prev, brevoApiKey: '', currentPasscode: '' }));
+      showToast(tr(language, 'Brevo OTP service saved securely', 'ব্রেভো OTP সার্ভিস সফলভাবে সেভ হয়েছে'), 'success');
       await loadAllAdminData();
     } finally {
-      setSmtpSaving(false);
+      setBrevoSaving(false);
     }
   };
 
@@ -921,7 +915,7 @@ export function AdminDashboard() {
                   <p className="text-[11px] text-zinc-400 mt-1.5">
                     {tr(
                       language,
-                      'A 6-digit verification code will be sent to your registered Gmail inbox.',
+                      'A 6-digit verification code will be sent to your registered Gmail inbox via Brevo.',
                       'আপনার নিবন্ধিত জিমেইল ইনবক্সে ৬-ডিজিটের একটি ভেরিফিকেশন কোড পাঠানো হবে।'
                     )}
                   </p>
@@ -974,13 +968,13 @@ export function AdminDashboard() {
                         : step4Info?.emailConfigured
                         ? tr(
                             language,
-                            `Email delivery reported an error (${step4Info.deliveryError || 'SMTP error'}). Click Resend or use a recovery code below.`,
-                            `ইমেইল পাঠাতে সমস্যা হয়েছে (${step4Info.deliveryError || 'SMTP error'})। আবার পাঠাতে ক্লিক করুন অথবা রিকভারি কোড ব্যবহার করুন।`
+                            `Email delivery reported an error (${step4Info.deliveryError || 'Mail error'}). Click Resend or use a recovery code below.`,
+                            `ইমেইল পাঠাতে সমস্যা হয়েছে (${step4Info.deliveryError || 'Mail error'})। আবার পাঠাতে ক্লিক করুন অথবা রিকভারি কোড ব্যবহার করুন।`
                           )
                         : tr(
                             language,
-                            'Gmail SMTP is not configured on the server yet. Use a Backup Recovery Code below to enter Settings and configure Gmail App Password.',
-                            'সার্ভারে এখনো জিমেইল SMTP সেট করা হয়নি। নিচের বিকল্প রিকভারি পদ্ধতি দিয়ে প্রবেশ করে Settings থেকে জিমেইল App Password সেট করুন।'
+                            'Brevo API Key is not configured yet. Use a Backup Recovery Code below to enter Settings and add your Brevo API Key.',
+                            'ব্রেভো API Key এখনো সেট করা হয়নি। নিচের বিকল্প রিকভারি কোড দিয়ে প্রবেশ করে Settings থেকে Brevo API Key সেট করুন।'
                           )}
                     </p>
                   </div>
@@ -1053,14 +1047,14 @@ export function AdminDashboard() {
                       {!step4Info?.emailConfigured && !step4Info?.hasRecoveryCodes && !step4Info?.hasEnvRecoveryKey
                         ? tr(
                             language,
-                            'Gmail SMTP is not configured yet and no recovery codes exist. Confirm your admin password once to generate recovery codes and enter Settings to set up Gmail OTP.',
-                            'জিমেইল SMTP এখনো সেট করা হয়নি এবং কোনো রিকভারি কোড তৈরি নেই। আপনার অ্যাডমিন পাসওয়ার্ড পুনরায় দিয়ে রিকভারি কোড তৈরি করুন ও Settings থেকে জিমেইল ভেরিফিকেশন চালু করুন।'
+                            'Brevo email service is not configured yet and no recovery codes exist. Confirm your admin password once to generate recovery codes.',
+                            'ব্রেভো ইমেইল সার্ভিস এখনো সেট করা হয়নি এবং কোনো রিকভারি কোড তৈরি নেই। আপনার অ্যাডমিন পাসওয়ার্ড পুনরায় দিয়ে রিকভারি কোড তৈরি করুন।'
                           )
                         : !step4Info?.emailConfigured
                         ? tr(
                             language,
-                            'Gmail SMTP is not configured on the server yet. Enter a saved Admin Recovery Code (or set SMTP_USER & SMTP_PASS on your server) to unlock the dashboard.',
-                            'সার্ভারে এখনো জিমেইল SMTP সেট করা হয়নি। ড্যাশবোর্ড খুলতে আপনার সংরক্ষিত একটি রিকভারি কোড দিন (অথবা সার্ভারে SMTP_USER ও SMTP_PASS সেট করুন)।'
+                            'Brevo API is not configured yet. Enter a saved Admin Recovery Code to unlock the dashboard and set up Brevo in Settings.',
+                            'এখনো ব্রেভো API সেট করা হয়নি। আপনার সংরক্ষিত একটি রিকভারি কোড দিয়ে প্রবেশ করুন ও Settings থেকে Brevo সেট করুন।'
                           )
                         : tr(
                             language,
@@ -3569,7 +3563,7 @@ export function AdminDashboard() {
                 </button>
               </form>
 
-              {/* Step 4 Gmail OTP Email Delivery & Backup Recovery Codes Management */}
+              {/* Step 4 Brevo Gmail OTP Delivery & Backup Recovery Codes Management */}
               <div className="bg-zinc-900 border border-[#C9A227]/35 p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -3578,16 +3572,16 @@ export function AdminDashboard() {
                       <h3 className="text-sm font-semibold text-white">
                         {tr(
                           language,
-                          'Gmail OTP Verification Service & Backup Recovery (Step 4 Security)',
-                          'জিমেইল ভেরিফিকেশন কোড ও রিকভারি কোড (ধাপ ৪ নিরাপত্তা)'
+                          'Brevo Gmail OTP Verification Service & Backup Recovery (Step 4 Security)',
+                          'ব্রেভো (Brevo) জিমেইল ওটিপি ও রিকভারি কোড (ধাপ ৪ নিরাপত্তা)'
                         )}
                       </h3>
                     </div>
                     <p className="text-xs text-zinc-400 mt-1">
                       {tr(
                         language,
-                        'Connect your Gmail with a 16-character Google App Password so Step 4 sends a live 6-digit verification code to your registered Gmail on every login.',
-                        'প্রতিটি লগইনে আপনার নিবন্ধিত জিমেইলে ৬-ডিজিটের ভেরিফিকেশন কোড পাঠাতে আপনার জিমেইল ও ১৬-অক্ষরের Google App Password যুক্ত করুন।'
+                        'Connect your free Brevo account (API Key + Verified Sender Gmail) so Step 4 sends a live 6-digit OTP code over HTTPS (works smoothly on Render Free Tier).',
+                        'ফ্রি Brevo অ্যাকাউন্টের API Key ও ভেরিফাই করা প্রেরক জিমেইল যুক্ত করুন — তাহলে Render ফ্রি সার্ভারেও প্রতিটি লগইনে ৬-ডিজিট OTP কোড যাবে।'
                       )}
                     </p>
                   </div>
@@ -3602,10 +3596,10 @@ export function AdminDashboard() {
                       {securitySummary?.emailConfig?.configured
                         ? tr(
                             language,
-                            `Gmail OTP Active (${securitySummary.emailConfig.maskedUser})`,
-                            `জিমেইল OTP সক্রিয় (${securitySummary.emailConfig.maskedUser})`
+                            `OTP Active (${securitySummary.emailConfig.provider.toUpperCase()} · ${securitySummary.emailConfig.maskedUser})`,
+                            `OTP সক্রিয় (${securitySummary.emailConfig.provider.toUpperCase()} · ${securitySummary.emailConfig.maskedUser})`
                           )
-                        : tr(language, 'SMTP Not Configured', 'SMTP সেট করা হয়নি')}
+                        : tr(language, 'Brevo Not Configured', 'Brevo সেট করা হয়নি')}
                     </span>
                     <span className="text-[11px] font-mono px-2.5 py-1 border border-zinc-700 bg-zinc-950 text-zinc-300">
                       {tr(language, 'Unused Recovery Codes:', 'অব্যবহৃত রিকভারি কোড:')}{' '}
@@ -3614,53 +3608,42 @@ export function AdminDashboard() {
                   </div>
                 </div>
 
-                {/* Configure Gmail SMTP */}
-                <form onSubmit={handleSaveSmtpConfig} className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+                {/* Configure Brevo HTTPS API */}
+                <form onSubmit={handleSaveBrevoConfig} className="border border-zinc-800 bg-zinc-950 p-4 space-y-3" autoComplete="off">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-zinc-200">
-                      {tr(language, 'Configure Gmail Verification Sender (SMTP / App Password)', 'জিমেইল ভেরিফিকেশন SMTP সেটিংস')}
+                      {tr(language, 'Configure Brevo API Key & Verified Sender Gmail', 'ব্রেভো API Key এবং ভেরিফাই করা প্রেরক জিমেইল সেট করুন')}
                     </p>
-                    {securitySummary?.emailConfig?.source === 'env' && (
+                    {securitySummary?.emailConfig?.source === 'env' && securitySummary?.emailConfig?.provider === 'brevo' && (
                       <span className="text-[11px] text-[#E4C76B]">
-                        {tr(language, 'Currently using Server Env (.env)', 'সার্ভার এনভায়রনমেন্ট থেকে চালু আছে')}
+                        {tr(language, 'Currently active via Server Env (BREVO_API_KEY)', 'সার্ভার Env (BREVO_API_KEY) থেকে চালু আছে')}
                       </span>
                     )}
                   </div>
-                  <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                  <div className="grid sm:grid-cols-3 gap-3 text-xs">
                     <div>
                       <label className="block text-zinc-300 font-medium mb-1">
-                        {tr(language, 'Sender Gmail Address *', 'প্রেরক জিমেইল ঠিকানা *')}
+                        {tr(language, 'Brevo Verified Sender Gmail *', 'ব্রেভো ভেরিফাইড প্রেরক জিমেইল *')}
                       </label>
                       <input
                         type="email"
                         required
-                        value={smtpForm.smtpUser}
-                        onChange={(e) => setSmtpForm({ ...smtpForm, smtpUser: e.target.value })}
-                        placeholder={tr(language, 'e.g. yourname@gmail.com', 'যেমন: yourname@gmail.com')}
+                        value={brevoForm.brevoFrom}
+                        onChange={(e) => setBrevoForm({ ...brevoForm, brevoFrom: e.target.value })}
+                        placeholder={tr(language, 'e.g. ronivv290@gmail.com', 'যেমন: ronivv290@gmail.com')}
                         className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                       />
                     </div>
                     <div>
                       <label className="block text-zinc-300 font-medium mb-1">
-                        {tr(language, 'Google App Password (16 chars) *', 'গুগল অ্যাপ পাসওয়ার্ড (১৬ অক্ষর) *')}
+                        {tr(language, 'Brevo API Key (xkeysib-...) *', 'ব্রেভো API Key (xkeysib-...) *')}
                       </label>
                       <input
                         type="password"
-                        value={smtpForm.smtpPass}
-                        onChange={(e) => setSmtpForm({ ...smtpForm, smtpPass: e.target.value })}
-                        placeholder={tr(language, 'xxxx xxxx xxxx xxxx', 'xxxx xxxx xxxx xxxx')}
+                        value={brevoForm.brevoApiKey}
+                        onChange={(e) => setBrevoForm({ ...brevoForm, brevoApiKey: e.target.value })}
+                        placeholder={tr(language, 'xkeysib-xxxxxxxxxxxx', 'xkeysib-xxxxxxxxxxxx')}
                         className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-zinc-300 font-medium mb-1">
-                        {tr(language, 'SMTP Host', 'SMTP হোস্ট')}
-                      </label>
-                      <input
-                        type="text"
-                        value={smtpForm.smtpHost}
-                        onChange={(e) => setSmtpForm({ ...smtpForm, smtpHost: e.target.value })}
-                        className="w-full border border-zinc-700 bg-zinc-900 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                       />
                     </div>
                     <div>
@@ -3670,9 +3653,9 @@ export function AdminDashboard() {
                       <input
                         type="password"
                         required
-                        value={smtpForm.currentPasscode}
-                        onChange={(e) => setSmtpForm({ ...smtpForm, currentPasscode: e.target.value })}
-                        placeholder={tr(language, 'Required to save SMTP', 'সেভ করতে পাসওয়ার্ড দিন')}
+                        value={brevoForm.currentPasscode}
+                        onChange={(e) => setBrevoForm({ ...brevoForm, currentPasscode: e.target.value })}
+                        placeholder={tr(language, 'Required to save', 'সেভ করতে পাসওয়ার্ড দিন')}
                         className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                       />
                     </div>
@@ -3681,18 +3664,18 @@ export function AdminDashboard() {
                     <p className="text-[11px] text-zinc-400">
                       {tr(
                         language,
-                        'Google Account → Security → 2-Step Verification → App passwords.',
-                        'গুগল অ্যাকাউন্ট → Security → 2-Step Verification → App passwords থেকে ১৬ অক্ষরের পাসওয়ার্ড নিন।'
+                        'Brevo Dashboard → SMTP & API → API Keys (Generate API Key) + Senders, Domains & IPs → Verify Sender Gmail.',
+                        'Brevo ড্যাশবোর্ড → SMTP & API → API Keys থেকে Key নিন এবং Senders থেকে আপনার জিমেইল ভেরিফাই করুন।'
                       )}
                     </p>
                     <button
                       type="submit"
-                      disabled={smtpSaving}
+                      disabled={brevoSaving}
                       className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black text-xs font-semibold transition-colors"
                     >
-                      {smtpSaving
+                      {brevoSaving
                         ? tr(language, 'Saving...', 'সংরক্ষণ হচ্ছে...')
-                        : tr(language, 'Save Gmail SMTP Settings', 'জিমেইল SMTP সেভ করুন')}
+                        : tr(language, 'Save Brevo OTP Settings', 'ব্রেভো OTP সেভ করুন')}
                     </button>
                   </div>
                 </form>
@@ -3700,7 +3683,7 @@ export function AdminDashboard() {
                 {/* Send Test Verification Email */}
                 <form onSubmit={handleSendTestEmail} className="border border-zinc-800 bg-zinc-950 p-4 space-y-2.5">
                   <p className="text-xs font-semibold text-zinc-200">
-                    {tr(language, 'Test Gmail Verification Delivery', 'জিমেইল ভেরিফিকেশন ইমেইল টেস্ট করুন')}
+                    {tr(language, 'Test Brevo / Gmail OTP Delivery', 'ব্রেভো ইমেইল ডেলিভারি টেস্ট করুন')}
                   </p>
                   <div className="flex flex-col sm:flex-row gap-2.5">
                     <input

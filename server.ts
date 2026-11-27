@@ -661,7 +661,7 @@ app.post('/api/auth/change-password', requireAuth, (req: AuthenticatedRequest, r
   res.json({ message: 'Password updated successfully.' });
 });
 
-// ---------- ADMIN AUTHENTICATION (4-Step: Username -> Password -> Registered Gmail -> Gmail OTP Verification / Recovery) ----------
+// ---------- ADMIN AUTHENTICATION (4-Step: Username -> Password -> Registered Gmail -> Secret Number / Recovery) ----------
 const RECOVERY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 function normalizeRecoveryCode(raw: string): string {
@@ -919,6 +919,7 @@ app.post('/api/admin/auth/step3-gmail', authLimiter, async (req, res) => {
 
   let emailSent = false;
   let deliveryError: string | undefined;
+  let activeProvider = sec.emailConfig.provider;
   if (sec.emailConfig.configured) {
     const mailRes = await sendAdminVerificationEmail({
       toEmail: gmailInput,
@@ -926,6 +927,7 @@ app.post('/api/admin/auth/step3-gmail', authLimiter, async (req, res) => {
       adminUsername: row.admin_username,
     });
     emailSent = mailRes.sent;
+    activeProvider = mailRes.provider;
     if (!mailRes.sent) {
       deliveryError = mailRes.error;
       logServerError('/api/admin/auth/step3-gmail', `Email OTP delivery error: ${mailRes.error || 'unknown'}`);
@@ -940,7 +942,7 @@ app.post('/api/admin/auth/step3-gmail', authLimiter, async (req, res) => {
       jti,
       otpHash,
       resendCount: 0,
-      lastSentAt: nowSec,
+      lastSentAt: emailSent ? nowSec : 0,
     },
     600
   );
@@ -950,7 +952,7 @@ app.post('/api/admin/auth/step3-gmail', authLimiter, async (req, res) => {
     nextStep: 4,
     emailConfigured: sec.emailConfig.configured,
     emailSent,
-    emailProvider: sec.emailConfig.provider,
+    emailProvider: activeProvider,
     deliveryError,
     hasRecoveryCodes: sec.unusedRecoveryCodesCount > 0 || sec.hasEnvRecoveryKey,
     unusedRecoveryCodesCount: sec.unusedRecoveryCodesCount,
@@ -1022,15 +1024,18 @@ app.post('/api/admin/auth/step4-gmail-otp/resend', authLimiter, async (req, res)
     res.status(429).json({ error: 'Maximum code resend limit reached for this session. Restart login to try again.' });
     return;
   }
-  const elapsed = nowSec - Number(payload.lastSentAt || 0);
-  if (elapsed < 30) {
-    res.status(429).json({ error: `Please wait ${30 - elapsed}s before requesting another code.` });
-    return;
+  const lastSentAt = Number(payload.lastSentAt || 0);
+  if (lastSentAt > 0) {
+    const elapsed = nowSec - lastSentAt;
+    if (elapsed < 30) {
+      res.status(429).json({ error: `Please wait ${30 - elapsed}s before requesting another code.` });
+      return;
+    }
   }
 
   const sec = getAdminVerificationState();
   if (!sec.emailConfig.configured) {
-    res.status(400).json({ error: 'Gmail SMTP is not configured on the server yet.' });
+    res.status(400).json({ error: 'Brevo / Gmail verification email service is not configured yet.' });
     return;
   }
 
@@ -1053,8 +1058,8 @@ app.post('/api/admin/auth/step4-gmail-otp/resend', authLimiter, async (req, res)
       role: 'admin_step_4',
       jti,
       otpHash,
-      resendCount: resendCount + 1,
-      lastSentAt: nowSec,
+      resendCount: mailRes.sent ? resendCount + 1 : resendCount,
+      lastSentAt: mailRes.sent ? nowSec : 0,
     },
     600
   );
@@ -1069,7 +1074,7 @@ app.post('/api/admin/auth/step4-gmail-otp/resend', authLimiter, async (req, res)
     return;
   }
 
-  res.json({ stepToken: nextToken, emailSent: true });
+  res.json({ stepToken: nextToken, emailSent: true, emailProvider: mailRes.provider });
 });
 
 // Step 4C: Secure Alternative Recovery Method (Single-use Recovery Code or server ADMIN_RECOVERY_KEY)
@@ -1139,7 +1144,7 @@ app.post('/api/admin/auth/step4-recovery', authLimiter, (req, res) => {
   res.json({ token, role: 'admin', username: row?.admin_username || 'Robiul', expiresInSeconds: ADMIN_SESSION_TTL_SECONDS });
 });
 
-// Step 4D: One-time Recovery Initialization ONLY when email SMTP is not configured AND 0 recovery codes exist
+// Step 4D: One-time Recovery Initialization ONLY when email service is not configured AND 0 recovery codes exist
 app.post('/api/admin/auth/step4-bootstrap-recovery', authLimiter, (req, res) => {
   const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
   const password = typeof req.body.password === 'string' ? req.body.password : '';
@@ -1215,6 +1220,41 @@ app.get('/api/admin/auth/security-summary', requireAdmin, (_req, res) => {
     unusedRecoveryCodesCount: sec.unusedRecoveryCodesCount,
     hasEnvRecoveryKey: sec.hasEnvRecoveryKey,
   });
+});
+
+app.put('/api/admin/auth/brevo-config', requireAdmin, (req, res) => {
+  const currentPasscode = typeof req.body.currentPasscode === 'string' ? req.body.currentPasscode : '';
+  const brevoApiKey = typeof req.body.brevoApiKey === 'string' ? req.body.brevoApiKey.trim() : '';
+  const brevoFrom = sanitizeString(req.body.brevoFrom, 160).toLowerCase();
+
+  const row = db
+    .prepare(`SELECT admin_password_hash, admin_email_hash, brevo_api_key_enc FROM admin_config WHERE id = 1`)
+    .get() as { admin_password_hash: string; admin_email_hash: string; brevo_api_key_enc?: string } | undefined;
+
+  if (!row || !verifyAdminPasswordValue(currentPasscode, row.admin_password_hash)) {
+    res.status(401).json({ error: 'Current administrator password is incorrect.' });
+    return;
+  }
+
+  if (!brevoFrom || !brevoFrom.includes('@')) {
+    res.status(400).json({ error: 'Please enter the verified sender Gmail/email from your Brevo account.' });
+    return;
+  }
+
+  const finalKeyEnc = brevoApiKey
+    ? encryptSmtpSecret(brevoApiKey, row.admin_email_hash)
+    : row.brevo_api_key_enc || '';
+
+  if (!finalKeyEnc) {
+    res.status(400).json({ error: 'Please enter your Brevo API Key (starts with xkeysib-).' });
+    return;
+  }
+
+  db.prepare(
+    `UPDATE admin_config SET brevo_api_key_enc = ?, brevo_from = ?, updated_at = datetime('now') WHERE id = 1`
+  ).run(finalKeyEnc, brevoFrom);
+
+  res.json({ success: true, emailConfig: getEmailConfigStatus() });
 });
 
 app.put('/api/admin/auth/email-config', requireAdmin, (req, res) => {
