@@ -93,6 +93,8 @@ export function AdminDashboard() {
     envConfigured: boolean;
     needsInitialSetup: boolean;
     authSteps?: number;
+    loginMode?: 'password_gmail' | 'brevo_otp' | 'secret_code';
+    hasSecretCode?: boolean;
     emailConfigured?: boolean;
     emailProvider?: string;
     hasRecoveryCodes?: boolean;
@@ -102,11 +104,13 @@ export function AdminDashboard() {
   const [gmailInput, setGmailInput] = useState('');
   const [verifiedGmailForSession, setVerifiedGmailForSession] = useState('');
   const [otpInput, setOtpInput] = useState('');
+  const [secretCodeInput, setSecretCodeInput] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [stepToken, setStepToken] = useState('');
   const [loginStep, setLoginStep] = useState<1 | 2 | 3 | 4>(1);
   const [stepError, setStepError] = useState('');
   const [step4Info, setStep4Info] = useState<{
+    verificationType?: 'gmail_otp' | 'secret_code';
     emailConfigured: boolean;
     emailSent: boolean;
     emailProvider: string;
@@ -129,9 +133,22 @@ export function AdminDashboard() {
       maskedUser: string;
       fromEmail: string;
     };
+    loginMode?: 'password_gmail' | 'brevo_otp' | 'secret_code';
+    authSteps?: number;
+    hasSecretCode?: boolean;
     unusedRecoveryCodesCount: number;
     hasEnvRecoveryKey: boolean;
   } | null>(null);
+  const [modeForm, setModeForm] = useState<{
+    loginMode: 'password_gmail' | 'brevo_otp' | 'secret_code';
+    secretCode: string;
+    currentPasscode: string;
+  }>({
+    loginMode: 'brevo_otp',
+    secretCode: '',
+    currentPasscode: '',
+  });
+  const [modeSaving, setModeSaving] = useState(false);
   const [brevoForm, setBrevoForm] = useState({
     brevoApiKey: '',
     brevoFrom: '',
@@ -313,7 +330,12 @@ export function AdminDashboard() {
     if (an) setAnalytics(an);
     if (me?.username) setAdminDisplayName(me.username);
     if (st) setStorageStats(st);
-    if (sec) setSecuritySummary(sec);
+    if (sec) {
+      setSecuritySummary(sec);
+      if (sec.loginMode) {
+        setModeForm((prev) => ({ ...prev, loginMode: sec.loginMode }));
+      }
+    }
     setAdminProducts(pr);
     setOrders(or);
     setCustomers(cu);
@@ -346,6 +368,7 @@ export function AdminDashboard() {
     setGmailInput('');
     setVerifiedGmailForSession('');
     setOtpInput('');
+    setSecretCodeInput('');
     setResendCooldown(0);
     setStep4Info(null);
     setRecoveryMode(false);
@@ -462,13 +485,21 @@ export function AdminDashboard() {
           }
           return;
         }
+        if (data.completed && data.token) {
+          completeAdminLogin(data);
+          return;
+        }
         setStepToken(data.stepToken);
         setVerifiedGmailForSession(submittedGmail);
         setGmailInput('');
         setOtpInput('');
+        setSecretCodeInput('');
         const emailSent = Boolean(data.emailSent);
         const emailConfigured = Boolean(data.emailConfigured);
+        const verificationType: 'gmail_otp' | 'secret_code' =
+          data.verificationType === 'secret_code' ? 'secret_code' : 'gmail_otp';
         setStep4Info({
+          verificationType,
           emailConfigured,
           emailSent,
           emailProvider: data.emailProvider || 'none',
@@ -477,7 +508,9 @@ export function AdminDashboard() {
           unusedRecoveryCodesCount: Number(data.unusedRecoveryCodesCount || 0),
           hasEnvRecoveryKey: Boolean(data.hasEnvRecoveryKey),
         });
-        if (emailSent) {
+        if (verificationType === 'secret_code') {
+          setRecoveryMode(false);
+        } else if (emailSent) {
           setResendCooldown(30);
           setRecoveryMode(false);
         } else {
@@ -485,6 +518,36 @@ export function AdminDashboard() {
         }
         setLoginStep(4);
       }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleStep4SecretCodeVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stepToken || authBusy) return;
+    setAuthBusy(true);
+    setStepError('');
+    try {
+      const res = await fetch('/api/admin/auth/step4-secret-code/verify', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stepToken, secretCode: secretCodeInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg =
+          data.error || tr(language, 'Incorrect Step 4 Secret Passcode.', 'ধাপ ৪-এর সিক্রেট পাসকোড সঠিক নয়।');
+        setStepError(msg);
+        showToast(msg, 'error');
+        if (data.restart) {
+          resetLoginFlow();
+          setStepError(msg);
+        }
+        return;
+      }
+      completeAdminLogin(data);
     } finally {
       setAuthBusy(false);
     }
@@ -612,6 +675,43 @@ export function AdminDashboard() {
     }
   };
 
+  const handleSaveVerificationMode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken || modeSaving) return;
+    setModeSaving(true);
+    try {
+      const res = await fetch('/api/admin/auth/verification-mode', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({
+          loginMode: modeForm.loginMode,
+          secretCode: modeForm.secretCode.trim(),
+          currentPasscode: modeForm.currentPasscode,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || tr(language, 'Failed to update login mode', 'লগইন পদ্ধতি পরিবর্তন ব্যর্থ হয়েছে'), 'error');
+        return;
+      }
+      setModeForm((prev) => ({ ...prev, secretCode: '', currentPasscode: '' }));
+      setAuthStatus((prev) =>
+        prev
+          ? {
+              ...prev,
+              loginMode: data.loginMode,
+              authSteps: data.authSteps,
+              hasSecretCode: data.hasSecretCode,
+            }
+          : prev
+      );
+      showToast(tr(language, 'Admin login verification mode updated', 'অ্যাডমিন লগইন পদ্ধতি সফলভাবে আপডেট হয়েছে'), 'success');
+      await loadAllAdminData();
+    } finally {
+      setModeSaving(false);
+    }
+  };
+
   const handleSaveBrevoConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adminToken || brevoSaving) return;
@@ -685,12 +785,27 @@ export function AdminDashboard() {
   };
 
   if (!adminToken) {
-    const stepLabels = [
-      { step: 1, label: tr(language, 'Username', 'ইউজারনেম'), icon: UserCheck },
-      { step: 2, label: tr(language, 'Password', 'পাসওয়ার্ড'), icon: Lock },
-      { step: 3, label: tr(language, 'Gmail', 'জিমেইল'), icon: Mail },
-      { step: 4, label: tr(language, 'Gmail Verify', 'জিমেইল ভেরিফাই'), icon: ShieldCheck },
-    ] as const;
+    const totalSteps = authStatus?.loginMode === 'password_gmail' ? 3 : 4;
+    const stepLabels =
+      totalSteps === 3
+        ? ([
+            { step: 1, label: tr(language, 'Username', 'ইউজারনেম'), icon: UserCheck },
+            { step: 2, label: tr(language, 'Password', 'পাসওয়ার্ড'), icon: Lock },
+            { step: 3, label: tr(language, 'Gmail', 'জিমেইল'), icon: Mail },
+          ] as const)
+        : ([
+            { step: 1, label: tr(language, 'Username', 'ইউজারনেম'), icon: UserCheck },
+            { step: 2, label: tr(language, 'Password', 'পাসওয়ার্ড'), icon: Lock },
+            { step: 3, label: tr(language, 'Gmail', 'জিমেইল'), icon: Mail },
+            {
+              step: 4,
+              label:
+                authStatus?.loginMode === 'secret_code'
+                  ? tr(language, 'Secret Pin', 'সিক্রেট পিন')
+                  : tr(language, 'Gmail Verify', 'জিমেইল ভেরিফাই'),
+              icon: ShieldCheck,
+            },
+          ] as const);
 
     return (
       <div className="min-h-[80vh] flex items-center justify-center px-3 sm:px-4 py-8 sm:py-14 bg-zinc-950">
@@ -719,6 +834,8 @@ export function AdminDashboard() {
                     ? tr(language, 'Step 2: Admin Password', 'ধাপ ২: অ্যাডমিন পাসওয়ার্ড')
                     : loginStep === 3
                     ? tr(language, 'Step 3: Registered Gmail', 'ধাপ ৩: নিবন্ধিত জিমেইল')
+                    : step4Info?.verificationType === 'secret_code'
+                    ? tr(language, 'Step 4: Secret Passcode', 'ধাপ ৪: সিক্রেট পাসকোড')
                     : tr(language, 'Step 4: Gmail Verify', 'ধাপ ৪: জিমেইল ভেরিফাই')}
                 </h1>
               </div>
@@ -734,7 +851,7 @@ export function AdminDashboard() {
           </div>
 
           {!authStatus?.needsInitialSetup && (
-            <div className="grid grid-cols-4 gap-1.5 border border-zinc-800 bg-zinc-950 p-2">
+            <div className={`grid ${totalSteps === 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-1.5 border border-zinc-800 bg-zinc-950 p-2`}>
               {stepLabels.map(({ step, label, icon: Icon }) => {
                 const done = loginStep > step;
                 const active = loginStep === step;
@@ -751,7 +868,9 @@ export function AdminDashboard() {
                   >
                     <div className="flex items-center gap-1">
                       {done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Icon className="w-3.5 h-3.5" />}
-                      <span className="font-mono text-[10px] font-bold">{step}/4</span>
+                      <span className="font-mono text-[10px] font-bold">
+                        {step}/{totalSteps}
+                      </span>
                     </div>
                     <span className="text-[10px] font-medium mt-0.5 truncate max-w-full">{label}</span>
                   </div>
@@ -770,20 +889,38 @@ export function AdminDashboard() {
               : loginStep === 1
               ? tr(
                   language,
-                  'Step 1 of 4: Enter your registered administrator username.',
-                  'ধাপ ১/৪: আপনার নিবন্ধিত অ্যাডমিন ইউজারনেম লিখুন।'
+                  `Step 1 of ${totalSteps}: Enter your registered administrator username.`,
+                  `ধাপ ১/${totalSteps === 3 ? '৩' : '৪'}: আপনার নিবন্ধিত অ্যাডমিন ইউজারনেম লিখুন।`
                 )
               : loginStep === 2
               ? tr(
                   language,
-                  'Step 2 of 4: Enter your administrator password.',
-                  'ধাপ ২/৪: আপনার অ্যাডমিন পাসওয়ার্ড লিখুন।'
+                  `Step 2 of ${totalSteps}: Enter your administrator password.`,
+                  `ধাপ ২/${totalSteps === 3 ? '৩' : '৪'}: আপনার অ্যাডমিন পাসওয়ার্ড লিখুন।`
                 )
               : loginStep === 3
+              ? totalSteps === 3
+                ? tr(
+                    language,
+                    'Step 3 of 3: Enter your registered Gmail address to unlock the Admin Dashboard immediately.',
+                    'ধাপ ৩/৩: আপনার নিবন্ধিত জিমেইল ঠিকানা লিখুন — যাচাই হলেই সরাসরি অ্যাডমিন ড্যাশবোর্ডে প্রবেশ করবেন।'
+                  )
+                : authStatus?.loginMode === 'secret_code'
+                ? tr(
+                    language,
+                    'Step 3 of 4: Enter your registered Gmail address to continue to your Step 4 Secret Passcode.',
+                    'ধাপ ৩/৪: পরবর্তী সিক্রেট পাসকোড ধাপে যেতে আপনার নিবন্ধিত জিমেইল লিখুন।'
+                  )
+                : tr(
+                    language,
+                    'Step 3 of 4: Enter the registered Gmail address you log in with to receive your 6-digit verification code.',
+                    'ধাপ ৩/৪: আপনি যে জিমেইল দিয়ে লগইন করেন তা লিখুন — ওই জিমেইলে ৬-ডিজিট ভেরিফিকেশন কোড পাঠানো হবে।'
+                  )
+              : step4Info?.verificationType === 'secret_code'
               ? tr(
                   language,
-                  'Step 3 of 4: Enter the registered Gmail address you log in with to receive your 6-digit verification code.',
-                  'ধাপ ৩/৪: আপনি যে জিমেইল দিয়ে লগইন করেন তা লিখুন — ওই জিমেইলে ৬-ডিজিট ভেরিফিকেশন কোড পাঠানো হবে।'
+                  'Step 4 of 4: Enter your Step 4 Secret Passcode to unlock the Admin Dashboard.',
+                  'ধাপ ৪/৪: অ্যাডমিন ড্যাশবোর্ড আনলক করতে আপনার ধাপ ৪-এর সিক্রেট পাসকোড লিখুন।'
                 )
               : tr(
                   language,
@@ -913,11 +1050,23 @@ export function AdminDashboard() {
                     className="w-full bg-zinc-950 border border-zinc-700 px-4 py-3 text-white placeholder:text-zinc-500 text-sm focus:border-[#C9A227] focus:outline-none"
                   />
                   <p className="text-[11px] text-zinc-400 mt-1.5">
-                    {tr(
-                      language,
-                      'A 6-digit verification code will be sent to your registered Gmail inbox via Brevo.',
-                      'আপনার নিবন্ধিত জিমেইল ইনবক্সে ৬-ডিজিটের একটি ভেরিফিকেশন কোড পাঠানো হবে।'
-                    )}
+                    {totalSteps === 3
+                      ? tr(
+                          language,
+                          'No email code needed — once your registered Gmail matches, you will enter the dashboard directly.',
+                          'কোনো ইমেইল কোড লাগবে না — নিবন্ধিত জিমেইল মিললেই সরাসরি ড্যাশবোর্ডে প্রবেশ করবেন।'
+                        )
+                      : authStatus?.loginMode === 'secret_code'
+                      ? tr(
+                          language,
+                          'After matching your registered Gmail, enter your Step 4 Secret Passcode.',
+                          'জিমেইল মিললে পরবর্তী ধাপে আপনার সিক্রেট পাসকোড দিয়ে প্রবেশ করবেন।'
+                        )
+                      : tr(
+                          language,
+                          'A 6-digit verification code will be sent to your registered Gmail inbox via Brevo.',
+                          'আপনার নিবন্ধিত জিমেইল ইনবক্সে ৬-ডিজিটের একটি ভেরিফিকেশন কোড পাঠানো হবে।'
+                        )}
                   </p>
                 </div>
               )}
@@ -933,6 +1082,10 @@ export function AdminDashboard() {
                   ? tr(language, 'Next: Password →', 'পরবর্তী: পাসওয়ার্ড →')
                   : loginStep === 2
                   ? tr(language, 'Next: Registered Gmail →', 'পরবর্তী: নিবন্ধিত জিমেইল →')
+                  : totalSteps === 3
+                  ? tr(language, 'Verify Gmail & Enter Dashboard →', 'জিমেইল যাচাই করে প্রবেশ করুন →')
+                  : authStatus?.loginMode === 'secret_code'
+                  ? tr(language, 'Next: Secret Passcode →', 'পরবর্তী: সিক্রেট পাসকোড →')
                   : tr(language, 'Send Gmail Verification Code →', 'জিমেইলে ভেরিফিকেশন কোড পাঠান →')}
               </button>
 
@@ -949,78 +1102,47 @@ export function AdminDashboard() {
           ) : (
             <div className="space-y-4 text-xs">
               {!recoveryMode ? (
-                <div className="border border-[#C9A227]/35 bg-zinc-950 p-5 space-y-4 text-center">
-                  <div className="w-16 h-16 mx-auto rounded-full bg-[#C9A227]/15 border border-[#C9A227]/40 flex items-center justify-center text-[#E4C76B]">
-                    <Mail className="w-8 h-8" />
-                  </div>
-
-                  <div className="space-y-1">
-                    <h2 className="text-sm font-semibold text-white">
-                      {tr(language, 'Enter 6-Digit Gmail Verification Code', '৬-ডিজিট জিমেইল ভেরিফিকেশন কোড দিন')}
-                    </h2>
-                    <p className="text-[11px] text-zinc-400 leading-relaxed">
-                      {step4Info?.emailSent
-                        ? tr(
-                            language,
-                            'We sent a 6-digit verification code to your registered Gmail inbox. Valid for 10 minutes.',
-                            'আপনার নিবন্ধিত জিমেইল ইনবক্সে ৬-ডিজিটের একটি ভেরিফিকেশন কোড পাঠানো হয়েছে। কোডটি ১০ মিনিটের জন্য কার্যকর থাকবে।'
-                          )
-                        : step4Info?.emailConfigured
-                        ? tr(
-                            language,
-                            `Email delivery reported an error (${step4Info.deliveryError || 'Mail error'}). Click Resend or use a recovery code below.`,
-                            `ইমেইল পাঠাতে সমস্যা হয়েছে (${step4Info.deliveryError || 'Mail error'})। আবার পাঠাতে ক্লিক করুন অথবা রিকভারি কোড ব্যবহার করুন।`
-                          )
-                        : tr(
-                            language,
-                            'Brevo API Key is not configured yet. Use a Backup Recovery Code below to enter Settings and add your Brevo API Key.',
-                            'ব্রেভো API Key এখনো সেট করা হয়নি। নিচের বিকল্প রিকভারি কোড দিয়ে প্রবেশ করে Settings থেকে Brevo API Key সেট করুন।'
-                          )}
-                    </p>
-                  </div>
-
-                  <form onSubmit={handleStep4OtpVerify} className="space-y-3 text-left">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]{6}"
-                      maxLength={6}
-                      required
-                      autoFocus
-                      value={otpInput}
-                      onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder={tr(language, 'Enter 6-digit Gmail OTP', '৬-ডিজিট কোড লিখুন (যেমন: 123456)')}
-                      className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-center text-lg font-mono tracking-[0.35em] text-[#E4C76B] placeholder:text-zinc-500 placeholder:text-xs placeholder:tracking-normal focus:border-[#C9A227] focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={authBusy || otpInput.length !== 6}
-                      className="w-full py-3.5 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black font-semibold flex items-center justify-center gap-2 transition-colors"
-                    >
-                      <ShieldCheck className="w-4 h-4" />
-                      <span>
-                        {authBusy
-                          ? tr(language, 'Verifying Code...', 'কোড যাচাই হচ্ছে...')
-                          : tr(language, 'Verify Gmail Code & Enter Dashboard', 'জিমেইল কোড যাচাই করে প্রবেশ করুন')}
-                      </span>
-                    </button>
-                  </form>
-
-                  <div className="flex flex-col gap-2">
-                    <button
-                      type="button"
-                      disabled={authBusy || resendCooldown > 0 || !verifiedGmailForSession}
-                      onClick={() => void handleStep4ResendOtp()}
-                      className="w-full py-2 border border-zinc-700 hover:border-[#C9A227] disabled:opacity-50 text-zinc-200 font-medium flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>
-                        {resendCooldown > 0
-                          ? tr(language, `Resend Code in ${resendCooldown}s`, `পুনরায় কোড পাঠান (${resendCooldown} সে.)`)
-                          : tr(language, 'Resend Verification Code to Gmail', 'জিমেইলে আবার ভেরিফিকেশন কোড পাঠান')}
-                      </span>
-                    </button>
-
+                step4Info?.verificationType === 'secret_code' ? (
+                  <div className="border border-[#C9A227]/35 bg-zinc-950 p-5 space-y-4 text-center">
+                    <div className="w-16 h-16 mx-auto rounded-full bg-[#C9A227]/15 border border-[#C9A227]/40 flex items-center justify-center text-[#E4C76B]">
+                      <KeyRound className="w-8 h-8" />
+                    </div>
+                    <div className="space-y-1">
+                      <h2 className="text-sm font-semibold text-white">
+                        {tr(language, 'Enter Step 4 Secret Passcode', 'ধাপ ৪-এর সিক্রেট পাসকোড দিন')}
+                      </h2>
+                      <p className="text-[11px] text-zinc-400 leading-relaxed">
+                        {tr(
+                          language,
+                          'Enter your private Step 4 Secret Passcode to unlock the Admin Dashboard.',
+                          'অ্যাডমিন ড্যাশবোর্ড আনলক করতে আপনার নির্ধারিত সিক্রেট পাসকোডটি লিখুন।'
+                        )}
+                      </p>
+                    </div>
+                    <form onSubmit={handleStep4SecretCodeVerify} className="space-y-3 text-left">
+                      <input
+                        type="password"
+                        required
+                        autoFocus
+                        minLength={4}
+                        value={secretCodeInput}
+                        onChange={(e) => setSecretCodeInput(e.target.value)}
+                        placeholder={tr(language, 'Enter Secret Passcode', 'সিক্রেট পাসকোড লিখুন')}
+                        className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-center text-base font-mono text-[#E4C76B] placeholder:text-zinc-500 placeholder:text-xs focus:border-[#C9A227] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={authBusy || secretCodeInput.trim().length < 4}
+                        className="w-full py-3.5 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black font-semibold flex items-center justify-center gap-2 transition-colors"
+                      >
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>
+                          {authBusy
+                            ? tr(language, 'Verifying...', 'যাচাই হচ্ছে...')
+                            : tr(language, 'Unlock Admin Dashboard', 'অ্যাডমিন ড্যাশবোর্ড খুলুন')}
+                        </span>
+                      </button>
+                    </form>
                     <button
                       type="button"
                       onClick={() => {
@@ -1029,14 +1151,99 @@ export function AdminDashboard() {
                       }}
                       className="w-full py-2 border border-zinc-800 hover:border-[#C9A227] text-zinc-400 hover:text-[#E4C76B] font-medium transition-colors"
                     >
-                      {tr(
-                        language,
-                        'Didn’t receive Gmail code? Use Backup Recovery Code',
-                        'জিমেইল কোড না পেলে বিকল্প রিকভারি কোড ব্যবহার করুন'
-                      )}
+                      {tr(language, 'Use Backup Recovery Code', 'বিকল্প রিকভারি কোড ব্যবহার করুন')}
                     </button>
                   </div>
-                </div>
+                ) : (
+                  <div className="border border-[#C9A227]/35 bg-zinc-950 p-5 space-y-4 text-center">
+                    <div className="w-16 h-16 mx-auto rounded-full bg-[#C9A227]/15 border border-[#C9A227]/40 flex items-center justify-center text-[#E4C76B]">
+                      <Mail className="w-8 h-8" />
+                    </div>
+
+                    <div className="space-y-1">
+                      <h2 className="text-sm font-semibold text-white">
+                        {tr(language, 'Enter 6-Digit Gmail Verification Code', '৬-ডিজিট জিমেইল ভেরিফিকেশন কোড দিন')}
+                      </h2>
+                      <p className="text-[11px] text-zinc-400 leading-relaxed">
+                        {step4Info?.emailSent
+                          ? tr(
+                              language,
+                              'We sent a 6-digit verification code to your registered Gmail inbox. Valid for 10 minutes.',
+                              'আপনার নিবন্ধিত জিমেইল ইনবক্সে ৬-ডিজিটের একটি ভেরিফিকেশন কোড পাঠানো হয়েছে। কোডটি ১০ মিনিটের জন্য কার্যকর থাকবে।'
+                            )
+                          : step4Info?.emailConfigured
+                          ? tr(
+                              language,
+                              `Email delivery reported an error (${step4Info.deliveryError || 'Mail error'}). Click Resend or use a recovery code below.`,
+                              `ইমেইল পাঠাতে সমস্যা হয়েছে (${step4Info.deliveryError || 'Mail error'})। আবার পাঠাতে ক্লিক করুন অথবা রিকভারি কোড ব্যবহার করুন।`
+                            )
+                          : tr(
+                              language,
+                              'Brevo API Key is not configured yet. Use a Backup Recovery Code below to enter Settings and add your Brevo API Key.',
+                              'ব্রেভো API Key এখনো সেট করা হয়নি। নিচের বিকল্প রিকভারি কোড দিয়ে প্রবেশ করে Settings থেকে Brevo API Key সেট করুন।'
+                            )}
+                      </p>
+                    </div>
+
+                    <form onSubmit={handleStep4OtpVerify} className="space-y-3 text-left">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]{6}"
+                        maxLength={6}
+                        required
+                        autoFocus
+                        value={otpInput}
+                        onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder={tr(language, 'Enter 6-digit Gmail OTP', '৬-ডিজিট কোড লিখুন (যেমন: 123456)')}
+                        className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-center text-lg font-mono tracking-[0.35em] text-[#E4C76B] placeholder:text-zinc-500 placeholder:text-xs placeholder:tracking-normal focus:border-[#C9A227] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={authBusy || otpInput.length !== 6}
+                        className="w-full py-3.5 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black font-semibold flex items-center justify-center gap-2 transition-colors"
+                      >
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>
+                          {authBusy
+                            ? tr(language, 'Verifying Code...', 'কোড যাচাই হচ্ছে...')
+                            : tr(language, 'Verify Gmail Code & Enter Dashboard', 'জিমেইল কোড যাচাই করে প্রবেশ করুন')}
+                        </span>
+                      </button>
+                    </form>
+
+                    <div className="flex flex-col gap-2">
+                      <button
+                        type="button"
+                        disabled={authBusy || resendCooldown > 0 || !verifiedGmailForSession}
+                        onClick={() => void handleStep4ResendOtp()}
+                        className="w-full py-2 border border-zinc-700 hover:border-[#C9A227] disabled:opacity-50 text-zinc-200 font-medium flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>
+                          {resendCooldown > 0
+                            ? tr(language, `Resend Code in ${resendCooldown}s`, `পুনরায় কোড পাঠান (${resendCooldown} সে.)`)
+                            : tr(language, 'Resend Verification Code to Gmail', 'জিমেইলে আবার ভেরিফিকেশন কোড পাঠান')}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStepError('');
+                          setRecoveryMode(true);
+                        }}
+                        className="w-full py-2 border border-zinc-800 hover:border-[#C9A227] text-zinc-400 hover:text-[#E4C76B] font-medium transition-colors"
+                      >
+                        {tr(
+                          language,
+                          'Didn’t receive Gmail code? Use Backup Recovery Code',
+                          'জিমেইল কোড না পেলে বিকল্প রিকভারি কোড ব্যবহার করুন'
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )
               ) : (
                 <div className="border border-zinc-700 bg-zinc-950 p-5 space-y-4">
                   <div>
@@ -3563,29 +3770,36 @@ export function AdminDashboard() {
                 </button>
               </form>
 
-              {/* Step 4 Brevo Gmail OTP Delivery & Backup Recovery Codes Management */}
+              {/* Admin Login Verification Mode & Brevo Gmail OTP Management */}
               <div className="bg-zinc-900 border border-[#C9A227]/35 p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2 text-[#C9A227]">
-                      <Mail className="w-5 h-5" />
+                      <ShieldCheck className="w-5 h-5" />
                       <h3 className="text-sm font-semibold text-white">
                         {tr(
                           language,
-                          'Brevo Gmail OTP Verification Service & Backup Recovery (Step 4 Security)',
-                          'ব্রেভো (Brevo) জিমেইল ওটিপি ও রিকভারি কোড (ধাপ ৪ নিরাপত্তা)'
+                          'Admin Login Verification Mode & Brevo OTP Security',
+                          'অ্যাডমিন লগইন পদ্ধতি ও ব্রেভো (Brevo) ওটিপি নিরাপত্তা'
                         )}
                       </h3>
                     </div>
                     <p className="text-xs text-zinc-400 mt-1">
                       {tr(
                         language,
-                        'Connect your free Brevo account (API Key + Verified Sender Gmail) so Step 4 sends a live 6-digit OTP code over HTTPS (works smoothly on Render Free Tier).',
-                        'ফ্রি Brevo অ্যাকাউন্টের API Key ও ভেরিফাই করা প্রেরক জিমেইল যুক্ত করুন — তাহলে Render ফ্রি সার্ভারেও প্রতিটি লগইনে ৬-ডিজিট OTP কোড যাবে।'
+                        'Choose how Admin Login verifies you: 3-step Password + Registered Gmail (instant, no email delay), 4-step Custom Secret Passcode, or 4-step Brevo 6-digit Gmail OTP.',
+                        'আপনার অ্যাডমিন লগইন পদ্ধতি বেছে নিন: পাসওয়ার্ড + জিমেইলে সরাসরি লগইন (৩ ধাপ, কোনো ইমেইল কোড ছাড়াই), কাস্টম সিক্রেট পাসকোড (৪ ধাপ), অথবা Brevo ৬-ডিজিট জিমেইল ওটিপি (৪ ধাপ)।'
                       )}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-mono px-2.5 py-1 border border-[#C9A227]/50 bg-[#C9A227]/10 text-[#E4C76B]">
+                      {securitySummary?.loginMode === 'brevo_otp'
+                        ? tr(language, 'Mode: 4-Step Brevo OTP', 'মোড: ৪-ধাপ Brevo ওটিপি')
+                        : securitySummary?.loginMode === 'secret_code'
+                        ? tr(language, 'Mode: 4-Step Secret Pin', 'মোড: ৪-ধাপ সিক্রেট পিন')
+                        : tr(language, 'Mode: 3-Step Password + Gmail', 'মোড: ৩-ধাপ পাসওয়ার্ড + জিমেইল')}
+                    </span>
                     <span
                       className={`text-[11px] font-mono px-2.5 py-1 border ${
                         securitySummary?.emailConfig?.configured
@@ -3607,6 +3821,80 @@ export function AdminDashboard() {
                     </span>
                   </div>
                 </div>
+
+                {/* Switch Login Verification Mode */}
+                <form onSubmit={handleSaveVerificationMode} className="border border-zinc-800 bg-zinc-950 p-4 space-y-3" autoComplete="off">
+                  <p className="text-xs font-semibold text-zinc-200">
+                    {tr(language, 'Select Active Admin Login Mode', 'অ্যাডমিন লগইন পদ্ধতি নির্বাচন করুন')}
+                  </p>
+                  <div className="grid sm:grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <label className="block text-zinc-300 font-medium mb-1">
+                        {tr(language, 'Login Verification Mode *', 'লগইন পদ্ধতি *')}
+                      </label>
+                      <select
+                        value={modeForm.loginMode}
+                        onChange={(e) =>
+                          setModeForm({
+                            ...modeForm,
+                            loginMode: e.target.value as 'password_gmail' | 'brevo_otp' | 'secret_code',
+                          })
+                        }
+                        className="w-full border border-zinc-700 bg-zinc-900 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                      >
+                        <option value="password_gmail" className="bg-zinc-950 text-white">
+                          {tr(language, 'Password + Registered Gmail (3 Steps, No Email OTP)', 'পাসওয়ার্ড + জিমেইল (৩ ধাপ, ইমেইল কোড ছাড়া)')}
+                        </option>
+                        <option value="secret_code" className="bg-zinc-950 text-white">
+                          {tr(language, '4-Step Custom Secret Passcode', '৪ ধাপ কাস্টম সিক্রেট পাসকোড')}
+                        </option>
+                        <option value="brevo_otp" className="bg-zinc-950 text-white">
+                          {tr(language, '4-Step Brevo 6-Digit Gmail OTP', '৪ ধাপ Brevo ৬-ডিজিট জিমেইল ওটিপি')}
+                        </option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-zinc-300 font-medium mb-1">
+                        {tr(language, 'Step 4 Secret Passcode (if Secret Mode)', 'ধাপ ৪ সিক্রেট পাসকোড (প্রয়োজনে)')}
+                      </label>
+                      <input
+                        type="password"
+                        value={modeForm.secretCode}
+                        onChange={(e) => setModeForm({ ...modeForm, secretCode: e.target.value })}
+                        placeholder={
+                          securitySummary?.hasSecretCode
+                            ? tr(language, 'Leave blank to keep saved passcode', 'আগের কোড রাখতে খালি রাখুন')
+                            : tr(language, 'Min 4 chars (required for Secret Mode)', 'কমপক্ষে ৪ অক্ষর লিখুন')
+                        }
+                        className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-zinc-300 font-medium mb-1">
+                        {tr(language, 'Confirm Current Admin Password *', 'বর্তমান অ্যাডমিন পাসওয়ার্ড *')}
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        value={modeForm.currentPasscode}
+                        onChange={(e) => setModeForm({ ...modeForm, currentPasscode: e.target.value })}
+                        placeholder={tr(language, 'Required to update mode', 'আপডেট করতে পাসওয়ার্ড দিন')}
+                        className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={modeSaving}
+                      className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] disabled:opacity-50 text-black text-xs font-semibold transition-colors"
+                    >
+                      {modeSaving
+                        ? tr(language, 'Saving Mode...', 'সংরক্ষণ হচ্ছে...')
+                        : tr(language, 'Save Login Mode', 'লগইন পদ্ধতি সেভ করুন')}
+                    </button>
+                  </div>
+                </form>
 
                 {/* Configure Brevo HTTPS API */}
                 <form onSubmit={handleSaveBrevoConfig} className="border border-zinc-800 bg-zinc-950 p-4 space-y-3" autoComplete="off">
@@ -3736,7 +4024,7 @@ export function AdminDashboard() {
               <div className="bg-zinc-900 text-white border border-[#C9A227]/35 p-6 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <img
-                    src="/icon.svg"
+                    src="/pwa-192x192.png"
                     alt="SHOPNEXA ROBI HUB App Icon"
                     className="w-14 h-14 rounded-2xl border border-[#C9A227]/40 shadow-lg shrink-0 object-cover"
                   />

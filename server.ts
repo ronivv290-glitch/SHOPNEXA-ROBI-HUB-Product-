@@ -685,13 +685,31 @@ function generateAndStoreRecoveryCodes(count = 8): string[] {
   return plainCodes;
 }
 
+type LoginVerificationMode = 'password_gmail' | 'brevo_otp' | 'secret_code';
+
+function normalizeLoginVerificationMode(raw?: string | null): LoginVerificationMode {
+  if (raw === 'password_gmail') return 'password_gmail';
+  if (raw === 'secret_code') return 'secret_code';
+  return 'brevo_otp';
+}
+
 function getAdminVerificationState() {
   const recoveryRow = db
     .prepare(`SELECT COUNT(*) AS cnt FROM admin_recovery_codes WHERE used_at IS NULL`)
     .get() as { cnt: number } | undefined;
+  const cfgRow = db
+    .prepare(`SELECT login_verification_mode, admin_secret_number_hash FROM admin_config WHERE id = 1`)
+    .get() as { login_verification_mode?: string; admin_secret_number_hash?: string } | undefined;
   const emailConfig = getEmailConfigStatus();
+  const loginMode = normalizeLoginVerificationMode(cfgRow?.login_verification_mode);
+  const hasSecretCode = Boolean(cfgRow?.admin_secret_number_hash?.trim());
+  const effectiveMode: LoginVerificationMode =
+    loginMode === 'secret_code' && !hasSecretCode ? 'brevo_otp' : loginMode;
   return {
     emailConfig,
+    loginMode: effectiveMode,
+    authSteps: effectiveMode === 'password_gmail' ? 3 : 4,
+    hasSecretCode,
     unusedRecoveryCodesCount: Number(recoveryRow?.cnt || 0),
     hasEnvRecoveryKey: Boolean(process.env.ADMIN_RECOVERY_KEY?.trim()),
   };
@@ -716,7 +734,9 @@ app.get('/api/admin/auth/status', (_req, res) => {
   res.json({
     envConfigured: Boolean(envPass),
     needsInitialSetup: !envPass && (!row || row.setup_completed !== 1),
-    authSteps: 4,
+    authSteps: sec.authSteps,
+    loginMode: sec.loginMode,
+    hasSecretCode: sec.hasSecretCode,
     emailConfigured: sec.emailConfig.configured,
     emailProvider: sec.emailConfig.provider,
     hasRecoveryCodes: sec.unusedRecoveryCodesCount > 0 || sec.hasEnvRecoveryKey,
@@ -912,6 +932,43 @@ app.post('/api/admin/auth/step3-gmail', authLimiter, async (req, res) => {
   }
 
   const sec = getAdminVerificationState();
+  if (sec.loginMode === 'password_gmail') {
+    const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' }, ADMIN_SESSION_TTL_SECONDS);
+    setAdminSessionCookie(req, res, token);
+    res.json({
+      completed: true,
+      token,
+      role: 'admin',
+      username: row.admin_username || 'Robiul',
+      expiresInSeconds: ADMIN_SESSION_TTL_SECONDS,
+    });
+    return;
+  }
+
+  if (sec.loginMode === 'secret_code') {
+    const step4Token = signToken(
+      {
+        userId: 0,
+        email: 'admin-step4',
+        role: 'admin_step_4_secret',
+        jti: crypto.randomBytes(12).toString('hex'),
+      },
+      600
+    );
+    res.json({
+      stepToken: step4Token,
+      nextStep: 4,
+      verificationType: 'secret_code',
+      emailConfigured: sec.emailConfig.configured,
+      emailSent: false,
+      emailProvider: sec.emailConfig.provider,
+      hasRecoveryCodes: sec.unusedRecoveryCodesCount > 0 || sec.hasEnvRecoveryKey,
+      unusedRecoveryCodesCount: sec.unusedRecoveryCodesCount,
+      hasEnvRecoveryKey: sec.hasEnvRecoveryKey,
+    });
+    return;
+  }
+
   const otpCode = String(crypto.randomInt(100000, 1000000));
   const jti = crypto.randomBytes(12).toString('hex');
   const otpHash = hashChallengeOtp(jti, otpCode);
@@ -950,6 +1007,7 @@ app.post('/api/admin/auth/step3-gmail', authLimiter, async (req, res) => {
   res.json({
     stepToken: step4Token,
     nextStep: 4,
+    verificationType: 'gmail_otp',
     emailConfigured: sec.emailConfig.configured,
     emailSent,
     emailProvider: activeProvider,
@@ -1075,6 +1133,45 @@ app.post('/api/admin/auth/step4-gmail-otp/resend', authLimiter, async (req, res)
   }
 
   res.json({ stepToken: nextToken, emailSent: true, emailProvider: mailRes.provider });
+});
+
+// Step 4D: Verify Custom Step-4 Secret Passcode
+app.post('/api/admin/auth/step4-secret-code/verify', authLimiter, (req, res) => {
+  const stepToken = typeof req.body.stepToken === 'string' ? req.body.stepToken.trim() : '';
+  const secretCode = typeof req.body.secretCode === 'string' ? req.body.secretCode.trim() : '';
+
+  const payload = verifyToken(stepToken);
+  if (!payload || payload.role !== 'admin_step_4_secret' || isChallengeTokenBurned(stepToken)) {
+    res.status(401).json({ restart: true, error: 'Verification session expired. Please sign in again.' });
+    return;
+  }
+
+  if (secretCode.length < 4) {
+    res.status(400).json({ error: 'Please enter your Step 4 Secret Passcode.' });
+    return;
+  }
+
+  const row = db
+    .prepare(`SELECT admin_username, admin_secret_number_hash FROM admin_config WHERE id = 1`)
+    .get() as { admin_username: string; admin_secret_number_hash?: string } | undefined;
+
+  if (!row?.admin_secret_number_hash || !verifyPassword(secretCode, row.admin_secret_number_hash)) {
+    const locked = recordStepFailureAndCheckBurn(payload.jti, stepToken, payload.exp);
+    res.status(401).json({
+      restart: locked,
+      error: locked
+        ? 'Too many incorrect secret passcode attempts. Please start again from Step 1.'
+        : 'Incorrect Step 4 Secret Passcode. Please try again.',
+    });
+    return;
+  }
+
+  burnChallengeToken(stepToken, payload.exp);
+  if (payload.jti) stepAttemptFailures.delete(payload.jti);
+
+  const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' }, ADMIN_SESSION_TTL_SECONDS);
+  setAdminSessionCookie(req, res, token);
+  res.json({ token, role: 'admin', username: row.admin_username || 'Robiul', expiresInSeconds: ADMIN_SESSION_TTL_SECONDS });
 });
 
 // Step 4C: Secure Alternative Recovery Method (Single-use Recovery Code or server ADMIN_RECOVERY_KEY)
@@ -1217,8 +1314,62 @@ app.get('/api/admin/auth/security-summary', requireAdmin, (_req, res) => {
   const sec = getAdminVerificationState();
   res.json({
     emailConfig: sec.emailConfig,
+    loginMode: sec.loginMode,
+    authSteps: sec.authSteps,
+    hasSecretCode: sec.hasSecretCode,
     unusedRecoveryCodesCount: sec.unusedRecoveryCodesCount,
     hasEnvRecoveryKey: sec.hasEnvRecoveryKey,
+  });
+});
+
+app.put('/api/admin/auth/verification-mode', requireAdmin, (req, res) => {
+  const currentPasscode = typeof req.body.currentPasscode === 'string' ? req.body.currentPasscode : '';
+  const requestedMode = typeof req.body.loginMode === 'string' ? req.body.loginMode.trim() : '';
+  const secretCode = typeof req.body.secretCode === 'string' ? req.body.secretCode.trim() : '';
+
+  const row = db
+    .prepare(`SELECT admin_password_hash, admin_secret_number_hash FROM admin_config WHERE id = 1`)
+    .get() as { admin_password_hash: string; admin_secret_number_hash?: string } | undefined;
+
+  if (!row || !verifyAdminPasswordValue(currentPasscode, row.admin_password_hash)) {
+    res.status(401).json({ error: 'Current administrator password is incorrect.' });
+    return;
+  }
+
+  if (requestedMode !== 'password_gmail' && requestedMode !== 'brevo_otp' && requestedMode !== 'secret_code') {
+    res.status(400).json({ error: 'Invalid login verification mode.' });
+    return;
+  }
+
+  if (requestedMode === 'brevo_otp' && !getEmailConfigStatus().configured) {
+    res.status(400).json({ error: 'Please save your Brevo API Key and Verified Sender Gmail first before enabling Gmail OTP.' });
+    return;
+  }
+
+  let nextSecretHash = row.admin_secret_number_hash || '';
+  if (secretCode) {
+    if (secretCode.length < 4) {
+      res.status(400).json({ error: 'Secret Passcode must be at least 4 characters.' });
+      return;
+    }
+    nextSecretHash = hashPassword(secretCode);
+  }
+
+  if (requestedMode === 'secret_code' && !nextSecretHash) {
+    res.status(400).json({ error: 'Please enter a Step 4 Secret Passcode (at least 4 characters).' });
+    return;
+  }
+
+  db.prepare(
+    `UPDATE admin_config SET login_verification_mode = ?, admin_secret_number_hash = ?, updated_at = datetime('now') WHERE id = 1`
+  ).run(requestedMode, nextSecretHash);
+
+  const sec = getAdminVerificationState();
+  res.json({
+    success: true,
+    loginMode: sec.loginMode,
+    authSteps: sec.authSteps,
+    hasSecretCode: sec.hasSecretCode,
   });
 });
 

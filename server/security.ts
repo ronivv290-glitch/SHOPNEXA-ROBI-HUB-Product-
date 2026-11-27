@@ -28,7 +28,8 @@ export type AppTokenRole =
   | 'admin_mfa_pending'
   | 'admin_step_2'
   | 'admin_step_3'
-  | 'admin_step_4';
+  | 'admin_step_4'
+  | 'admin_step_4_secret';
 
 export interface TokenPayload {
   userId: number;

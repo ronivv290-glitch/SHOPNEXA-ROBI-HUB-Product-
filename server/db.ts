@@ -558,6 +558,9 @@ export function initDatabase(): void {
   if (!cols.some((c) => c.name === 'brevo_from')) {
     db.exec(`ALTER TABLE admin_config ADD COLUMN brevo_from TEXT NOT NULL DEFAULT ''`);
   }
+  if (!cols.some((c) => c.name === 'login_verification_mode')) {
+    db.exec(`ALTER TABLE admin_config ADD COLUMN login_verification_mode TEXT NOT NULL DEFAULT 'brevo_otp'`);
+  }
 
   const prodCols = db.prepare(`PRAGMA table_info(products)`).all() as Array<{ name: string }>;
   if (!prodCols.some((c) => c.name === 'request_id')) {
