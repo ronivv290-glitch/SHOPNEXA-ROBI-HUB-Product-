@@ -65,21 +65,6 @@ function maskEmailAddress(email: string): string {
 }
 
 function resolveMailTransport(): ResolvedMailTransport {
-  const resendKey = process.env.RESEND_API_KEY?.trim() || '';
-  if (resendKey) {
-    const from = process.env.SMTP_FROM?.trim() || process.env.RESEND_FROM?.trim() || 'SHOPNEXA ROBI HUB <onboarding@resend.dev>';
-    return {
-      provider: 'resend',
-      source: 'env',
-      resendApiKey: resendKey,
-      host: 'api.resend.com',
-      port: 443,
-      user: 'resend',
-      pass: resendKey,
-      from,
-    };
-  }
-
   const envUser = process.env.SMTP_USER?.trim() || '';
   const envPass = process.env.SMTP_PASS?.trim() || '';
   if (envUser && envPass) {
@@ -131,6 +116,21 @@ function resolveMailTransport(): ResolvedMailTransport {
         from,
       };
     }
+  }
+
+  const resendKey = process.env.RESEND_API_KEY?.trim() || '';
+  if (resendKey) {
+    const from = process.env.SMTP_FROM?.trim() || process.env.RESEND_FROM?.trim() || 'SHOPNEXA ROBI HUB <onboarding@resend.dev>';
+    return {
+      provider: 'resend',
+      source: 'env',
+      resendApiKey: resendKey,
+      host: 'api.resend.com',
+      port: 443,
+      user: 'resend',
+      pass: resendKey,
+      from,
+    };
   }
 
   return {

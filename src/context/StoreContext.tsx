@@ -279,6 +279,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     void refreshStore();
+    fetch('/api/admin/auth/session', { credentials: 'include', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.authenticated && typeof data.token === 'string' && data.token) {
+          setAdminToken(data.token);
+        }
+      })
+      .catch(() => {});
   }, [refreshStore]);
 
   useEffect(() => {
@@ -359,6 +367,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setAdminToken(token);
   }, []);
 
+  useEffect(() => {
+    if (!adminToken) return;
+    let remainingMs = 5 * 60 * 60 * 1000;
+    try {
+      const [encoded] = adminToken.split('.');
+      if (encoded) {
+        const b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+        const payload = JSON.parse(atob(b64)) as { exp?: number };
+        if (typeof payload.exp === 'number') {
+          remainingMs = payload.exp * 1000 - Date.now();
+        }
+      }
+    } catch {
+      // fall back to 5-hour timer
+    }
+    if (remainingMs <= 0) {
+      setAdminToken(null);
+      showToast(
+        tr(language, 'Your 5-hour admin session expired. Please sign in again.', 'আপনার ৫ ঘণ্টার অ্যাডমিন লগইন মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।'),
+        'info'
+      );
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAdminToken(null);
+      showToast(
+        tr(language, 'Your 5-hour admin session expired. Please sign in again.', 'আপনার ৫ ঘণ্টার অ্যাডমিন লগইন মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।'),
+        'info'
+      );
+    }, remainingMs);
+    return () => window.clearTimeout(timer);
+  }, [adminToken, language, showToast]);
+
   const logoutCustomer = useCallback(() => {
     setAuthToken(null);
     setUser(null);
@@ -370,12 +411,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const logoutAdmin = useCallback(() => {
     const tokenToRevoke = adminToken;
     setAdminToken(null);
-    if (tokenToRevoke) {
-      void fetch('/api/admin/auth/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${tokenToRevoke}` },
-      }).catch(() => {});
-    }
+    void fetch('/api/admin/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: tokenToRevoke ? { Authorization: `Bearer ${tokenToRevoke}` } : undefined,
+    }).catch(() => {});
     showToast(tr(language, 'Signed out of Admin Console', 'অ্যাডমিন কনসোল থেকে সাইন আউট হয়েছে'), 'info');
   }, [adminToken, language, showToast]);
 

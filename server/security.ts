@@ -133,9 +133,83 @@ export function sanitizeString(val: unknown, maxLen = 2000): string {
   return val.trim().slice(0, maxLen);
 }
 
+export const ADMIN_SESSION_TTL_SECONDS = 5 * 60 * 60; // 5 hours
+export const ADMIN_COOKIE_NAME = 'shopnexa_admin_session';
+
+function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (key) {
+      try {
+        out[key] = decodeURIComponent(val);
+      } catch {
+        out[key] = val;
+      }
+    }
+  }
+  return out;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  if (req.secure) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
+
+export function setAdminSessionCookie(req: Request, res: Response, token: string): void {
+  const https = isHttpsRequest(req);
+  const parts = [
+    `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    `Max-Age=${ADMIN_SESSION_TTL_SECONDS}`,
+    https ? 'Secure' : '',
+    https ? 'SameSite=None' : 'SameSite=Lax',
+    https ? 'Partitioned' : '',
+  ].filter(Boolean);
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+export function clearAdminSessionCookie(req: Request, res: Response): void {
+  const https = isHttpsRequest(req);
+  const parts = [
+    `${ADMIN_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'Max-Age=0',
+    https ? 'Secure' : '',
+    https ? 'SameSite=None' : 'SameSite=Lax',
+    https ? 'Partitioned' : '',
+  ].filter(Boolean);
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function isCookieMutationAuthorized(req: Request): boolean {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return true;
+  if (req.headers['x-requested-with']) return true;
+  const origin = String(req.headers.origin || '').trim();
+  if (!origin) return false;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    return Boolean(expectedHost) && originHost === expectedHost;
+  } catch {
+    return false;
+  }
+}
+
 export interface AuthenticatedRequest extends Request {
   auth?: TokenPayload;
   rawToken?: string;
+  authSource?: 'header' | 'cookie';
 }
 
 export function attachOptionalAuth(req: AuthenticatedRequest, _res: Response, next: NextFunction): void {
@@ -146,6 +220,20 @@ export function attachOptionalAuth(req: AuthenticatedRequest, _res: Response, ne
     if (verified) {
       req.auth = verified;
       req.rawToken = token;
+      req.authSource = 'header';
+    }
+    next();
+    return;
+  }
+
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[ADMIN_COOKIE_NAME];
+  if (cookieToken) {
+    const verified = verifyToken(cookieToken);
+    if (verified && verified.role === 'admin') {
+      req.auth = verified;
+      req.rawToken = cookieToken;
+      req.authSource = 'cookie';
     }
   }
   next();
@@ -156,6 +244,10 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
     res.status(401).json({ error: 'Authentication required' });
     return;
   }
+  if (req.authSource === 'cookie' && !isCookieMutationAuthorized(req)) {
+    res.status(403).json({ error: 'Cross-origin mutation blocked' });
+    return;
+  }
   next();
 }
 
@@ -164,5 +256,10 @@ export function requireAdmin(req: AuthenticatedRequest, res: Response, next: Nex
     res.status(403).json({ error: 'Administrator privileges required' });
     return;
   }
+  if (req.authSource === 'cookie' && !isCookieMutationAuthorized(req)) {
+    res.status(403).json({ error: 'Cross-origin mutation blocked' });
+    return;
+  }
   next();
 }
+

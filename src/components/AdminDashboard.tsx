@@ -383,6 +383,7 @@ export function AdminDashboard() {
       if (authStatus?.needsInitialSetup) {
         const res = await fetch('/api/admin/auth/setup', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username: adminUsername.trim(), passcode, gmail: gmailInput.trim() }),
         });
@@ -500,6 +501,7 @@ export function AdminDashboard() {
     try {
       const res = await fetch('/api/admin/auth/step4-gmail-otp/verify', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stepToken, otp: otpInput.trim() }),
       });
@@ -562,6 +564,7 @@ export function AdminDashboard() {
     try {
       const res = await fetch('/api/admin/auth/step4-recovery', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stepToken, recoveryCode: recoveryCodeInput.trim() }),
       });
@@ -591,6 +594,7 @@ export function AdminDashboard() {
     try {
       const res = await fetch('/api/admin/auth/step4-bootstrap-recovery', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stepToken, password: bootstrapConfirmPassword }),
       });

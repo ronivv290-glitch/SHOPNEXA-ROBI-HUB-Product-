@@ -46,6 +46,9 @@ import {
   revokeToken,
   hashChallengeOtp,
   verifyChallengeOtp,
+  ADMIN_SESSION_TTL_SECONDS,
+  setAdminSessionCookie,
+  clearAdminSessionCookie,
   isValidSafeUrl,
   sanitizeString,
   type AuthenticatedRequest,
@@ -743,8 +746,9 @@ app.post('/api/admin/auth/setup', authLimiter, (req, res) => {
     `UPDATE admin_config SET admin_username = ?, admin_password_hash = ?, admin_email_hash = ?, setup_completed = 1, gmail_v2_migrated = 1, updated_at = datetime('now') WHERE id = 1`
   ).run(username, hashPassword(passcode), hashPassword(gmail));
   const recoveryCodes = generateAndStoreRecoveryCodes(8);
-  const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
-  res.json({ token, role: 'admin', username, recoveryCodes });
+  const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' }, ADMIN_SESSION_TTL_SECONDS);
+  setAdminSessionCookie(req, res, token);
+  res.json({ token, role: 'admin', username, recoveryCodes, expiresInSeconds: ADMIN_SESSION_TTL_SECONDS });
 });
 
 const burnedChallengeTokens = new Map<string, number>();
@@ -987,8 +991,9 @@ app.post('/api/admin/auth/step4-gmail-otp/verify', authLimiter, (req, res) => {
   const row = db.prepare(`SELECT admin_username FROM admin_config WHERE id = 1`).get() as
     | { admin_username: string }
     | undefined;
-  const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
-  res.json({ token, role: 'admin', username: row?.admin_username || 'Robiul' });
+  const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' }, ADMIN_SESSION_TTL_SECONDS);
+  setAdminSessionCookie(req, res, token);
+  res.json({ token, role: 'admin', username: row?.admin_username || 'Robiul', expiresInSeconds: ADMIN_SESSION_TTL_SECONDS });
 });
 
 // Step 4B: Resend 6-Digit Gmail Verification Code (30s cooldown, max 3 resends per login session)
@@ -1129,8 +1134,9 @@ app.post('/api/admin/auth/step4-recovery', authLimiter, (req, res) => {
   const row = db.prepare(`SELECT admin_username FROM admin_config WHERE id = 1`).get() as
     | { admin_username: string }
     | undefined;
-  const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
-  res.json({ token, role: 'admin', username: row?.admin_username || 'Robiul' });
+  const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' }, ADMIN_SESSION_TTL_SECONDS);
+  setAdminSessionCookie(req, res, token);
+  res.json({ token, role: 'admin', username: row?.admin_username || 'Robiul', expiresInSeconds: ADMIN_SESSION_TTL_SECONDS });
 });
 
 // Step 4D: One-time Recovery Initialization ONLY when email SMTP is not configured AND 0 recovery codes exist
@@ -1167,12 +1173,30 @@ app.post('/api/admin/auth/step4-bootstrap-recovery', authLimiter, (req, res) => 
 
   burnChallengeToken(stepToken, payload.exp);
   const recoveryCodes = generateAndStoreRecoveryCodes(8);
-  const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' });
+  const token = signToken({ userId: 0, email: 'admin@shopnexa.global', role: 'admin' }, ADMIN_SESSION_TTL_SECONDS);
+  setAdminSessionCookie(req, res, token);
   res.json({
     token,
     role: 'admin',
     username: row.admin_username,
     recoveryCodes,
+    expiresInSeconds: ADMIN_SESSION_TTL_SECONDS,
+  });
+});
+
+app.get('/api/admin/auth/session', (req: AuthenticatedRequest, res) => {
+  if (!req.auth || req.auth.role !== 'admin' || !req.rawToken) {
+    res.json({ authenticated: false });
+    return;
+  }
+  const row = db.prepare(`SELECT admin_username FROM admin_config WHERE id = 1`).get() as
+    | { admin_username: string }
+    | undefined;
+  res.json({
+    authenticated: true,
+    token: req.rawToken,
+    username: row?.admin_username || 'Robiul',
+    expiresAt: req.auth.exp * 1000,
   });
 });
 
@@ -1180,6 +1204,7 @@ app.post('/api/admin/auth/logout', requireAdmin, (req: AuthenticatedRequest, res
   if (req.rawToken) {
     revokeToken(req.rawToken, req.auth?.exp);
   }
+  clearAdminSessionCookie(req, res);
   res.json({ ok: true });
 });
 
