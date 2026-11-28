@@ -125,7 +125,7 @@ export function ShopCatalogView({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={tr(language, 'Filter by keyword, brand, SKU...', 'নাম, ব্র্যান্ড বা SKU দিয়ে খুঁজুন...')}
+              placeholder={tr(language, 'Filter by keyword, brand, SKU...', 'নাম, ব্র্যান্ড বা পণ্য কোড দিয়ে খুঁজুন...')}
               className="bg-zinc-900 border border-zinc-700 text-white placeholder:text-zinc-500 pl-9 pr-3 py-2 text-xs w-60 focus:border-[#C9A227] focus:outline-none"
             />
           </div>

@@ -21,6 +21,9 @@ import {
   DELIVERY_COUNTRIES,
   tr,
   translateOrderStatus,
+  translateAddressLabel,
+  translateCourierName,
+  translateApiMessage,
   formatDetailedAddress,
 } from '../i18n.ts';
 
@@ -129,7 +132,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
         });
         const data = await res.json();
         if (!res.ok) {
-          showToast(data.error || tr(language, 'Login failed', 'লগইন ব্যর্থ হয়েছে'), 'error');
+          showToast(translateApiMessage(data.error, language) || tr(language, 'Login failed', 'লগইন ব্যর্থ হয়েছে'), 'error');
           return;
         }
         setCustomerSession(data.token, data.user);
@@ -142,7 +145,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
         });
         const data = await res.json();
         if (!res.ok) {
-          showToast(data.error || tr(language, 'Registration failed', 'নিবন্ধন ব্যর্থ হয়েছে'), 'error');
+          showToast(translateApiMessage(data.error, language) || tr(language, 'Registration failed', 'নিবন্ধন ব্যর্থ হয়েছে'), 'error');
           return;
         }
         setCustomerSession(data.token, data.user);
@@ -157,7 +160,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
         showToast(
           data.resetCodePreview
             ? tr(language, `Reset code generated: ${data.resetCodePreview}`, `রিসেট কোড: ${data.resetCodePreview}`)
-            : data.message,
+            : translateApiMessage(data.message, language) || tr(language, 'Reset instructions sent', 'রিসেট নির্দেশনা পাঠানো হয়েছে'),
           'info'
         );
         setAuthMode('reset');
@@ -169,10 +172,10 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
         });
         const data = await res.json();
         if (!res.ok) {
-          showToast(data.error || tr(language, 'Reset failed', 'রিসেট ব্যর্থ হয়েছে'), 'error');
+          showToast(translateApiMessage(data.error, language) || tr(language, 'Reset failed', 'রিসেট ব্যর্থ হয়েছে'), 'error');
           return;
         }
-        showToast(data.message || tr(language, 'Password reset successful', 'পাসওয়ার্ড রিসেট হয়েছে'), 'success');
+        showToast(translateApiMessage(data.message, language) || tr(language, 'Password reset successful', 'পাসওয়ার্ড রিসেট হয়েছে'), 'success');
         setAuthMode('login');
       }
     } finally {
@@ -231,7 +234,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
       setCurrentPassword('');
       setNewPassword('');
     } else {
-      showToast(data.error || tr(language, 'Failed to update password', 'পাসওয়ার্ড পরিবর্তন ব্যর্থ হয়েছে'), 'error');
+      showToast(translateApiMessage(data.error, language) || tr(language, 'Failed to update password', 'পাসওয়ার্ড পরিবর্তন ব্যর্থ হয়েছে'), 'error');
     }
   };
 
@@ -640,7 +643,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     )}
                     {o.tracking_number && (
                       <p className="text-zinc-400 font-mono">
-                        {tr(language, 'Courier:', 'কুরিয়ার:')} {o.courier_name || tr(language, 'Assigned', 'নির্ধারিত')} ·{' '}
+                        {tr(language, 'Courier:', 'কুরিয়ার:')} {translateCourierName(o.courier_name, language) || tr(language, 'Assigned', 'নির্ধারিত')} ·{' '}
                         {tr(language, 'Tracking:', 'ট্র্যাকিং:')} {o.tracking_number}
                       </p>
                     )}
@@ -657,7 +660,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   <div key={addr.id} className="border border-zinc-800 bg-zinc-900 p-4 space-y-2 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-white">
-                        {addr.label} {addr.is_default && tr(language, '· Default', '· ডিফল্ট')}
+                        {translateAddressLabel(addr.label, language)} {addr.is_default && tr(language, '· Default', '· ডিফল্ট')}
                       </span>
                       <div className="flex items-center gap-2">
                         {!addr.is_default && (
@@ -699,7 +702,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   >
                     {DELIVERY_COUNTRIES.map((c) => (
                       <option key={c.value} value={c.value} className="bg-zinc-950 text-white">
-                        {language === 'bn' ? `${c.bn} (${c.en})` : c.en}
+                        {language === 'bn' ? c.bn : c.en}
                       </option>
                     ))}
                   </select>
@@ -755,8 +758,8 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                       />
                       <datalist id="bd-account-districts">
                         {BD_DISTRICTS.map((d) => (
-                          <option key={d.en} value={d.en}>
-                            {language === 'bn' ? `${d.bn} (${d.en})` : d.en}
+                          <option key={d.en} value={language === 'bn' ? d.bn : d.en}>
+                            {language === 'bn' ? d.bn : d.en}
                           </option>
                         ))}
                       </datalist>
@@ -777,7 +780,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                       <input
                         type="text"
                         required
-                        placeholder={tr(language, 'Post Office *', 'ডাকঘর (Post Office) *')}
+                        placeholder={tr(language, 'Post Office *', 'ডাকঘর *')}
                         value={newAddr.post_office || ''}
                         onChange={(e) => setNewAddr({ ...newAddr, post_office: e.target.value })}
                         className={addrInputCls}
@@ -966,10 +969,10 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     }`}
                   >
                     <div className="flex justify-between font-semibold text-white">
-                      <span>{n.title}</span>
+                      <span>{translateApiMessage(n.title, language)}</span>
                       <span className="text-zinc-500 font-mono">{n.created_at.slice(0, 10)}</span>
                     </div>
-                    <p className="text-zinc-400 mt-1">{n.message}</p>
+                    <p className="text-zinc-400 mt-1">{translateApiMessage(n.message, language)}</p>
                   </div>
                 ))
               )}

@@ -12,6 +12,12 @@ import {
   tr,
   translateOrderStatus,
   translatePaymentStatus,
+  translateAddressLabel,
+  translatePaymentGatewayName,
+  translatePaymentInstructions,
+  translateShippingZoneName,
+  translateEstimatedDelivery,
+  translateApiMessage,
   formatDetailedAddress,
 } from '../i18n.ts';
 
@@ -145,7 +151,7 @@ export function CheckoutView() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast(data.error || tr(language, 'Invalid coupon', 'সঠিক কুপন কোড নয়'), 'error');
+      showToast(translateApiMessage(data.error, language) || tr(language, 'Invalid coupon', 'সঠিক কুপন কোড নয়'), 'error');
       setAppliedDiscount(null);
       return;
     }
@@ -212,7 +218,7 @@ export function CheckoutView() {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || tr(language, 'Checkout failed', 'অর্ডার সম্পন্ন করা যায়নি'), 'error');
+        showToast(translateApiMessage(data.error, language) || tr(language, 'Checkout failed', 'অর্ডার সম্পন্ন করা যায়নি'), 'error');
         return;
       }
 
@@ -253,8 +259,10 @@ export function CheckoutView() {
               {translateOrderStatus(lastCompletedOrder.order_status, language)}
             </span>{' '}
             · {tr(language, 'Payment:', 'পেমেন্ট:')}{' '}
-            <span className="font-semibold text-[#E4C76B] uppercase">{lastCompletedOrder.payment_method}</span> (
-            {translatePaymentStatus(lastCompletedOrder.payment_status, language)})
+            <span className="font-semibold text-[#E4C76B]">
+              {translatePaymentGatewayName(lastCompletedOrder.payment_method, lastCompletedOrder.payment_method, language)}
+            </span>{' '}
+            ({translatePaymentStatus(lastCompletedOrder.payment_status, language)})
           </p>
         </div>
 
@@ -294,7 +302,7 @@ export function CheckoutView() {
                 </p>
               )}
               <p className="text-zinc-400">
-                {tr(language, 'Estimated Delivery:', 'সম্ভাব্য ডেলিভারি:')} {lastCompletedOrder.estimated_delivery}
+                {tr(language, 'Estimated Delivery:', 'সম্ভাব্য ডেলিভারি:')} {translateEstimatedDelivery(lastCompletedOrder.estimated_delivery, language)}
               </p>
             </div>
           </div>
@@ -436,7 +444,7 @@ export function CheckoutView() {
                     }`}
                   >
                     <p className="font-semibold text-white">
-                      {sa.label} — {sa.full_name}
+                      {translateAddressLabel(sa.label, language)} — {sa.full_name}
                     </p>
                     <p className="text-zinc-400 mt-0.5 line-clamp-2">
                       {formatDetailedAddress(sa, language)}
@@ -524,7 +532,7 @@ export function CheckoutView() {
               >
                 {DELIVERY_COUNTRIES.map((c) => (
                   <option key={c.value} value={c.value} className="bg-zinc-950 text-white">
-                    {language === 'bn' ? `${c.bn} (${c.en})` : c.en}
+                    {language === 'bn' ? c.bn : c.en}
                   </option>
                 ))}
               </select>
@@ -563,8 +571,8 @@ export function CheckoutView() {
                   />
                   <datalist id="bd-checkout-districts">
                     {BD_DISTRICTS.map((d) => (
-                      <option key={d.en} value={d.en}>
-                        {language === 'bn' ? `${d.bn} (${d.en})` : d.en}
+                      <option key={d.en} value={language === 'bn' ? d.bn : d.en}>
+                        {language === 'bn' ? d.bn : d.en}
                       </option>
                     ))}
                   </datalist>
@@ -595,7 +603,7 @@ export function CheckoutView() {
                 </div>
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Post Office *', 'ডাকঘর (Post Office) *')}
+                    {tr(language, 'Post Office *', 'ডাকঘর *')}
                   </label>
                   <input
                     type="text"
@@ -874,7 +882,7 @@ export function CheckoutView() {
               </h2>
               <span className="text-xs text-zinc-400 flex items-center gap-1">
                 <Lock className="w-3.5 h-3.5 text-[#E4C76B]" />
-                <span>{tr(language, 'No PIN or OTP collected', 'কোনো PIN বা OTP নেওয়া হয় না')}</span>
+                <span>{tr(language, 'No PIN or OTP collected', 'কোনো পিন বা ওটিপি নেওয়া হয় না')}</span>
               </span>
             </div>
 
@@ -890,13 +898,13 @@ export function CheckoutView() {
                       : 'border-zinc-700 bg-zinc-950 text-zinc-100 hover:border-[#C9A227]'
                   }`}
                 >
-                  <p className="font-semibold">{gw.display_name}</p>
+                  <p className="font-semibold">{translatePaymentGatewayName(gw.gateway, gw.display_name, language)}</p>
                   <p className={`text-[11px] mt-1 ${paymentMethod === gw.gateway ? 'text-black/80 font-medium' : 'text-zinc-400'}`}>
                     {gw.gateway === 'cod'
                       ? tr(language, 'Pay on delivery', 'পণ্য হাতে পেয়ে টাকা দিন')
                       : gw.env_configured
-                      ? tr(language, 'Authorized Gateway API', 'অনুমোদিত গেটওয়ে API')
-                      : tr(language, 'Merchant TrxID Verification', 'মার্চেন্ট TrxID যাচাই')}
+                      ? tr(language, 'Authorized Gateway API', 'অনুমোদিত গেটওয়ে এপিআই')
+                      : tr(language, 'Merchant TrxID Verification', 'মার্চেন্ট ট্রানজেকশন আইডি যাচাই')}
                   </p>
                 </button>
               ))}
@@ -904,12 +912,20 @@ export function CheckoutView() {
 
             {selectedGatewayMeta && (
               <div className="bg-zinc-950 border border-zinc-800 p-4 space-y-3 text-xs">
-                <p className="text-zinc-300 leading-relaxed">{selectedGatewayMeta.instructions}</p>
+                <p className="text-zinc-300 leading-relaxed">
+                  {translatePaymentInstructions(
+                    selectedGatewayMeta.gateway,
+                    selectedGatewayMeta.instructions,
+                    selectedGatewayMeta.merchant_number,
+                    language
+                  )}
+                </p>
                 {selectedGatewayMeta.merchant_number && (
                   <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-900 text-zinc-100 border border-[#C9A227]/40 px-4 py-3">
                     <div>
                       <p className="text-[11px] uppercase tracking-wider text-[#E4C76B] font-semibold">
-                        {selectedGatewayMeta.display_name} {tr(language, 'Number', 'নম্বর')}
+                        {translatePaymentGatewayName(selectedGatewayMeta.gateway, selectedGatewayMeta.display_name, language)}{' '}
+                        {tr(language, 'Number', 'নম্বর')}
                       </p>
                       <p className="font-mono text-base font-semibold tracking-wider mt-0.5 text-white">
                         {selectedGatewayMeta.merchant_number}
@@ -933,7 +949,7 @@ export function CheckoutView() {
                 {(paymentMethod === 'bkash' || paymentMethod === 'nagad' || paymentMethod === 'international_card') && (
                   <div>
                     <label className="block font-semibold text-white mb-1">
-                      {tr(language, 'Transaction ID / Payment Reference *', 'ট্রানজেকশন আইডি (TrxID) *')}
+                      {tr(language, 'Transaction ID / Payment Reference *', 'ট্রানজেকশন আইডি *')}
                     </label>
                     <input
                       type="text"
@@ -942,9 +958,9 @@ export function CheckoutView() {
                       onChange={(e) => setTransactionId(e.target.value)}
                       placeholder={
                         paymentMethod === 'bkash'
-                          ? tr(language, 'Enter bKash TrxID (never enter PIN/OTP)', 'বিকাশ TrxID লিখুন (কখনো PIN/OTP দিবেন না)')
+                          ? tr(language, 'Enter bKash TrxID (never enter PIN/OTP)', 'বিকাশ ট্রানজেকশন আইডি লিখুন (কখনো পিন/ওটিপি দেবেন না)')
                           : paymentMethod === 'nagad'
-                          ? tr(language, 'Enter Nagad Transaction ID (never enter PIN/OTP)', 'নগদ TrxID লিখুন (কখনো PIN/OTP দিবেন না)')
+                          ? tr(language, 'Enter Nagad Transaction ID (never enter PIN/OTP)', 'নগদ ট্রানজেকশন আইডি লিখুন (কখনো পিন/ওটিপি দেবেন না)')
                           : tr(language, 'Enter Gateway Reference ID', 'পেমেন্ট রেফারেন্স আইডি লিখুন')
                       }
                       className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2.5 font-mono text-xs focus:border-[#C9A227] focus:outline-none"
@@ -1047,7 +1063,7 @@ export function CheckoutView() {
               )}
               <div className="flex justify-between text-zinc-300">
                 <span>
-                  {tr(language, 'Shipping', 'ডেলিভারি চার্জ')} ({shippingQuote.zone_name})
+                  {tr(language, 'Shipping', 'ডেলিভারি চার্জ')} ({translateShippingZoneName(shippingQuote.zone_name, language)})
                 </span>
                 <span className="font-mono tabular-nums">
                   {shippingQuote.shipping_charge === 0
@@ -1064,7 +1080,7 @@ export function CheckoutView() {
                 <span className="font-mono tabular-nums text-[#E4C76B]">{formatPrice(finalTotal)}</span>
               </div>
               <p className="text-[11px] text-zinc-400">
-                {tr(language, 'Estimated Delivery:', 'সম্ভাব্য ডেলিভারি সময়:')} {shippingQuote.estimated_days}
+                {tr(language, 'Estimated Delivery:', 'সম্ভাব্য ডেলিভারি সময়:')} {translateEstimatedDelivery(shippingQuote.estimated_days, language)}
               </p>
             </div>
 

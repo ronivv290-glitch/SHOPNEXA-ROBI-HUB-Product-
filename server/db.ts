@@ -953,7 +953,7 @@ export function verifyProductUpload(
           ? 'AliExpress অ্যাফিলিয়েট পণ্য হিসেবে মূল পেজে প্রকাশিত (Buy Now সরাসরি AliExpress-এ পাঠাবে)'
           : 'অ্যাফিলিয়েট লিংক অনুপস্থিত বা অকার্যকর!'
         : onPublicSite
-        ? 'SHOPNEXA নিজস্ব পণ্য হিসেবে মূল পেজে প্রকাশিত (সরাসরি চেকআউট সক্রিয়)'
+        ? 'SHOPNEXA ROBI HUB নিজস্ব পণ্য হিসেবে মূল পেজে প্রকাশিত (সরাসরি চেকআউট সক্রিয়)'
         : 'মূল ওয়েবসাইটের তালিকায় পাওয়া যায়নি',
   });
 
@@ -995,12 +995,12 @@ const DEFAULT_SITE_SETTINGS: SiteSettings = {
   business_address: 'Rangpur, Bangladesh · Global Fulfillment',
   facebook_url: 'https://www.facebook.com/share/1WFDAntMgp/',
   youtube_url: 'https://www.youtube.com/@shopnexamarketplase',
-  telegram_channel_url: 'https://t.me/shopnexamarketplase',
+  telegram_channel_url: 'https://t.me/shopnexamarketplace',
   instagram_url: 'https://www.instagram.com/shopnexa978?knvt=NTd5OHhtMDN6bGc3',
-  telegram_support_username: '@ShoponexaMarketplaseSuport',
-  telegram_support_url: 'https://t.me/ShoponexaMarketplaseSuport',
+  telegram_support_username: '@ShoponexaMarketplaceSuport',
+  telegram_support_url: 'https://t.me/ShoponexaMarketplaceSuport',
   telegram_support_instructions:
-    'Message @ShoponexaMarketplaseSuport on Telegram with your Order ID or product question for priority assistance.',
+    'Message @ShoponexaMarketplaceSuport on Telegram with your Order ID or product question for priority assistance.',
   telegram_alerts: {
     new_order: true,
     new_customer: true,

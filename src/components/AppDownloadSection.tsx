@@ -85,10 +85,10 @@ export function AppDownloadSection() {
             <div className="pt-3 space-y-1">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#E4C76B]">
                 <Smartphone className="w-3.5 h-3.5 shrink-0" />
-                <span>{tr(language, '02. Android APK & PWA', '০২. অ্যান্ড্রয়েড APK ও PWA')}</span>
+                <span>{tr(language, '02. Android APK & PWA', '০২. অ্যান্ড্রয়েড অ্যাপ ও ওয়েব অ্যাপ')}</span>
               </div>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                {tr(language, 'Supports Android WebAPK/APK, Safari iOS & desktop install.', 'Android APK, iPhone Safari ও ডেস্কটপ ব্রাউজারে সাপোর্ট করে।')}
+                {tr(language, 'Supports Android WebAPK/APK, Safari iOS & desktop install.', 'অ্যান্ড্রয়েড অ্যাপ, আইফোন সাফারি ও ডেস্কটপ ব্রাউজারে সাপোর্ট করে।')}
               </p>
             </div>
             <div className="pt-3 space-y-1">
@@ -121,7 +121,7 @@ export function AppDownloadSection() {
                 className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 py-3 border border-[#C9A227]/60 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs sm:text-sm font-semibold transition-all duration-200 whitespace-nowrap shrink-0"
               >
                 <Download className="w-4 h-4 shrink-0" />
-                <span>{tr(language, 'Download Android APK', 'অ্যান্ড্রয়েড APK ডাউনলোড')}</span>
+                <span>{tr(language, 'Download Android APK', 'অ্যান্ড্রয়েড অ্যাপ ডাউনলোড')}</span>
               </a>
             ) : (
               <button
@@ -138,9 +138,9 @@ export function AppDownloadSection() {
           {/* Subtle Quick Navigation & Platform Compatibility */}
           <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-zinc-800 text-xs text-zinc-400">
             <p className="font-medium text-zinc-400">
-              {tr(language, 'Android Chrome (PWA / APK)', 'Android Chrome (PWA / APK)')}{' '}
+              {tr(language, 'Android Chrome (PWA / APK)', 'অ্যান্ড্রয়েড ক্রোম (অ্যাপ / ওয়েব অ্যাপ)')}{' '}
               <span aria-hidden="true" className="mx-1.5 text-zinc-600">·</span>{' '}
-              {tr(language, 'iPhone Safari', 'iPhone Safari')}{' '}
+              {tr(language, 'iPhone Safari', 'আইফোন সাফারি')}{' '}
               <span aria-hidden="true" className="mx-1.5 text-zinc-600">·</span>{' '}
               {tr(language, 'Desktop', 'ডেস্কটপ')}
             </p>
@@ -218,14 +218,14 @@ export function AppDownloadSection() {
                     className="w-full min-h-[42px] px-4 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>{tr(language, 'Get App (APK / PWA)', 'অ্যাপ নিন (APK / PWA)')}</span>
+                    <span>{tr(language, 'Get App (APK / PWA)', 'অ্যাপ নিন (অ্যান্ড্রয়েড / ওয়েব অ্যাপ)')}</span>
                   </a>
                 ) : (
                   <PWAInstallButton
                     variant="banner"
                     label={
                       isInstalled
-                        ? tr(language, 'App Installed', 'অ্যাপ ইনস্টলড')
+                        ? tr(language, 'App Installed', 'অ্যাপ ইনস্টল সম্পন্ন')
                         : tr(language, 'Install on Home Screen', 'হোম স্ক্রিনে ইনস্টল করুন')
                     }
                     alwaysVisible
@@ -253,7 +253,7 @@ export function AppDownloadSection() {
             <div className="flex items-center gap-3">
               <img
                 src="/pwa-192x192.png"
-                alt={`${brandName} Icon`}
+                alt={tr(language, `${brandName} Icon`, `${brandName} আইকন`)}
                 referrerPolicy="no-referrer"
                 className="w-12 h-12 rounded-xl border border-[#C9A227]/40 object-cover shrink-0"
               />
@@ -277,16 +277,16 @@ export function AppDownloadSection() {
             ) : (
               <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
                 <p>
-                  <strong className="text-white">{tr(language, 'Android (Chrome / Edge):', 'অ্যান্ড্রয়েড (Chrome / Edge):')}</strong>{' '}
+                  <strong className="text-white">{tr(language, 'Android (Chrome / Edge):', 'অ্যান্ড্রয়েড (ক্রোম / এজ):')}</strong>{' '}
                   {tr(language, 'Tap the browser menu', 'ব্রাউজার মেনুতে ট্যাপ করুন')} <strong className="text-[#E4C76B]">⋮</strong> →{' '}
-                  <strong className="text-white">{tr(language, 'Add to Home screen', 'হোম স্ক্রিনে যোগ করুন (Add to Home screen)')}</strong> →{' '}
-                  <strong className="text-[#E4C76B]">{tr(language, 'Install', 'ইনস্টল (Install)')}</strong>
+                  <strong className="text-white">{tr(language, 'Add to Home screen', 'হোম স্ক্রিনে যোগ করুন')}</strong> →{' '}
+                  <strong className="text-[#E4C76B]">{tr(language, 'Install', 'ইনস্টল')}</strong>
                 </p>
                 <p>
-                  <strong className="text-white">{tr(language, 'iPhone / iPad (Safari):', 'আইফোন / আইপ্যাড (Safari):')}</strong>{' '}
-                  <strong className="text-white">{tr(language, 'Share', 'শেয়ার (Share)')}</strong> →{' '}
-                  <strong className="text-white">{tr(language, 'Add to Home Screen', 'Add to Home Screen')}</strong> →{' '}
-                  <strong className="text-[#E4C76B]">{tr(language, 'Add', 'Add')}</strong>
+                  <strong className="text-white">{tr(language, 'iPhone / iPad (Safari):', 'আইফোন / আইপ্যাড (সাফারি):')}</strong>{' '}
+                  <strong className="text-white">{tr(language, 'Share', 'শেয়ার')}</strong> →{' '}
+                  <strong className="text-white">{tr(language, 'Add to Home Screen', 'হোম স্ক্রিনে যোগ করুন')}</strong> →{' '}
+                  <strong className="text-[#E4C76B]">{tr(language, 'Add', 'যোগ করুন')}</strong>
                 </p>
               </div>
             )}

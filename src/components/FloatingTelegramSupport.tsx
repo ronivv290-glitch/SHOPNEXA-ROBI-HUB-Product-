@@ -8,12 +8,12 @@ export function FloatingTelegramSupport() {
   const { settings, language } = useStore();
   const [open, setOpen] = useState(false);
 
-  const supportUrl = settings?.telegram_support_url || 'https://t.me/ShoponexaMarketplaseSuport';
-  const supportUser = settings?.telegram_support_username || '@ShoponexaMarketplaseSuport';
+  const supportUrl = settings?.telegram_support_url || 'https://t.me/ShoponexaMarketplaceSuport';
+  const supportUser = settings?.telegram_support_username || '@ShoponexaMarketplaceSuport';
   const instructions = translateSiteDefault(
     settings?.telegram_support_instructions,
-    'Message @ShoponexaMarketplaseSuport on Telegram with your Order ID or product inquiry for priority support.',
-    'দ্রুত সহায়তার জন্য আপনার অর্ডার আইডি বা পণ্যের প্রশ্নসহ টেলিগ্রামে @ShoponexaMarketplaseSuport-এ মেসেজ করুন।',
+    'Message @ShoponexaMarketplaceSuport on Telegram with your Order ID or product question for priority assistance.',
+    'অর্ডার আইডি বা পণ্য বিষয়ক যেকোনো প্রশ্নে দ্রুত সহায়তার জন্য টেলিগ্রামে @ShoponexaMarketplaceSuport-এ মেসেজ করুন।',
     language
   );
 

@@ -8,6 +8,10 @@ import {
   tr,
   translateOrderStatus,
   translatePaymentStatus,
+  translatePaymentGatewayName,
+  translateEstimatedDelivery,
+  translateCourierName,
+  translateApiMessage,
   formatDetailedAddress,
 } from '../i18n.ts';
 
@@ -30,7 +34,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
         setError(
           res.status === 404
             ? tr(language, 'No order found matching that Order ID.', 'এই অর্ডার আইডি দিয়ে কোনো অর্ডার খুঁজে পাওয়া যায়নি।')
-            : data.error || tr(language, 'Unable to fetch order status.', 'অর্ডারের তথ্য লোড করা যায়নি।')
+            : translateApiMessage(data.error, language) || tr(language, 'Unable to fetch order status.', 'অর্ডারের তথ্য লোড করা যায়নি।')
         );
         return;
       }
@@ -70,7 +74,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
           {tr(
             language,
             'Enter your unique Order ID (e.g., SNX-...) to view live fulfillment, delivery destination, and courier status.',
-            'আপনার অর্ডার আইডি (যেমন: SNX-...) লিখে ডেলিভারি ও কুরিয়ারের সর্বশেষ অবস্থান দেখুন।'
+            'আপনার অর্ডার নম্বর লিখে ডেলিভারি ও কুরিয়ারের সর্বশেষ অবস্থান দেখুন।'
           )}
         </p>
       </div>
@@ -108,7 +112,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={tr(language, 'Enter Order ID (SNX-...)', 'অর্ডার আইডি লিখুন (যেমন: SNX-...)')}
+          placeholder={tr(language, 'Enter Order ID (SNX-...)', 'অর্ডার নম্বর লিখুন...')}
           className="flex-1 bg-transparent px-4 py-3 text-sm font-mono text-white placeholder:text-zinc-500 focus:outline-none"
         />
         <button
@@ -142,7 +146,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
               </p>
               {result.estimated_delivery && !isTerminalIssue && (
                 <p className="text-[11px] text-zinc-400 mt-0.5">
-                  {tr(language, 'Est. Delivery:', 'সম্ভাব্য ডেলিভারি:')} {result.estimated_delivery}
+                  {tr(language, 'Est. Delivery:', 'সম্ভাব্য ডেলিভারি:')} {translateEstimatedDelivery(result.estimated_delivery, language)}
                 </p>
               )}
             </div>
@@ -188,7 +192,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
               <p className="text-zinc-400">{tr(language, 'Courier Service', 'কুরিয়ার সার্ভিস')}</p>
               <p className="font-semibold text-white flex items-center gap-1 mt-0.5">
                 <Truck className="w-3.5 h-3.5 text-[#C9A227]" />
-                <span>{result.courier_name || tr(language, 'Awaiting Dispatch', 'পাঠানোর অপেক্ষায়')}</span>
+                <span>{translateCourierName(result.courier_name, language) || tr(language, 'Awaiting Dispatch', 'পাঠানোর অপেক্ষায়')}</span>
               </p>
             </div>
             <div>
@@ -210,8 +214,8 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
             </div>
             <div>
               <p className="text-zinc-400">{tr(language, 'Payment', 'পেমেন্ট')}</p>
-              <p className="font-semibold text-white uppercase mt-0.5">
-                {result.payment_method} ({translatePaymentStatus(result.payment_status, language)})
+              <p className="font-semibold text-white mt-0.5">
+                {translatePaymentGatewayName(result.payment_method, result.payment_method, language)} ({translatePaymentStatus(result.payment_status, language)})
               </p>
             </div>
           </div>

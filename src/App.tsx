@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { StoreProvider, useStore } from './context/StoreContext.tsx';
-import { t } from './i18n.ts';
+import { t, translateSiteDefault, translateApiMessage } from './i18n.ts';
 import { Header } from './components/Header.tsx';
 import { HomeView } from './components/HomeView.tsx';
 import { ShopCatalogView } from './components/ShopCatalogView.tsx';
@@ -25,10 +25,13 @@ function StorefrontShell() {
   }, [language]);
 
   useEffect(() => {
-    if (settings?.seo_title) {
-      document.title = settings.seo_title;
-    }
-  }, [settings]);
+    document.title = translateSiteDefault(
+      settings?.seo_title,
+      'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
+      'SHOPNEXA ROBI HUB – কেনাকাটার ভবিষ্যৎ',
+      language
+    );
+  }, [settings, language]);
 
   if (loading) {
     return (
@@ -78,7 +81,7 @@ function StorefrontShell() {
               : 'bg-zinc-900 text-zinc-100 border-zinc-700'
           }`}
         >
-          {toast.message}
+          {translateApiMessage(toast.message, language)}
         </div>
       )}
     </div>

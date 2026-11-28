@@ -52,6 +52,15 @@ import {
   translateCategory,
   translateOrderStatus,
   translatePaymentStatus,
+  translateApiMessage,
+  translateCountry,
+  translateDistrict,
+  translatePaymentGatewayName,
+  translateShippingZoneName,
+  translateEstimatedDelivery,
+  translateCourierName,
+  translateProductVerifyLabel,
+  getCurrencyLabel,
   formatDetailedAddress,
 } from '../i18n.ts';
 import { AdminProductEditor } from './AdminProductEditor.tsx';
@@ -59,6 +68,7 @@ import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { SmartImage } from './SmartImage.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
 import { formatBytes } from '../utils/imageOptimizer.ts';
+import { copyTextToClipboard, getProductDirectPath, getProductDirectUrl } from '../utils/productUrl.ts';
 
 type AdminTab =
   | 'overview'
@@ -409,7 +419,9 @@ export function AdminDashboard() {
         });
         const data = await res.json();
         if (!res.ok) {
-          const msg = data.error || tr(language, 'Administrator setup failed', 'অ্যাডমিন সেটআপ ব্যর্থ হয়েছে');
+          const msg =
+            translateApiMessage(data.error, language) ||
+            tr(language, 'Administrator setup failed', 'অ্যাডমিন সেটআপ ব্যর্থ হয়েছে');
           setStepError(msg);
           showToast(msg, 'error');
           return;
@@ -428,7 +440,7 @@ export function AdminDashboard() {
         const data = await res.json();
         if (!res.ok) {
           const msg =
-            data.error ||
+            translateApiMessage(data.error, language) ||
             tr(language, 'Incorrect administrator username.', 'ভুল অ্যাডমিন ইউজারনেম দেওয়া হয়েছে।');
           setStepError(msg);
           showToast(msg, 'error');
@@ -449,7 +461,8 @@ export function AdminDashboard() {
         const data = await res.json();
         if (!res.ok) {
           const msg =
-            data.error || tr(language, 'Incorrect administrator password.', 'ভুল অ্যাডমিন পাসওয়ার্ড দেওয়া হয়েছে।');
+            translateApiMessage(data.error, language) ||
+            tr(language, 'Incorrect administrator password.', 'ভুল অ্যাডমিন পাসওয়ার্ড দেওয়া হয়েছে।');
           setStepError(msg);
           showToast(msg, 'error');
           if (data.restart) {
@@ -475,7 +488,8 @@ export function AdminDashboard() {
         const data = await res.json();
         if (!res.ok) {
           const msg =
-            data.error || tr(language, 'Registered Gmail verification failed.', 'নিবন্ধিত জিমেইল মেলেনি।');
+            translateApiMessage(data.error, language) ||
+            tr(language, 'Registered Gmail verification failed.', 'নিবন্ধিত জিমেইল মেলেনি।');
           showToast(msg, 'error');
           if (data.blocked || data.restart || res.status === 403 || res.status === 401) {
             resetLoginFlow(true);
@@ -538,7 +552,8 @@ export function AdminDashboard() {
       const data = await res.json();
       if (!res.ok) {
         const msg =
-          data.error || tr(language, 'Incorrect Step 4 Secret Passcode.', 'ধাপ ৪-এর সিক্রেট পাসকোড সঠিক নয়।');
+          translateApiMessage(data.error, language) ||
+          tr(language, 'Incorrect Step 4 Secret Passcode.', 'ধাপ ৪-এর সিক্রেট পাসকোড সঠিক নয়।');
         setStepError(msg);
         showToast(msg, 'error');
         if (data.restart) {
@@ -568,7 +583,7 @@ export function AdminDashboard() {
       const data = await res.json();
       if (!res.ok) {
         const msg =
-          data.error ||
+          translateApiMessage(data.error, language) ||
           tr(language, 'Incorrect Gmail verification code.', 'জিমেইল ভেরিফিকেশন কোডটি সঠিক নয়।');
         setStepError(msg);
         showToast(msg, 'error');
@@ -599,7 +614,9 @@ export function AdminDashboard() {
         setStepToken(data.stepToken);
       }
       if (!res.ok) {
-        const msg = data.error || tr(language, 'Could not resend verification code.', 'কোড পুনরায় পাঠানো যায়নি।');
+        const msg =
+          translateApiMessage(data.error, language) ||
+          tr(language, 'Could not resend verification code.', 'কোড পুনরায় পাঠানো যায়নি।');
         setStepError(msg);
         showToast(msg, 'error');
         if (data.restart) {
@@ -631,7 +648,8 @@ export function AdminDashboard() {
       const data = await res.json();
       if (!res.ok) {
         const msg =
-          data.error || tr(language, 'Invalid or used recovery code.', 'রিকভারি কোডটি সঠিক নয় বা ব্যবহৃত হয়েছে।');
+          translateApiMessage(data.error, language) ||
+          tr(language, 'Invalid or used recovery code.', 'রিকভারি কোডটি সঠিক নয় বা ব্যবহৃত হয়েছে।');
         setStepError(msg);
         showToast(msg, 'error');
         if (data.restart) {
@@ -660,7 +678,9 @@ export function AdminDashboard() {
       });
       const data = await res.json();
       if (!res.ok) {
-        const msg = data.error || tr(language, 'Recovery initialization failed.', 'রিকভারি সেটআপ ব্যর্থ হয়েছে।');
+        const msg =
+          translateApiMessage(data.error, language) ||
+          tr(language, 'Recovery initialization failed.', 'রিকভারি সেটআপ ব্যর্থ হয়েছে।');
         setStepError(msg);
         showToast(msg, 'error');
         if (data.restart) {
@@ -691,7 +711,11 @@ export function AdminDashboard() {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || tr(language, 'Failed to update login mode', 'লগইন পদ্ধতি পরিবর্তন ব্যর্থ হয়েছে'), 'error');
+        showToast(
+          translateApiMessage(data.error, language) ||
+            tr(language, 'Failed to update login mode', 'লগইন পদ্ধতি পরিবর্তন ব্যর্থ হয়েছে'),
+          'error'
+        );
         return;
       }
       setModeForm((prev) => ({ ...prev, secretCode: '', currentPasscode: '' }));
@@ -728,11 +752,15 @@ export function AdminDashboard() {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || tr(language, 'Failed to save Brevo settings', 'ব্রেভো সেটিংস সংরক্ষণ ব্যর্থ হয়েছে'), 'error');
+        showToast(
+          translateApiMessage(data.error, language) ||
+            tr(language, 'Failed to save Brevo settings', 'ব্রেভো সেটিংস সংরক্ষণ ব্যর্থ হয়েছে'),
+          'error'
+        );
         return;
       }
       setBrevoForm((prev) => ({ ...prev, brevoApiKey: '', currentPasscode: '' }));
-      showToast(tr(language, 'Brevo OTP service saved securely', 'ব্রেভো OTP সার্ভিস সফলভাবে সেভ হয়েছে'), 'success');
+      showToast(tr(language, 'Brevo OTP service saved securely', 'ব্রেভো ওটিপি সার্ভিস সফলভাবে সংরক্ষণ হয়েছে'), 'success');
       await loadAllAdminData();
     } finally {
       setBrevoSaving(false);
@@ -751,7 +779,11 @@ export function AdminDashboard() {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || tr(language, 'Test email failed', 'টেস্ট ইমেইল পাঠানো যায়নি'), 'error');
+        showToast(
+          translateApiMessage(data.error, language) ||
+            tr(language, 'Test email failed', 'টেস্ট ইমেইল পাঠানো যায়নি'),
+          'error'
+        );
         return;
       }
       showToast(tr(language, 'Test verification email sent! Check your Gmail inbox.', 'টেস্ট ইমেইল পাঠানো হয়েছে! আপনার জিমেইল ইনবক্স দেখুন।'), 'success');
@@ -772,7 +804,11 @@ export function AdminDashboard() {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || tr(language, 'Could not regenerate recovery codes', 'রিকভারি কোড তৈরি করা যায়নি'), 'error');
+        showToast(
+          translateApiMessage(data.error, language) ||
+            tr(language, 'Could not regenerate recovery codes', 'রিকভারি কোড তৈরি করা যায়নি'),
+          'error'
+        );
         return;
       }
       setRegenRecoveryPass('');
@@ -846,7 +882,7 @@ export function AdminDashboard() {
               className="px-2.5 py-1 border border-zinc-700 hover:border-[#C9A227] text-xs font-semibold text-[#E4C76B] flex items-center gap-1 shrink-0"
             >
               <Globe className="w-3.5 h-3.5" />
-              <span>{language === 'en' ? 'বাংলা' : 'EN'}</span>
+              <span>{language === 'en' ? 'বাংলা' : 'ইংরেজি'}</span>
             </button>
           </div>
 
@@ -1175,12 +1211,12 @@ export function AdminDashboard() {
                           ? tr(
                               language,
                               `Email delivery reported an error (${step4Info.deliveryError || 'Mail error'}). Click Resend or use a recovery code below.`,
-                              `ইমেইল পাঠাতে সমস্যা হয়েছে (${step4Info.deliveryError || 'Mail error'})। আবার পাঠাতে ক্লিক করুন অথবা রিকভারি কোড ব্যবহার করুন।`
+                              `ইমেইল পাঠাতে সমস্যা হয়েছে (${step4Info.deliveryError || 'সার্ভার ত্রুটি'})। আবার পাঠাতে ক্লিক করুন অথবা রিকভারি কোড ব্যবহার করুন।`
                             )
                           : tr(
                               language,
                               'Brevo API Key is not configured yet. Use a Backup Recovery Code below to enter Settings and add your Brevo API Key.',
-                              'ব্রেভো API Key এখনো সেট করা হয়নি। নিচের বিকল্প রিকভারি কোড দিয়ে প্রবেশ করে Settings থেকে Brevo API Key সেট করুন।'
+                              'ব্রেভো এপিআই কী এখনো সেট করা হয়নি। নিচের বিকল্প রিকভারি কোড দিয়ে প্রবেশ করে সেটিংস থেকে ব্রেভো এপিআই কী সেট করুন।'
                             )}
                       </p>
                     </div>
@@ -1195,7 +1231,7 @@ export function AdminDashboard() {
                         autoFocus
                         value={otpInput}
                         onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        placeholder={tr(language, 'Enter 6-digit Gmail OTP', '৬-ডিজিট কোড লিখুন (যেমন: 123456)')}
+                        placeholder={tr(language, 'Enter 6-digit Gmail OTP', '৬-ডিজিট কোড লিখুন (যেমন: ১২৩৪৫৬)')}
                         className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-center text-lg font-mono tracking-[0.35em] text-[#E4C76B] placeholder:text-zinc-500 placeholder:text-xs placeholder:tracking-normal focus:border-[#C9A227] focus:outline-none"
                       />
                       <button
@@ -1261,7 +1297,7 @@ export function AdminDashboard() {
                         ? tr(
                             language,
                             'Brevo API is not configured yet. Enter a saved Admin Recovery Code to unlock the dashboard and set up Brevo in Settings.',
-                            'এখনো ব্রেভো API সেট করা হয়নি। আপনার সংরক্ষিত একটি রিকভারি কোড দিয়ে প্রবেশ করুন ও Settings থেকে Brevo সেট করুন।'
+                            'এখনো ব্রেভো এপিআই সেট করা হয়নি। আপনার সংরক্ষিত একটি রিকভারি কোড দিয়ে প্রবেশ করুন ও সেটিংস থেকে ব্রেভো সেট করুন।'
                           )
                         : tr(
                             language,
@@ -1279,7 +1315,7 @@ export function AdminDashboard() {
                         autoFocus
                         value={recoveryCodeInput}
                         onChange={(e) => setRecoveryCodeInput(e.target.value)}
-                        placeholder={tr(language, 'XXXX-XXXX-XXXX', 'XXXX-XXXX-XXXX')}
+                        placeholder={tr(language, 'XXXX-XXXX-XXXX', 'রিকভারি কোড লিখুন')}
                         className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white placeholder:text-zinc-500 font-mono uppercase tracking-wider focus:border-[#C9A227] focus:outline-none"
                       />
                       <button
@@ -1443,13 +1479,16 @@ export function AdminDashboard() {
             `/api/admin/export-zip?ticket=${encodeURIComponent(ticket)}`,
             `shopnexa-complete-a-to-z-backup-${new Date().toISOString().slice(0, 10)}.zip`
           );
-          showToast(tr(language, 'Complete A-to-Z Website ZIP download started', 'সম্পূর্ণ ওয়েবসাইট ZIP (A–Z) ডাউনলোড শুরু হয়েছে'), 'success');
+          showToast(
+            tr(language, 'Complete A-to-Z Website ZIP download started', 'সম্পূর্ণ ওয়েবসাইটের জিপ ফাইল ডাউনলোড শুরু হয়েছে'),
+            'success'
+          );
           return;
         }
       }
-      showToast(tr(language, 'Full website ZIP export failed', 'সম্পূর্ণ ওয়েবসাইট ZIP ডাউনলোড ব্যর্থ হয়েছে'), 'error');
+      showToast(tr(language, 'Full website ZIP export failed', 'সম্পূর্ণ ওয়েবসাইটের জিপ ডাউনলোড ব্যর্থ হয়েছে'), 'error');
     } catch {
-      showToast(tr(language, 'Full website ZIP export failed', 'সম্পূর্ণ ওয়েবসাইট ZIP ডাউনলোড ব্যর্থ হয়েছে'), 'error');
+      showToast(tr(language, 'Full website ZIP export failed', 'সম্পূর্ণ ওয়েবসাইটের জিপ ডাউনলোড ব্যর্থ হয়েছে'), 'error');
     } finally {
       setZipBusy(false);
     }
@@ -1479,16 +1518,16 @@ export function AdminDashboard() {
             tr(
               language,
               'Clean GitHub & Render Deploy ZIP download started',
-              'গিটহাব ও রেন্ডার ডিপ্লয়-রেডি ক্লিন ZIP ডাউনলোড শুরু হয়েছে'
+              'গিটহাব ও রেন্ডার ডিপ্লয়ের জন্য পরিষ্কার জিপ ডাউনলোড শুরু হয়েছে'
             ),
             'success'
           );
           return;
         }
       }
-      showToast(tr(language, 'Clean GitHub ZIP export failed', 'গিটহাব ক্লিন ZIP ডাউনলোড ব্যর্থ হয়েছে'), 'error');
+      showToast(tr(language, 'Clean GitHub ZIP export failed', 'গিটহাব পরিষ্কার জিপ ডাউনলোড ব্যর্থ হয়েছে'), 'error');
     } catch {
-      showToast(tr(language, 'Clean GitHub ZIP export failed', 'গিটহাব ক্লিন ZIP ডাউনলোড ব্যর্থ হয়েছে'), 'error');
+      showToast(tr(language, 'Clean GitHub ZIP export failed', 'গিটহাব পরিষ্কার জিপ ডাউনলোড ব্যর্থ হয়েছে'), 'error');
     } finally {
       setGithubZipBusy(false);
     }
@@ -1519,7 +1558,11 @@ export function AdminDashboard() {
       }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(data?.error || tr(language, 'Failed to restore database backup', 'ডাটাবেজ ব্যাকআপ রিস্টোর করা যায়নি'), 'error');
+        showToast(
+          translateApiMessage(data?.error, language) ||
+            tr(language, 'Failed to restore database backup', 'ডাটাবেজ ব্যাকআপ রিস্টোর করা যায়নি'),
+          'error'
+        );
         return;
       }
       setRestoreFile(null);
@@ -1585,7 +1628,7 @@ export function AdminDashboard() {
             title={tr(language, 'Switch to Bengali', 'ইংরেজিতে পরিবর্তন করুন')}
           >
             <Globe className="w-3.5 h-3.5" />
-            <span>{language === 'en' ? 'বাংলা' : 'EN'}</span>
+            <span>{language === 'en' ? 'বাংলা' : 'ইংরেজি'}</span>
           </button>
           <button
             type="button"
@@ -1613,8 +1656,8 @@ export function AdminDashboard() {
             <Download className="w-4 h-4" />
             <span>
               {zipBusy
-                ? tr(language, 'Preparing ZIP...', 'ZIP প্রস্তুত হচ্ছে...')
-                : tr(language, 'Download Full Website ZIP (A–Z)', 'সম্পূর্ণ ওয়েবসাইট ZIP (A–Z)')}
+                ? tr(language, 'Preparing ZIP...', 'জিপ প্রস্তুত হচ্ছে...')
+                : tr(language, 'Download Full Website ZIP (A–Z)', 'সম্পূর্ণ ওয়েবসাইট ব্যাকআপ জিপ')}
             </span>
           </button>
           <button
@@ -1660,7 +1703,7 @@ export function AdminDashboard() {
                   {tr(
                     language,
                     'IMPORTANT: Render Free Disk Resets on Sleep/Restart — Connect Free Neon/Supabase Cloud DB!',
-                    'জরুরি সতর্কতা: Render Free ডিস্ক রিস্টার্ট হলে মুছে যায় — ফ্রি Neon/Supabase ক্লাউড ডাটাবেজ যুক্ত করুন!'
+                    'জরুরি সতর্কতা: রেন্ডার ফ্রি ডিস্ক রিস্টার্ট হলে মুছে যায় — ফ্রি নিওন বা সুপাবেস ক্লাউড ডাটাবেজ যুক্ত করুন!'
                   )}
                 </span>
               </div>
@@ -1668,7 +1711,7 @@ export function AdminDashboard() {
                 {tr(
                   language,
                   'To keep every product & photo FOREVER for free even when Render sleeps or restarts: create a free PostgreSQL database on neon.tech or supabase.com, copy the connection string, and add it in Render → Environment as DATABASE_URL. Once set, products & images auto-sync and auto-restore permanently!',
-                  'সার্ভার ঘুমালেও বা রিস্টার্ট হলেও ফ্রি-তেই সব প্রোডাক্ট ও ছবি আজীবন স্থায়ী রাখতে neon.tech বা supabase.com-এ ফ্রি অ্যাকাউন্ট খুলে PostgreSQL লিংক কপি করুন এবং Render → Environment Variables-এ DATABASE_URL নামে সেভ করুন। এরপর থেকে রিস্টার্ট হলেও কোনো প্রোডাক্ট আর মুছবে না।'
+                  'সার্ভার বন্ধ বা রিস্টার্ট হলেও ফ্রি-তেই সব প্রোডাক্ট ও ছবি আজীবন স্থায়ী রাখতে নিওন বা সুপাবেসে ফ্রি অ্যাকাউন্ট খুলে ক্লাউড ডাটাবেজ লিংক কপি করুন এবং রেন্ডারের এনভায়রনমেন্ট ভ্যারিয়েবল অংশে ডাটাবেজ লিংক হিসেবে সেভ করুন। এরপর থেকে রিস্টার্ট হলেও কোনো প্রোডাক্ট আর মুছবে না।'
                 )}
               </p>
             </div>
@@ -1736,7 +1779,9 @@ export function AdminDashboard() {
                       const heightPct = Math.max(8, Math.round((pt.revenue / maxChartRev) * 100));
                       return (
                         <div key={pt.date} className="flex-1 min-w-[36px] flex flex-col items-center gap-1">
-                          <span className="text-[10px] font-mono text-zinc-300">{pt.orders}o/{pt.clicks}c</span>
+                          <span className="text-[10px] font-mono text-zinc-300">
+                            {pt.orders}{tr(language, 'o', 'অ')}/{pt.clicks}{tr(language, 'c', 'ক')}
+                          </span>
                           <div
                             title={`${pt.date}: $${pt.revenue}`}
                             className="w-full max-w-[32px] bg-[#C9A227] hover:bg-[#E4C76B] transition-colors"
@@ -1846,11 +1891,15 @@ export function AdminDashboard() {
                   showToast(
                     newStatus === 'active'
                       ? tr(language, `${updatedN} product(s) published LIVE!`, `${updatedN}টি পণ্য মেইন পেজে লাইভ হয়েছে!`)
-                      : tr(language, `${updatedN} product(s) moved to Draft`, `${updatedN}টি পণ্য খসড়া (Draft)-এ নেওয়া হয়েছে`),
+                      : tr(language, `${updatedN} product(s) moved to Draft`, `${updatedN}টি পণ্য খসড়ায় নেওয়া হয়েছে`),
                     'success'
                   );
                 } else {
-                  showToast(d.error || tr(language, 'Bulk status update failed', 'স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে'), 'error');
+                  showToast(
+                    translateApiMessage(d.error, language) ||
+                      tr(language, 'Bulk status update failed', 'স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে'),
+                    'error'
+                  );
                 }
               } finally {
                 setBulkActionBusy(false);
@@ -1885,7 +1934,7 @@ export function AdminDashboard() {
                           tr(
                             language,
                             `Upload System Ready: DB & Storage OK · Unlimited Capacity · ${d.categories_count} categories, ${d.products_count} products`,
-                            `সিস্টেম সচল: ডাটাবেজ ও স্টোরেজ (Uploads) ঠিক আছে · সীমাহীন পণ্য ক্ষমতা · ${d.categories_count}টি ক্যাটাগরি, ${d.products_count}টি পণ্য`
+                            `সিস্টেম সচল: ডাটাবেজ ও ছবি স্টোরেজ ঠিক আছে · সীমাহীন পণ্য ক্ষমতা · ${d.categories_count}টি ক্যাটাগরি, ${d.products_count}টি পণ্য`
                           ),
                           'success'
                         );
@@ -1894,7 +1943,7 @@ export function AdminDashboard() {
                           tr(
                             language,
                             `Diagnostic Warning: DB=${d.db_connected ? 'OK' : 'Error'}, Uploads=${d.uploads_writable ? 'OK' : 'Error'}`,
-                            `সমস্যা পাওয়া গেছে: DB=${d.db_connected ? 'OK' : 'Error'}, Uploads=${d.uploads_writable ? 'OK' : 'Error'}`
+                            `সমস্যা পাওয়া গেছে: ডাটাবেজ=${d.db_connected ? 'সচল' : 'ত্রুটি'}, ফাইল ফোল্ডার=${d.uploads_writable ? 'সচল' : 'ত্রুটি'}`
                           ),
                           'error'
                         );
@@ -1918,7 +1967,7 @@ export function AdminDashboard() {
                     className="px-4 py-2 bg-zinc-950 border border-[#C9A227]/50 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>{tr(language, 'Upload AliExpress Affiliate Product', 'AliExpress অ্যাফিলিয়েট পণ্য আপলোড')}</span>
+                    <span>{tr(language, 'Upload AliExpress Affiliate Product', 'আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্য আপলোড')}</span>
                   </button>
                   {adminProducts.length > 0 && (
                     <button
@@ -1989,7 +2038,9 @@ export function AdminDashboard() {
                           {tr(language, 'Cloud PostgreSQL Active', 'ক্লাউড ডাটাবেজ সক্রিয়')}
                         </p>
                         <p className="text-[10px] text-emerald-400">
-                          {storageStats.cloud_db?.provider || tr(language, 'Auto-synced & permanent across restarts', 'অটো-সিঙ্ক চালু · রিস্টার্টেও মুছবে না')}
+                          {language === 'bn'
+                            ? tr(language, 'Auto-synced & permanent across restarts', 'অটো-সিঙ্ক চালু · রিস্টার্টেও মুছবে না')
+                            : storageStats.cloud_db?.provider || 'Auto-synced & permanent across restarts'}
                         </p>
                       </>
                     ) : storageStats?.storage_persistent === false ? (
@@ -1998,7 +2049,7 @@ export function AdminDashboard() {
                           {tr(language, 'Temporary (Ephemeral)', 'অস্থায়ী (রিস্টার্টে মুছবে)')}
                         </p>
                         <p className="text-[10px] text-red-300">
-                          {tr(language, 'Set DATABASE_URL (Neon/Supabase) in Render', 'Render-এ DATABASE_URL (Neon/Supabase) দিন')}
+                          {tr(language, 'Set DATABASE_URL (Neon/Supabase) in Render', 'রেন্ডারে ক্লাউড ডাটাবেজ লিংক যুক্ত করুন')}
                         </p>
                       </>
                     ) : (
@@ -2013,9 +2064,9 @@ export function AdminDashboard() {
                             ? tr(
                                 language,
                                 `of ${formatBytes(storageStats.disk_total_bytes)} total · Max ${storageStats?.max_file_size_mb ?? 20}MB/file`,
-                                `মোট ${formatBytes(storageStats.disk_total_bytes)} এর মধ্যে · সর্বোচ্চ ${storageStats?.max_file_size_mb ?? 20}MB`
+                                `মোট ${formatBytes(storageStats.disk_total_bytes)} এর মধ্যে · সর্বোচ্চ ${storageStats?.max_file_size_mb ?? 20} মেগাবাইট`
                               )
-                            : tr(language, `Max ${storageStats?.max_file_size_mb ?? 20}MB / file`, `প্রতি ফাইল সর্বোচ্চ ${storageStats?.max_file_size_mb ?? 20}MB`)}
+                            : tr(language, `Max ${storageStats?.max_file_size_mb ?? 20}MB / file`, `প্রতি ফাইল সর্বোচ্চ ${storageStats?.max_file_size_mb ?? 20} মেগাবাইট`)}
                         </p>
                       </>
                     )}
@@ -2084,7 +2135,7 @@ export function AdminDashboard() {
                     type="search"
                     value={prodSearch}
                     onChange={(e) => setProdSearch(e.target.value)}
-                    placeholder={tr(language, 'Search products by name, code, SKU, brand...', 'নাম, কোড, SKU বা ব্র্যান্ড দিয়ে খুঁজুন...')}
+                    placeholder={tr(language, 'Search products by name, code, SKU, brand...', 'নাম, পণ্য কোড বা ব্র্যান্ড দিয়ে খুঁজুন...')}
                     className="w-full bg-zinc-950 border border-zinc-700 text-white placeholder:text-zinc-500 pl-8 pr-3 py-2 focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
@@ -2095,7 +2146,7 @@ export function AdminDashboard() {
                 >
                   <option value="all" className="bg-zinc-950 text-white">{tr(language, 'All Types', 'সব ধরন')}</option>
                   <option value="own" className="bg-zinc-950 text-white">{tr(language, 'Own Products', 'নিজস্ব পণ্য')}</option>
-                  <option value="affiliate" className="bg-zinc-950 text-white">{tr(language, 'AliExpress Affiliate', 'AliExpress অ্যাফিলিয়েট')}</option>
+                  <option value="affiliate" className="bg-zinc-950 text-white">{tr(language, 'AliExpress Affiliate', 'আলিএক্সপ্রেস অ্যাফিলিয়েট')}</option>
                 </select>
                 <select
                   value={prodStatusFilter}
@@ -2151,7 +2202,7 @@ export function AdminDashboard() {
                       onClick={() => void handleBulkStatusUpdate('draft')}
                       className="px-3 py-1.5 border border-amber-700/60 bg-amber-950/40 text-amber-200 hover:bg-amber-900/50 font-semibold"
                     >
-                      {tr(language, 'Set Draft', 'খসড়া (Draft) করুন')}
+                      {tr(language, 'Set Draft', 'খসড়া করুন')}
                     </button>
                     <button
                       type="button"
@@ -2160,7 +2211,7 @@ export function AdminDashboard() {
                       className="px-3 py-1.5 bg-red-700 hover:bg-red-600 text-white font-semibold flex items-center gap-1"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>{tr(language, 'Delete Selected', 'নির্বাচিত ডিলিট')}</span>
+                      <span>{tr(language, 'Delete Selected', 'নির্বাচিত মুছুন')}</span>
                     </button>
                     <button
                       type="button"
@@ -2217,7 +2268,11 @@ export function AdminDashboard() {
                               'success'
                             );
                           } else {
-                            showToast(d.error || tr(language, 'Bulk delete failed', 'ডিলিট করা যায়নি'), 'error');
+                            showToast(
+                              translateApiMessage(d.error, language) ||
+                                tr(language, 'Bulk delete failed', 'ডিলিট করা যায়নি'),
+                              'error'
+                            );
                           }
                         } finally {
                           setBulkActionBusy(false);
@@ -2311,11 +2366,17 @@ export function AdminDashboard() {
                               <div className="text-[10px] text-zinc-400">
                                 <BrandWordmark text={p.brand || 'SHOPNEXA ROBI HUB'} /> · {translateCategory(p.category_name, language)}
                               </div>
+                              <div className="mt-1 flex items-center gap-1.5 text-[10px] font-mono text-[#E4C76B]/90">
+                                <Link2 className="w-3 h-3 shrink-0" />
+                                <span className="truncate max-w-[160px]" title={getProductDirectUrl(p.id)}>
+                                  {getProductDirectPath(p.id)}
+                                </span>
+                              </div>
                             </td>
                             <td className="px-3 py-2.5 text-zinc-300 space-y-1">
                               <div className={`uppercase font-semibold ${p.product_type === 'affiliate' ? 'text-[#E4C76B]' : 'text-white'}`}>
                                 {p.product_type === 'affiliate'
-                                  ? tr(language, 'AliExpress Affiliate', 'AliExpress অ্যাফিলিয়েট')
+                                  ? tr(language, 'AliExpress Affiliate', 'আলিএক্সপ্রেস অ্যাফিলিয়েট')
                                   : tr(language, 'Own Product', 'নিজস্ব পণ্য')}
                               </div>
                               <div className={`text-[10px] font-semibold ${isLiveOnMainPage ? 'text-emerald-400' : 'text-amber-300'}`}>
@@ -2323,9 +2384,9 @@ export function AdminDashboard() {
                                   p.status === 'out_of_stock' ? (
                                     tr(language, 'Live (Out of Stock)', 'মেইন পেজে (স্টক শেষ)')
                                   ) : p.product_type === 'affiliate' ? (
-                                    tr(language, 'Live · Buy Now -> AliExpress ✓', 'লাইভ · Buy Now -> AliExpress ✓')
+                                    tr(language, 'Live · Buy Now -> AliExpress ✓', 'লাইভ · এখনই কিনুন -> আলিএক্সপ্রেস ✓')
                                   ) : (
-                                    <BrandWordmark text={tr(language, 'Live · SHOPNEXA Checkout ✓', 'লাইভ · নিজস্ব চেকআউট ✓')} />
+                                    <BrandWordmark text={tr(language, 'Live · SHOPNEXA ROBI HUB Checkout ✓', 'লাইভ · নিজস্ব চেকআউট ✓')} />
                                   )
                                 ) : (
                                   tr(language, 'Draft (Hidden from Main Page)', 'খসড়া — মেইন পেজে নেই')
@@ -2353,7 +2414,11 @@ export function AdminDashboard() {
                                     );
                                   } else {
                                     const d = await res.json().catch(() => ({}));
-                                    showToast(d.error || tr(language, 'Status update failed', 'আপডেট ব্যর্থ হয়েছে'), 'error');
+                                    showToast(
+                                      translateApiMessage(d.error, language) ||
+                                        tr(language, 'Status update failed', 'আপডেট ব্যর্থ হয়েছে'),
+                                      'error'
+                                    );
                                   }
                                 }}
                                 className={`px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
@@ -2384,7 +2449,7 @@ export function AdminDashboard() {
                             <td className="px-3 py-2.5 font-mono tabular-nums text-white">
                               <div>{formatPrice(p.sale_price || p.selling_price, p.currency || 'USD')}</div>
                               <div className="text-[10px] text-zinc-400">
-                                {tr(language, 'Saved:', 'সংরক্ষিত:')} {(p.sale_price || p.selling_price).toLocaleString()} {p.currency || 'USD'}
+                                {tr(language, 'Saved:', 'সংরক্ষিত:')} {(p.sale_price || p.selling_price).toLocaleString()} {getCurrencyLabel(p.currency || 'USD', language)}
                               </div>
                             </td>
                             <td className="px-3 py-2.5 font-mono tabular-nums text-zinc-300">
@@ -2392,6 +2457,28 @@ export function AdminDashboard() {
                             </td>
                             <td className="px-3 py-2.5 font-mono tabular-nums text-white">{p.total_stock}</td>
                             <td className="px-3 py-2.5 text-right space-x-2 whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const directUrl = getProductDirectUrl(p.id);
+                                  const ok = await copyTextToClipboard(directUrl);
+                                  showToast(
+                                    ok
+                                      ? tr(
+                                          language,
+                                          `Direct ad link copied for "${p.name}"!`,
+                                          `"${p.name}" পণ্যের সরাসরি বিজ্ঞাপন লিংক কপি হয়েছে!`
+                                        )
+                                      : directUrl,
+                                    ok ? 'success' : 'info'
+                                  );
+                                }}
+                                title={getProductDirectUrl(p.id)}
+                                className="text-[#E4C76B] hover:text-white inline-flex items-center gap-1"
+                              >
+                                <Link2 className="w-3.5 h-3.5" />
+                                <span>{tr(language, 'Ad Link', 'লিংক কপি')}</span>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() =>
@@ -2474,7 +2561,11 @@ export function AdminDashboard() {
                                     await refreshStore();
                                   } else {
                                     const d = await res.json();
-                                    showToast(d.error || tr(language, 'Cannot delete product', 'পণ্য মুছে ফেলা যায়নি'), 'error');
+                                    showToast(
+                                      translateApiMessage(d.error, language) ||
+                                        tr(language, 'Cannot delete product', 'পণ্য মুছে ফেলা যায়নি'),
+                                      'error'
+                                    );
                                   }
                                 }}
                                 className="text-red-400 hover:text-red-300 inline-flex items-center"
@@ -2601,14 +2692,14 @@ export function AdminDashboard() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-2xl font-semibold text-white">
-                    {tr(language, 'AliExpress Affiliate Products & Click Reports', 'AliExpress অ্যাফিলিয়েট পণ্য ও ক্লিক রিপোর্ট')}
+                    {tr(language, 'AliExpress Affiliate Products & Click Reports', 'আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্য ও ক্লিক রিপোর্ট')}
                   </h2>
                   <p className="text-zinc-300 mt-0.5">
                     <BrandWordmark
                       text={tr(
                         language,
-                        'Active AliExpress affiliate products appear live on SHOPNEXA. Clicking Buy Now redirects shoppers directly to your AliExpress link.',
-                        'সক্রিয় AliExpress অ্যাফিলিয়েট পণ্যগুলো ওয়েবসাইটে লাইভ প্রদর্শিত হয় এবং ক্রেতা Buy Now চাপলে সরাসরি আপনার AliExpress লিংকে চলে যায়।'
+                        'Active AliExpress affiliate products appear live on SHOPNEXA ROBI HUB. Clicking Buy Now redirects shoppers directly to your AliExpress link.',
+                        'সক্রিয় আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্যগুলো ওয়েবসাইটে লাইভ প্রদর্শিত হয় এবং ক্রেতা এখনই কিনুন চাপলে সরাসরি আপনার আলিএক্সপ্রেস লিংকে চলে যায়।'
                       )}
                     />
                   </p>
@@ -2618,7 +2709,7 @@ export function AdminDashboard() {
                   onClick={() => setEditingProduct({ open: true, product: null, defaultType: 'affiliate' })}
                   className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold"
                 >
-                  {tr(language, '+ Add AliExpress Affiliate Product', '+ AliExpress অ্যাফিলিয়েট পণ্য যোগ')}
+                  {tr(language, '+ Add AliExpress Affiliate Product', '+ আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্য যোগ')}
                 </button>
               </div>
 
@@ -2669,7 +2760,39 @@ export function AdminDashboard() {
                                   <span className="text-zinc-500">{tr(language, 'No URL', 'কোনো লিংক নেই')}</span>
                                 )}
                               </td>
-                              <td className="px-3 py-2.5 text-right space-x-2">
+                              <td className="px-3 py-2.5 text-right space-x-2 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const directUrl = getProductDirectUrl(p.id);
+                                    const ok = await copyTextToClipboard(directUrl);
+                                    showToast(
+                                      ok
+                                        ? tr(
+                                            language,
+                                            `Direct ad link copied for "${p.name}"!`,
+                                            `"${p.name}" পণ্যের সরাসরি বিজ্ঞাপন লিংক কপি হয়েছে!`
+                                          )
+                                        : directUrl,
+                                      ok ? 'success' : 'info'
+                                    );
+                                  }}
+                                  title={getProductDirectUrl(p.id)}
+                                  className="text-[#E4C76B] hover:text-white inline-flex items-center gap-1"
+                                >
+                                  <Link2 className="w-3.5 h-3.5" />
+                                  <span>{tr(language, 'Ad Link', 'লিংক কপি')}</span>
+                                </button>
+                                {p.status !== 'draft' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate({ page: 'product', productId: p.id })}
+                                    className="text-emerald-400 hover:text-white inline-flex items-center gap-1"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                    <span>{tr(language, 'View', 'দেখুন')}</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => setEditingProduct({ open: true, product: p, defaultType: 'affiliate' })}
@@ -2789,7 +2912,7 @@ export function AdminDashboard() {
                     className="px-3 py-1.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-white font-semibold flex items-center gap-1"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>{tr(language, 'Export CSV', 'CSV ডাউনলোড')}</span>
+                    <span>{tr(language, 'Export CSV', 'সিএসভি ডাউনলোড')}</span>
                   </button>
                 </div>
               </div>
@@ -2812,10 +2935,10 @@ export function AdminDashboard() {
                         <td className="px-3 py-2.5 font-mono font-semibold text-white">{o.order_number}</td>
                         <td className="px-3 py-2.5">
                           <p className="font-semibold text-white">{o.customer_name}</p>
-                          <p className="text-zinc-400">{o.customer_phone} · {o.country}</p>
+                          <p className="text-zinc-400">{o.customer_phone} · {translateCountry(o.country, language)}</p>
                         </td>
                         <td className="px-3 py-2.5 uppercase text-zinc-300">
-                          {o.payment_method} ({translatePaymentStatus(o.payment_status, language)})
+                          {translatePaymentGatewayName(o.payment_method, o.payment_method, language)} ({translatePaymentStatus(o.payment_status, language)})
                         </td>
                         <td className="px-3 py-2.5 font-mono tabular-nums font-semibold text-white">{formatPrice(o.final_total)}</td>
                         <td className="px-3 py-2.5 font-semibold text-[#E4C76B]">{translateOrderStatus(o.order_status, language)}</td>
@@ -2908,7 +3031,9 @@ export function AdminDashboard() {
                         >
                           <option value="" className="bg-zinc-950 text-white">{tr(language, 'Select Courier', 'কুরিয়ার নির্বাচন করুন')}</option>
                           {shippingData.couriers.map((c) => (
-                            <option key={c.id} value={c.id} className="bg-zinc-950 text-white">{c.name}</option>
+                            <option key={c.id} value={c.id} className="bg-zinc-950 text-white">
+                              {translateCourierName(c.name, language)}
+                            </option>
                           ))}
                         </select>
                       </div>
@@ -3009,7 +3134,7 @@ export function AdminDashboard() {
                   {shippingData.zones.map((z) => (
                     <div key={z.id} className="border border-zinc-800 bg-zinc-950 p-3 space-y-1">
                       <div className="flex justify-between font-semibold text-white">
-                        <span>{z.name}</span>
+                        <span>{translateShippingZoneName(z.name, language)}</span>
                         <button
                           type="button"
                           onClick={async () => {
@@ -3024,11 +3149,13 @@ export function AdminDashboard() {
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <p className="text-zinc-300">{z.country} · {z.district} · {z.area}</p>
+                      <p className="text-zinc-300">
+                        {translateCountry(z.country, language)} · {translateDistrict(z.district, language)} · {z.area}
+                      </p>
                       <p className="font-mono text-[#E4C76B]">
                         {tr(language, 'Fee:', 'চার্জ:')} {formatPrice(z.base_fee)} · {tr(language, 'Free >', 'ফ্রি >')} {formatPrice(z.free_shipping_threshold)}
                       </p>
-                      <p className="text-zinc-400">{z.estimated_days}</p>
+                      <p className="text-zinc-400">{translateEstimatedDelivery(z.estimated_days, language)}</p>
                     </div>
                   ))}
                 </div>
@@ -3048,7 +3175,7 @@ export function AdminDashboard() {
                   <input type="text" required placeholder={tr(language, 'Zone Name', 'জোনের নাম')} value={newZone.name} onChange={(e) => setNewZone({ ...newZone, name: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
                   <input type="text" required placeholder={tr(language, 'Country', 'দেশ')} value={newZone.country} onChange={(e) => setNewZone({ ...newZone, country: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
                   <input type="text" placeholder={tr(language, 'District', 'জেলা')} value={newZone.district} onChange={(e) => setNewZone({ ...newZone, district: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
-                  <input type="number" step="0.01" placeholder={tr(language, 'Fee USD', 'চার্জ USD')} value={newZone.base_fee} onChange={(e) => setNewZone({ ...newZone, base_fee: Number(e.target.value) })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
+                  <input type="number" step="0.01" placeholder={tr(language, 'Fee USD', 'চার্জ (মার্কিন ডলার)')} value={newZone.base_fee} onChange={(e) => setNewZone({ ...newZone, base_fee: Number(e.target.value) })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
                   <input type="text" placeholder={tr(language, 'Estimated Days', 'সম্ভাব্য সময় (দিন)')} value={newZone.estimated_days} onChange={(e) => setNewZone({ ...newZone, estimated_days: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
                   <button type="submit" className="px-4 py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold">
                     {tr(language, 'Add Zone', 'জোন যোগ করুন')}
@@ -3063,8 +3190,10 @@ export function AdminDashboard() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {shippingData.couriers.map((c) => (
                     <div key={c.id} className="border border-zinc-800 bg-zinc-950 p-3 space-y-1">
-                      <p className="font-semibold text-white">{c.name}</p>
-                      <p className="text-zinc-300">{c.supported_regions} · {tr(language, 'Base', 'বেস')} {formatPrice(c.base_rate)}</p>
+                      <p className="font-semibold text-white">{translateCourierName(c.name, language)}</p>
+                      <p className="text-zinc-300">
+                        {translateCountry(c.supported_regions, language)} · {tr(language, 'Base', 'বেস')} {formatPrice(c.base_rate)}
+                      </p>
                       <p className="font-mono text-[11px] text-zinc-400 truncate">{c.tracking_url_template}</p>
                     </div>
                   ))}
@@ -3104,13 +3233,15 @@ export function AdminDashboard() {
                   {paymentData.settings.map((gw) => (
                     <div key={gw.gateway} className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-sm text-white">{gw.display_name}</span>
+                        <span className="font-semibold text-sm text-white">
+                          {translatePaymentGatewayName(gw.gateway, gw.display_name, language)}
+                        </span>
                         <span className="font-mono text-[11px] text-emerald-400 font-semibold">
                           {gw.env_configured
-                            ? tr(language, 'Server API Active', 'সার্ভার API সক্রিয়')
+                            ? tr(language, 'Server API Active', 'সার্ভার এপিআই সক্রিয়')
                             : gw.merchant_number
                             ? tr(language, `Send Money Active (${gw.merchant_number})`, `সেন্ড মানি সক্রিয় (${gw.merchant_number})`)
-                            : tr(language, 'TrxID Verification Active', 'TrxID যাচাই সক্রিয়')}
+                            : tr(language, 'TrxID Verification Active', 'ট্রানজেকশন আইডি যাচাই সক্রিয়')}
                         </span>
                       </div>
                       <div className="flex gap-4 text-zinc-200">
@@ -3183,7 +3314,10 @@ export function AdminDashboard() {
                             body: JSON.stringify(gw),
                           });
                           await refreshStore();
-                          showToast(`${gw.display_name} ${tr(language, 'saved', 'সংরক্ষিত হয়েছে')}`, 'success');
+                          showToast(
+                            `${translatePaymentGatewayName(gw.gateway, gw.display_name, language)} ${tr(language, 'saved', 'সংরক্ষিত হয়েছে')}`,
+                            'success'
+                          );
                         }}
                         className="px-4 py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors"
                       >
@@ -3213,8 +3347,12 @@ export function AdminDashboard() {
                       {paymentData.records.map((r: any) => (
                         <tr key={r.id}>
                           <td className="px-3 py-2 font-mono text-white">{r.order_number}</td>
-                          <td className="px-3 py-2 uppercase text-zinc-300">{r.gateway}</td>
-                          <td className="px-3 py-2 font-mono text-zinc-300">{r.transaction_id || 'COD'}</td>
+                          <td className="px-3 py-2 uppercase text-zinc-300">
+                            {translatePaymentGatewayName(r.gateway, r.gateway, language)}
+                          </td>
+                          <td className="px-3 py-2 font-mono text-zinc-300">
+                            {r.transaction_id || tr(language, 'COD', 'ক্যাশ অন ডেলিভারি')}
+                          </td>
                           <td className="px-3 py-2 font-mono text-white">{formatPrice(r.amount)}</td>
                           <td className="px-3 py-2 uppercase font-semibold text-[#E4C76B]">{translatePaymentStatus(r.status, language)}</td>
                         </tr>
@@ -3248,7 +3386,7 @@ export function AdminDashboard() {
                 }}
                 className="grid grid-cols-2 sm:grid-cols-4 gap-3"
               >
-                <input type="text" required placeholder={tr(language, 'Code (e.g. NEXA10)', 'কুপন কোড (যেমন NEXA10)')} value={newCoupon.code} onChange={(e) => setNewCoupon({ ...newCoupon, code: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 font-mono uppercase focus:border-[#C9A227] focus:outline-none" />
+                <input type="text" required placeholder={tr(language, 'Code (e.g. NEXA10)', 'কুপন কোড (যেমন: ১০% ছাড়ের কোড)')} value={newCoupon.code} onChange={(e) => setNewCoupon({ ...newCoupon, code: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 font-mono uppercase focus:border-[#C9A227] focus:outline-none" />
                 <select value={newCoupon.discount_type} onChange={(e) => setNewCoupon({ ...newCoupon, discount_type: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none">
                   <option value="percentage" className="bg-zinc-950 text-white">{tr(language, 'Percentage (%)', 'শতাংশ (%)')}</option>
                   <option value="fixed" className="bg-zinc-950 text-white">{tr(language, 'Fixed Amount ($)', 'নির্দিষ্ট পরিমাণ ($)')}</option>
@@ -3574,7 +3712,8 @@ export function AdminDashboard() {
                       showToast(
                         res.ok && d.sent
                           ? tr(language, 'Test alert sent to Telegram', 'টেলিগ্রামে টেস্ট সতর্কতা পাঠানো হয়েছে')
-                          : d.error || tr(language, 'Telegram not configured', 'টেলিগ্রাম বট সেট করা নেই'),
+                          : translateApiMessage(d.error, language) ||
+                              tr(language, 'Telegram not configured', 'টেলিগ্রাম বট সেট করা নেই'),
                         res.ok ? 'success' : 'error'
                       );
                     }}
@@ -3606,6 +3745,13 @@ export function AdminDashboard() {
                   if (res.ok) {
                     await refreshStore();
                     showToast(tr(language, 'Website & location settings saved', 'ওয়েবসাইট ও ঠিকানার তথ্য সংরক্ষিত হয়েছে'), 'success');
+                  } else {
+                    const d = await res.json().catch(() => ({}));
+                    showToast(
+                      translateApiMessage(d.error, language) ||
+                        tr(language, 'Failed to save website settings', 'ওয়েবসাইট সেটিংস সংরক্ষণ করা যায়নি'),
+                      'error'
+                    );
                   }
                 }}
                 className="bg-zinc-900 border border-zinc-800 p-6 space-y-6"
@@ -3666,7 +3812,7 @@ export function AdminDashboard() {
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block font-medium text-zinc-300 mb-1">
-                      {tr(language, 'Android APK Download URL (Optional)', 'অ্যান্ড্রয়েড APK ডাউনলোড লিংক (ঐচ্ছিক)')}
+                      {tr(language, 'Android APK Download URL (Optional)', 'অ্যান্ড্রয়েড অ্যাপ ফাইল লিংক (ঐচ্ছিক)')}
                     </label>
                     <input
                       type="text"
@@ -3675,7 +3821,7 @@ export function AdminDashboard() {
                       placeholder={tr(
                         language,
                         'https://... or /shopnexa-robi-hub.apk (leave blank to use Chrome PWA / WebAPK install)',
-                        'https://... অথবা /shopnexa-robi-hub.apk (খালি রাখলে Chrome PWA / WebAPK ইনস্টল ব্যবহার হবে)'
+                        'সরাসরি অ্যাপ লিংক দিন (খালি রাখলে ব্রাউজার থেকে সরাসরি ইনস্টল সুবিধা ব্যবহার হবে)'
                       )}
                       className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                     />
@@ -3699,7 +3845,11 @@ export function AdminDashboard() {
                     });
                     const d = await res.json();
                     if (!res.ok) {
-                      showToast(d.error || tr(language, 'Failed to update admin credentials', 'অ্যাডমিন তথ্য আপডেট করা যায়নি'), 'error');
+                      showToast(
+                        translateApiMessage(d.error, language) ||
+                          tr(language, 'Failed to update admin credentials', 'অ্যাডমিন তথ্য আপডেট করা যায়নি'),
+                        'error'
+                      );
                     } else {
                       setCredForm({ currentPasscode: '', newUsername: '', newPasscode: '', newGmail: '' });
                       showToast(tr(language, 'Administrator credentials updated', 'অ্যাডমিন তথ্য সফলভাবে আপডেট হয়েছে'), 'success');
@@ -3780,7 +3930,7 @@ export function AdminDashboard() {
                         {tr(
                           language,
                           'Admin Login Verification Mode & Brevo OTP Security',
-                          'অ্যাডমিন লগইন পদ্ধতি ও ব্রেভো (Brevo) ওটিপি নিরাপত্তা'
+                          'অ্যাডমিন লগইন পদ্ধতি ও ব্রেভো ওটিপি নিরাপত্তা'
                         )}
                       </h3>
                     </div>
@@ -3788,17 +3938,17 @@ export function AdminDashboard() {
                       {tr(
                         language,
                         'Choose how Admin Login verifies you: 3-step Password + Registered Gmail (instant, no email delay), 4-step Custom Secret Passcode, or 4-step Brevo 6-digit Gmail OTP.',
-                        'আপনার অ্যাডমিন লগইন পদ্ধতি বেছে নিন: পাসওয়ার্ড + জিমেইলে সরাসরি লগইন (৩ ধাপ, কোনো ইমেইল কোড ছাড়াই), কাস্টম সিক্রেট পাসকোড (৪ ধাপ), অথবা Brevo ৬-ডিজিট জিমেইল ওটিপি (৪ ধাপ)।'
+                        'আপনার অ্যাডমিন লগইন পদ্ধতি বেছে নিন: পাসওয়ার্ড + জিমেইলে সরাসরি লগইন (৩ ধাপ, কোনো ইমেইল কোড ছাড়াই), কাস্টম সিক্রেট পাসকোড (৪ ধাপ), অথবা ব্রেভো ৬-ডিজিট জিমেইল ওটিপি (৪ ধাপ)।'
                       )}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[11px] font-mono px-2.5 py-1 border border-[#C9A227]/50 bg-[#C9A227]/10 text-[#E4C76B]">
                       {securitySummary?.loginMode === 'brevo_otp'
-                        ? tr(language, 'Mode: 4-Step Brevo OTP', 'মোড: ৪-ধাপ Brevo ওটিপি')
+                        ? tr(language, 'Mode: 4-Step Brevo OTP', 'পদ্ধতি: ৪-ধাপ ব্রেভো ওটিপি')
                         : securitySummary?.loginMode === 'secret_code'
-                        ? tr(language, 'Mode: 4-Step Secret Pin', 'মোড: ৪-ধাপ সিক্রেট পিন')
-                        : tr(language, 'Mode: 3-Step Password + Gmail', 'মোড: ৩-ধাপ পাসওয়ার্ড + জিমেইল')}
+                        ? tr(language, 'Mode: 4-Step Secret Pin', 'পদ্ধতি: ৪-ধাপ সিক্রেট পিন')
+                        : tr(language, 'Mode: 3-Step Password + Gmail', 'পদ্ধতি: ৩-ধাপ পাসওয়ার্ড + জিমেইল')}
                     </span>
                     <span
                       className={`text-[11px] font-mono px-2.5 py-1 border ${
@@ -3811,9 +3961,9 @@ export function AdminDashboard() {
                         ? tr(
                             language,
                             `OTP Active (${securitySummary.emailConfig.provider.toUpperCase()} · ${securitySummary.emailConfig.maskedUser})`,
-                            `OTP সক্রিয় (${securitySummary.emailConfig.provider.toUpperCase()} · ${securitySummary.emailConfig.maskedUser})`
+                            `ওটিপি সক্রিয় (${securitySummary.emailConfig.maskedUser})`
                           )
-                        : tr(language, 'Brevo Not Configured', 'Brevo সেট করা হয়নি')}
+                        : tr(language, 'Brevo Not Configured', 'ব্রেভো সেট করা হয়নি')}
                     </span>
                     <span className="text-[11px] font-mono px-2.5 py-1 border border-zinc-700 bg-zinc-950 text-zinc-300">
                       {tr(language, 'Unused Recovery Codes:', 'অব্যবহৃত রিকভারি কোড:')}{' '}
@@ -3849,7 +3999,7 @@ export function AdminDashboard() {
                           {tr(language, '4-Step Custom Secret Passcode', '৪ ধাপ কাস্টম সিক্রেট পাসকোড')}
                         </option>
                         <option value="brevo_otp" className="bg-zinc-950 text-white">
-                          {tr(language, '4-Step Brevo 6-Digit Gmail OTP', '৪ ধাপ Brevo ৬-ডিজিট জিমেইল ওটিপি')}
+                          {tr(language, '4-Step Brevo 6-Digit Gmail OTP', '৪ ধাপ ব্রেভো ৬-ডিজিট জিমেইল ওটিপি')}
                         </option>
                       </select>
                     </div>
@@ -3900,18 +4050,18 @@ export function AdminDashboard() {
                 <form onSubmit={handleSaveBrevoConfig} className="border border-zinc-800 bg-zinc-950 p-4 space-y-3" autoComplete="off">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-zinc-200">
-                      {tr(language, 'Configure Brevo API Key & Verified Sender Gmail', 'ব্রেভো API Key এবং ভেরিফাই করা প্রেরক জিমেইল সেট করুন')}
+                      {tr(language, 'Configure Brevo API Key & Verified Sender Gmail', 'ব্রেভো এপিআই কী এবং যাচাইকৃত প্রেরক জিমেইল সেট করুন')}
                     </p>
                     {securitySummary?.emailConfig?.source === 'env' && securitySummary?.emailConfig?.provider === 'brevo' && (
                       <span className="text-[11px] text-[#E4C76B]">
-                        {tr(language, 'Currently active via Server Env (BREVO_API_KEY)', 'সার্ভার Env (BREVO_API_KEY) থেকে চালু আছে')}
+                        {tr(language, 'Currently active via Server Env (BREVO_API_KEY)', 'সার্ভার এনভায়রনমেন্ট থেকে চালু আছে')}
                       </span>
                     )}
                   </div>
                   <div className="grid sm:grid-cols-3 gap-3 text-xs">
                     <div>
                       <label className="block text-zinc-300 font-medium mb-1">
-                        {tr(language, 'Brevo Verified Sender Gmail *', 'ব্রেভো ভেরিফাইড প্রেরক জিমেইল *')}
+                        {tr(language, 'Brevo Verified Sender Gmail *', 'ব্রেভো যাচাইকৃত প্রেরক জিমেইল *')}
                       </label>
                       <input
                         type="email"
@@ -3924,13 +4074,13 @@ export function AdminDashboard() {
                     </div>
                     <div>
                       <label className="block text-zinc-300 font-medium mb-1">
-                        {tr(language, 'Brevo API Key (xkeysib-...) *', 'ব্রেভো API Key (xkeysib-...) *')}
+                        {tr(language, 'Brevo API Key (xkeysib-...) *', 'ব্রেভো এপিআই কী *')}
                       </label>
                       <input
                         type="password"
                         value={brevoForm.brevoApiKey}
                         onChange={(e) => setBrevoForm({ ...brevoForm, brevoApiKey: e.target.value })}
-                        placeholder={tr(language, 'xkeysib-xxxxxxxxxxxx', 'xkeysib-xxxxxxxxxxxx')}
+                        placeholder={tr(language, 'xkeysib-xxxxxxxxxxxx', 'ব্রেভো এপিআই কী লিখুন')}
                         className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                       />
                     </div>
@@ -3953,7 +4103,7 @@ export function AdminDashboard() {
                       {tr(
                         language,
                         'Brevo Dashboard → SMTP & API → API Keys (Generate API Key) + Senders, Domains & IPs → Verify Sender Gmail.',
-                        'Brevo ড্যাশবোর্ড → SMTP & API → API Keys থেকে Key নিন এবং Senders থেকে আপনার জিমেইল ভেরিফাই করুন।'
+                        'ব্রেভো ড্যাশবোর্ডের ইমেইল ও এপিআই অংশ থেকে এপিআই কী নিন এবং সেন্ডারস অংশ থেকে আপনার জিমেইল ভেরিফাই করুন।'
                       )}
                     </p>
                     <button
@@ -3963,7 +4113,7 @@ export function AdminDashboard() {
                     >
                       {brevoSaving
                         ? tr(language, 'Saving...', 'সংরক্ষণ হচ্ছে...')
-                        : tr(language, 'Save Brevo OTP Settings', 'ব্রেভো OTP সেভ করুন')}
+                        : tr(language, 'Save Brevo OTP Settings', 'ব্রেভো ওটিপি সেভ করুন')}
                     </button>
                   </div>
                 </form>
@@ -4061,7 +4211,7 @@ export function AdminDashboard() {
                       {tr(
                         language,
                         'Download a clean source-only ZIP (without .db, uploads, or node_modules), sign in/sign up on GitHub to upload to ronivv290-glitch/Shopnexa, then click Deploy latest commit on Render.',
-                        'কোনো ভেজাল ফাইল (.db, uploads বা node_modules) ছাড়াই ক্লিন কোড ZIP ডাউনলোড করুন, নিচের বাটন থেকে গিটহাবে সাইন ইন/সাইন আপ করে ronivv290-glitch/Shopnexa-তে আপলোড দিন এবং Render-এ Deploy latest commit চাপুন।'
+                        'কোনো অপ্রয়োজনীয় ডাটাবেজ বা ক্যাশ ফাইল ছাড়াই পরিষ্কার কোড জিপ ডাউনলোড করুন, নিচের বাটন থেকে গিটহাবে সাইন ইন বা সাইন আপ করে আপনার রিপোজিটরিতে আপলোড দিন এবং রেন্ডারে সর্বশেষ সংস্করণ ডিপ্লয় চাপুন।'
                       )}
                     </p>
                   </div>
@@ -4076,8 +4226,8 @@ export function AdminDashboard() {
                     <Download className="w-4 h-4" />
                     <span>
                       {githubZipBusy
-                        ? tr(language, 'Preparing Clean ZIP...', 'ক্লিন ZIP প্রস্তুত হচ্ছে...')
-                        : tr(language, 'Download Clean GitHub ZIP (Deploy-Ready)', 'গিটহাব ক্লিন ZIP ডাউনলোড (ভেজাল ছাড়া)')}
+                        ? tr(language, 'Preparing Clean ZIP...', 'পরিষ্কার জিপ প্রস্তুত হচ্ছে...')
+                        : tr(language, 'Download Clean GitHub ZIP (Deploy-Ready)', 'গিটহাব পরিষ্কার জিপ ডাউনলোড')}
                     </span>
                   </button>
                   <a
@@ -4114,7 +4264,7 @@ export function AdminDashboard() {
                     className="px-4 py-2 border border-emerald-600 text-emerald-400 hover:bg-emerald-600 hover:text-white font-semibold flex items-center gap-2 transition-colors"
                   >
                     <ExternalLink className="w-4 h-4" />
-                    <span>{tr(language, 'Open Render Deploy (srv-dc14ff0u01pc738o791g)', 'Render ডিপ্লয় খুলুন')}</span>
+                    <span>{tr(language, 'Open Render Deploy (srv-dc14ff0u01pc738o791g)', 'রেন্ডার ডিপ্লয় খুলুন')}</span>
                   </a>
                 </div>
               </div>
@@ -4123,14 +4273,14 @@ export function AdminDashboard() {
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h3 className="text-sm font-semibold text-white">
-                      {tr(language, 'Complete Website A-to-Z Archive & Database Backup / Restore', 'সম্পূর্ণ ওয়েবসাইট (A–Z) ZIP ও ডাটাবেজ ব্যাকআপ / রিস্টোর')}
+                      {tr(language, 'Complete Website A-to-Z Archive & Database Backup / Restore', 'সম্পূর্ণ ওয়েবসাইট জিপ ও ডাটাবেজ ব্যাকআপ / রিস্টোর')}
                     </h3>
                     <p className="text-zinc-300 mt-0.5">
                       <BrandWordmark
                         text={tr(
                           language,
                           'Download the complete SHOPNEXA ROBI HUB website package (.zip), export your standalone SQLite database (.db), or restore a previously saved .zip (products + images) or .db backup so all your settings, products, images & orders stay intact after redeploying.',
-                          'সম্পূর্ণ SHOPNEXA ROBI HUB ওয়েবসাইট প্যাকেজ (.zip) বা SQLite ডাটাবেজ (.db) ডাউনলোড করুন, অথবা রি-ডিপ্লয় করার পর পূর্বের সংরক্ষিত .zip (পণ্য + ছবি) বা .db ব্যাকআপ রিস্টোর করে সব পণ্য, ছবি, সেটিংস ও অর্ডার অক্ষুণ্ণ রাখুন।'
+                          'সম্পূর্ণ SHOPNEXA ROBI HUB ওয়েবসাইট প্যাকেজ অথবা একক ডাটাবেজ ব্যাকআপ ডাউনলোড করুন, অথবা রি-ডিপ্লয় করার পর পূর্বের সংরক্ষিত জিপ (পণ্য ও ছবি) বা ডাটাবেজ ব্যাকআপ রিস্টোর করে সব পণ্য, ছবি, সেটিংস ও অর্ডার অক্ষুণ্ণ রাখুন।'
                         )}
                       />
                     </p>
@@ -4145,8 +4295,8 @@ export function AdminDashboard() {
                       <Download className="w-4 h-4" />
                       <span>
                         {zipBusy
-                          ? tr(language, 'Preparing A–Z ZIP...', 'A–Z ZIP প্রস্তুত হচ্ছে...')
-                          : tr(language, 'Download Full Website ZIP (A–Z)', 'সম্পূর্ণ ওয়েবসাইট ZIP (A–Z)')}
+                          ? tr(language, 'Preparing A–Z ZIP...', 'সম্পূর্ণ জিপ প্রস্তুত হচ্ছে...')
+                          : tr(language, 'Download Full Website ZIP (A–Z)', 'সম্পূর্ণ ওয়েবসাইট জিপ ডাউনলোড')}
                       </span>
                     </button>
                     <button
@@ -4155,7 +4305,7 @@ export function AdminDashboard() {
                       className="px-4 py-2 border border-zinc-700 text-zinc-200 hover:border-[#C9A227] hover:text-[#E4C76B] font-semibold flex items-center gap-2 transition-colors"
                     >
                       <Download className="w-4 h-4" />
-                      <span>{tr(language, 'Download Database (.db)', 'ডাটাবেজ ডাউনলোড (.db)')}</span>
+                      <span>{tr(language, 'Download Database (.db)', 'ডাটাবেজ ডাউনলোড')}</span>
                     </button>
                     <button
                       type="button"
@@ -4164,7 +4314,7 @@ export function AdminDashboard() {
                       className="px-4 py-2 border border-emerald-600 text-emerald-400 hover:bg-emerald-600 hover:text-white font-semibold flex items-center gap-2 transition-colors"
                     >
                       <Upload className="w-4 h-4" />
-                      <span>{tr(language, 'Restore Backup (.zip / .db)', 'ব্যাকআপ রিস্টোর (.zip / .db)')}</span>
+                      <span>{tr(language, 'Restore Backup (.zip / .db)', 'ব্যাকআপ রিস্টোর করুন')}</span>
                     </button>
                     <input
                       ref={restoreInputRef}
@@ -4181,7 +4331,7 @@ export function AdminDashboard() {
                     <div className="space-y-1 text-xs">
                       <p className="font-semibold text-[#E4C76B]">
                         {tr(language, 'Ready to restore:', 'রিস্টোরের জন্য প্রস্তুত:')}{' '}
-                        <span className="text-white font-mono">{restoreFile.name}</span> ({(restoreFile.size / 1024).toFixed(1)} KB)
+                        <span className="text-white font-mono">{restoreFile.name}</span> ({(restoreFile.size / 1024).toFixed(1)} {tr(language, 'KB', 'কিলোবাইট')})
                       </p>
                       <p className="text-zinc-400">
                         {tr(
@@ -4233,7 +4383,7 @@ export function AdminDashboard() {
                         <div>
                           <p className="font-mono text-red-300 font-semibold">{b.email}</p>
                           <p className="text-[11px] text-zinc-400">
-                            {tr(language, 'Blocked at:', 'ব্লকের সময়:')} {b.blocked_at} {b.ip_address ? `• IP: ${b.ip_address}` : ''}
+                            {tr(language, 'Blocked at:', 'ব্লকের সময়:')} {b.blocked_at} {b.ip_address ? `• ${tr(language, 'IP:', 'আইপি:')} ${b.ip_address}` : ''}
                           </p>
                         </div>
                         <button
@@ -4301,103 +4451,103 @@ export function AdminDashboard() {
                 <p className="text-[11px] font-semibold tracking-[0.2em] text-[#E4C76B]">
                   {tr(language, 'GITHUB & RENDER PUSH HUB', 'গিটহাব সাইন ইন ও পুশ')}
                 </p>
-                <h3 className="font-display text-xl font-semibold text-white mt-0.5">
-                  {tr(language, 'Sign In to GitHub & Push Clean Code', 'গিটহাবে সাইন ইন করে কোড পুশ করুন')}
-                </h3>
+                  <p className="text-zinc-300 mt-0.5">
+                    {tr(language, 'Sign In to GitHub & Push Clean Code', 'গিটহাবে সাইন ইন করে কোড পুশ করুন')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowGithubModal(false)}
+                  className="text-zinc-400 hover:text-white px-2 py-1 border border-zinc-700"
+                >
+                  {tr(language, 'Close', 'বন্ধ করুন')}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowGithubModal(false)}
-                className="text-zinc-400 hover:text-white px-2 py-1 border border-zinc-700"
-              >
-                {tr(language, 'Close', 'বন্ধ করুন')}
-              </button>
-            </div>
 
-            <div className="space-y-2 text-zinc-300 leading-relaxed bg-zinc-900 border border-zinc-800 p-4">
-              <p className="font-semibold text-white">
-                {tr(language, '3 Easy Steps to Push New Clean Website:', 'নতুন পরিষ্কার ওয়েবসাইট গিটহাব ও রেন্ডারে পুশ করার ৩টি সহজ ধাপ:')}
-              </p>
-              <ol className="list-decimal list-inside space-y-1.5">
-                <li>
-                  {tr(
-                    language,
-                    'Download Clean GitHub ZIP (zero demo products, zero old .db files). Unzip it on your device.',
-                    'নিচের বাটন থেকে ক্লিন GitHub ZIP ডাউনলোড করে আনজিপ করুন (এতে কোনো ডেমো প্রোডাক্ট বা পুরোনো .db নেই)।'
-                  )}
-                </li>
-                <li>
-                  {tr(
-                    language,
-                    'Click "Sign In GitHub" below to sign into ronivv290-glitch/Shopnexa and upload/commit the unzipped files to main branch.',
-                    '"গিটহাবে সাইন ইন" বোতামে চাপ দিয়ে আপনার অ্যাকাউন্টে লগইন করে ronivv290-glitch/Shopnexa এর main ব্রাঞ্চে ফাইলগুলো আপলোড (Commit) করুন।'
-                  )}
-                </li>
-                <li>
-                  {tr(
-                    language,
-                    'Open Render (srv-dc14ff0u01pc738o791g) and click "Deploy latest commit".',
-                    'তারপর Render-এ গিয়ে "Deploy latest commit" চাপুন।'
-                  )}
-                </li>
-              </ol>
-            </div>
+              <div className="space-y-2 text-zinc-300 leading-relaxed bg-zinc-900 border border-zinc-800 p-4">
+                <p className="font-semibold text-white">
+                  {tr(language, '3 Easy Steps to Push New Clean Website:', 'নতুন পরিষ্কার ওয়েবসাইট গিটহাব ও রেন্ডারে পুশ করার ৩টি সহজ ধাপ:')}
+                </p>
+                <ol className="list-decimal list-inside space-y-1.5">
+                  <li>
+                    {tr(
+                      language,
+                      'Download Clean GitHub ZIP (zero demo products, zero old .db files). Unzip it on your device.',
+                      'নিচের বাটন থেকে পরিষ্কার গিটহাব জিপ ডাউনলোড করে আনজিপ করুন (এতে কোনো ডেমো প্রোডাক্ট বা পুরোনো ডাটাবেজ নেই)।'
+                    )}
+                  </li>
+                  <li>
+                    {tr(
+                      language,
+                      'Click "Sign In GitHub" below to sign into ronivv290-glitch/Shopnexa and upload/commit the unzipped files to main branch.',
+                      '"গিটহাবে সাইন ইন ও পুশ" বোতামে চাপ দিয়ে আপনার অ্যাকাউন্টে লগইন করে মূল ব্রাঞ্চে ফাইলগুলো আপলোড করুন।'
+                    )}
+                  </li>
+                  <li>
+                    {tr(
+                      language,
+                      'Open Render (srv-dc14ff0u01pc738o791g) and click "Deploy latest commit".',
+                      'তারপর রেন্ডারে গিয়ে সর্বশেষ সংস্করণ ডিপ্লয় চাপুন।'
+                    )}
+                  </li>
+                </ol>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                disabled={githubZipBusy}
-                onClick={() => void handleDownloadGithubZip()}
-                className="px-4 py-3 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                <Download className="w-4 h-4" />
-                <span>
-                  {githubZipBusy
-                    ? tr(language, 'Preparing Clean ZIP...', 'ক্লিন ZIP প্রস্তুত হচ্ছে...')
-                    : tr(language, '1. Download Clean GitHub ZIP', '১. ক্লিন GitHub ZIP ডাউনলোড')}
-                </span>
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={githubZipBusy}
+                  onClick={() => void handleDownloadGithubZip()}
+                  className="px-4 py-3 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>
+                    {githubZipBusy
+                      ? tr(language, 'Preparing Clean ZIP...', 'পরিষ্কার জিপ প্রস্তুত হচ্ছে...')
+                      : tr(language, '1. Download Clean GitHub ZIP', '১. পরিষ্কার গিটহাব জিপ ডাউনলোড')}
+                  </span>
+                </button>
 
-              <a
-                href="https://github.com/login?return_to=%2Fronivv290-glitch%2FShopnexa%2Fupload%2Fmain"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>{tr(language, '2. Sign In GitHub & Push', '২. গিটহাবে সাইন ইন ও পুশ')}</span>
-              </a>
+                <a
+                  href="https://github.com/login?return_to=%2Fronivv290-glitch%2FShopnexa%2Fupload%2Fmain"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>{tr(language, '2. Sign In GitHub & Push', '২. গিটহাবে সাইন ইন ও পুশ')}</span>
+                </a>
 
-              <a
-                href="https://github.com/new"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-[#E4C76B] font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>{tr(language, 'Create New GitHub Repo', 'নতুন গিটহাব রিপোজিটরি খুলুন')}</span>
-              </a>
+                <a
+                  href="https://github.com/new"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-[#E4C76B] font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>{tr(language, 'Create New GitHub Repo', 'নতুন গিটহাব রিপোজিটরি খুলুন')}</span>
+                </a>
 
-              <a
-                href="https://github.com/signup"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-white font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>{tr(language, 'Sign Up GitHub', 'নতুন গিটহাব সাইন আপ')}</span>
-              </a>
+                <a
+                  href="https://github.com/signup"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-300 hover:text-white font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>{tr(language, 'Sign Up GitHub', 'নতুন গিটহাব সাইন আপ')}</span>
+                </a>
 
-              <a
-                href="https://dashboard.render.com/web/srv-dc14ff0u01pc738o791g"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2.5 border border-[#C9A227]/50 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>{tr(language, '3. Open Render Deploy', '৩. Render ডিপ্লয় খুলুন')}</span>
-              </a>
-            </div>
+                <a
+                  href="https://dashboard.render.com/web/srv-dc14ff0u01pc738o791g"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2.5 border border-[#C9A227]/50 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>{tr(language, '3. Open Render Deploy', '৩. রেন্ডার ডিপ্লয় খুলুন')}</span>
+                </a>
+              </div>
           </div>
         </div>
       )}
@@ -4471,7 +4621,7 @@ export function AdminDashboard() {
                 className="px-4 py-2 border border-zinc-700 hover:border-[#C9A227] text-white font-semibold flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>{tr(language, 'Download .txt', '.txt ডাউনলোড')}</span>
+                <span>{tr(language, 'Download .txt', 'টেক্সট ফাইল ডাউনলোড')}</span>
               </button>
               <button
                 type="button"

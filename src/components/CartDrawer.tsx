@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, Tag } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
-import { tr } from '../i18n.ts';
+import { tr, translateApiMessage } from '../i18n.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
 
@@ -47,7 +47,7 @@ export function CartDrawer() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setCouponError(data.error || tr(language, 'Invalid coupon', 'কুপন কোডটি সঠিক নয়'));
+      setCouponError(translateApiMessage(data.error, language) || tr(language, 'Invalid coupon', 'কুপন কোডটি সঠিক নয়'));
       setAppliedDiscount(null);
       return;
     }

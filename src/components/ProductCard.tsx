@@ -197,7 +197,7 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
                 onClick={trackAffiliateClick}
                 className="px-3 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors whitespace-nowrap inline-flex items-center gap-1"
               >
-                <span>{tr(language, 'Buy Now', 'বাই নাও')}</span>
+                <span>{tr(language, 'Buy Now', 'এখনই কিনুন')}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>

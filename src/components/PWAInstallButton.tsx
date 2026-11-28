@@ -94,13 +94,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="flex items-center gap-3.5">
                 <img
                   src="/pwa-192x192.png"
-                  alt="SHOPNEXA ROBI HUB App Icon"
+                  alt={tr(language, 'SHOPNEXA ROBI HUB App Icon', 'SHOPNEXA ROBI HUB অ্যাপ আইকন')}
                   referrerPolicy="no-referrer"
                   className="w-14 h-14 rounded-2xl border border-[#C9A227]/40 shadow-lg shrink-0 object-cover"
                 />
                 <div>
                   <p className="text-[11px] font-semibold tracking-[0.18em] text-[#C9A227]">
-                    <BrandWordmark text="SHOPNEXA ROBI HUB APP" />
+                    <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB APP', 'SHOPNEXA ROBI HUB অ্যাপ')} />
                   </p>
                   <h3 id="pwa-install-title" className="font-display text-2xl font-semibold text-white leading-tight">
                     {tr(language, 'Save to Home Screen', 'হোম স্ক্রিনে অ্যাপ সেভ করুন')}
@@ -160,21 +160,21 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="space-y-4">
                 <ol className="space-y-2.5 text-xs text-zinc-300 leading-relaxed list-decimal pl-4">
                   <li>
-                    {tr(language, 'Open this page in', 'এই পেজটি খুলুন')} <strong className="text-white">Google Chrome</strong> {tr(language, 'or', 'অথবা')} <strong className="text-white">Microsoft Edge</strong>-এ।
+                    {tr(language, 'Open this page in', 'এই পেজটি খুলুন')} <strong className="text-white">{tr(language, 'Google Chrome', 'গুগল ক্রোম')}</strong> {tr(language, 'or', 'অথবা')} <strong className="text-white">{tr(language, 'Microsoft Edge', 'মাইক্রোসফট এজ')}</strong>{language === 'bn' ? '-এ।' : '.'}
                   </li>
                   <li>
                     {tr(language, 'Tap the browser menu', 'উপরে ডানের ব্রাউজার মেনুতে ট্যাপ করুন')} (<MoreVertical className="w-3.5 h-3.5 inline text-[#E4C76B]" />).
                   </li>
                   <li>
-                    {tr(language, 'Select Add to Home screen or Install app, then confirm Install.', 'Add to Home screen বা Install app বেছে নিয়ে Install চাপুন।')}
+                    {tr(language, 'Select Add to Home screen or Install app, then confirm Install.', 'হোম স্ক্রিনে যোগ করুন বা অ্যাপ ইনস্টল বেছে নিয়ে ইনস্টল চাপুন।')}
                   </li>
                 </ol>
 
                 {apkUrl ? (
                   <div className="border border-[#C9A227]/30 bg-zinc-900 p-3.5 flex flex-wrap items-center justify-between gap-3">
                     <div className="text-xs">
-                      <p className="font-semibold text-[#E4C76B]">{tr(language, 'Android APK Package Available', 'অ্যান্ড্রয়েড APK ফাইল পাওয়া যাচ্ছে')}</p>
-                      <p className="text-zinc-400 mt-0.5">{tr(language, 'Download the standalone Android installer directly.', 'সরাসরি Android ইনস্টলার ডাউনলোড করুন।')}</p>
+                      <p className="font-semibold text-[#E4C76B]">{tr(language, 'Android APK Package Available', 'অ্যান্ড্রয়েড অ্যাপ ফাইল পাওয়া যাচ্ছে')}</p>
+                      <p className="text-zinc-400 mt-0.5">{tr(language, 'Download the standalone Android installer directly.', 'সরাসরি অ্যান্ড্রয়েড ইনস্টলার ডাউনলোড করুন।')}</p>
                     </div>
                     <a
                       href={apkUrl}
@@ -182,7 +182,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                       className="inline-flex items-center gap-2 px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>{tr(language, 'Download APK', 'APK ডাউনলোড')}</span>
+                      <span>{tr(language, 'Download APK', 'অ্যাপ ডাউনলোড')}</span>
                     </a>
                   </div>
                 ) : (
@@ -191,7 +191,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                       text={tr(
                         language,
                         'Chrome automatically packages SHOPNEXA ROBI HUB as a lightweight WebAPK right on your Android app drawer & home screen.',
-                        'Chrome স্বয়ংক্রিয়ভাবে SHOPNEXA ROBI HUB-কে আপনার ফোনের অ্যাপ ড্রয়ার ও হোম স্ক্রিনে হালকা WebAPK অ্যাপ হিসেবে সেভ করে।'
+                        'ক্রোম স্বয়ংক্রিয়ভাবে SHOPNEXA ROBI HUB-কে আপনার ফোনের অ্যাপ তালিকা ও হোম স্ক্রিনে হালকা মোবাইল অ্যাপ হিসেবে সেভ করে।'
                       )}
                     />
                   </p>
@@ -202,18 +202,18 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             {activeTab === 'ios' && (
               <ol className="space-y-2.5 text-xs text-zinc-300 leading-relaxed list-decimal pl-4">
                 <li>
-                  <BrandWordmark text={tr(language, 'Open SHOPNEXA ROBI HUB in Safari on your iPhone or iPad.', 'আইফোন বা আইপ্যাডের Safari ব্রাউজারে SHOPNEXA ROBI HUB খুলুন।')} />
+                  <BrandWordmark text={tr(language, 'Open SHOPNEXA ROBI HUB in Safari on your iPhone or iPad.', 'আইফোন বা আইপ্যাডের সাফারি ব্রাউজারে SHOPNEXA ROBI HUB খুলুন।')} />
                 </li>
                 <li>
-                  {tr(language, 'Tap the Share button on the Safari toolbar:', 'Safari টুলবারের Share বাটনে ট্যাপ করুন:')}{' '}
-                  <strong className="text-white inline-flex items-center gap-1"><Share className="w-3.5 h-3.5 text-[#E4C76B]" /> Share</strong>
+                  {tr(language, 'Tap the Share button on the Safari toolbar:', 'সাফারি টুলবারের শেয়ার বাটনে ট্যাপ করুন:')}{' '}
+                  <strong className="text-white inline-flex items-center gap-1"><Share className="w-3.5 h-3.5 text-[#E4C76B]" /> {tr(language, 'Share', 'শেয়ার')}</strong>
                 </li>
                 <li>
-                  {tr(language, 'Scroll down and tap Add to Home Screen:', 'নিচে স্ক্রল করে Add to Home Screen ট্যাপ করুন:')}{' '}
-                  <strong className="text-white inline-flex items-center gap-1"><PlusSquare className="w-3.5 h-3.5 text-[#E4C76B]" /> Add to Home Screen</strong>
+                  {tr(language, 'Scroll down and tap Add to Home Screen:', 'নিচে স্ক্রল করে হোম স্ক্রিনে যোগ করুন ট্যাপ করুন:')}{' '}
+                  <strong className="text-white inline-flex items-center gap-1"><PlusSquare className="w-3.5 h-3.5 text-[#E4C76B]" /> {tr(language, 'Add to Home Screen', 'হোম স্ক্রিনে যোগ করুন')}</strong>
                 </li>
                 <li>
-                  {tr(language, 'Tap Add in the top-right corner to save the app icon.', 'উপরে ডানের Add বাটনে ট্যাপ করলে অ্যাপ আইকন সেভ হবে।')}
+                  {tr(language, 'Tap Add in the top-right corner to save the app icon.', 'উপরে ডানের যোগ করুন বাটনে ট্যাপ করলে অ্যাপ আইকন সেভ হবে।')}
                 </li>
               </ol>
             )}
@@ -221,10 +221,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             {activeTab === 'desktop' && (
               <ol className="space-y-2.5 text-xs text-zinc-300 leading-relaxed list-decimal pl-4">
                 <li>
-                  {tr(language, 'Look for the Install icon on the right side of your Chrome or Edge address bar.', 'Chrome বা Edge অ্যাড্রেস বারের ডান পাশে Install আইকন দেখুন।')}
+                  {tr(language, 'Look for the Install icon on the right side of your Chrome or Edge address bar.', 'ক্রোম বা এজ অ্যাড্রেস বারের ডান পাশে ইনস্টল আইকন দেখুন।')}
                 </li>
                 <li>
-                  <BrandWordmark text={tr(language, 'Or open the browser menu → Cast, save, and share → Install SHOPNEXA ROBI HUB.', 'অথবা ব্রাউজার মেনু → Install SHOPNEXA ROBI HUB-এ ক্লিক করুন।')} />
+                  <BrandWordmark text={tr(language, 'Or open the browser menu → Cast, save, and share → Install SHOPNEXA ROBI HUB.', 'অথবা ব্রাউজার মেনু → ইনস্টল SHOPNEXA ROBI HUB-এ ক্লিক করুন।')} />
                 </li>
                 <li>
                   {tr(language, 'The app launches in its own dedicated window with quick desktop shortcut access.', 'অ্যাপটি আলাদা ডেস্কটপ উইন্ডোতে ওপেন হবে।')}
@@ -241,13 +241,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                       await navigator.clipboard.writeText(window.location.origin);
                       setCopiedUrl(true);
                       showToast(
-                        tr(language, 'Link copied! Open in Chrome to install the app.', 'লিংক কপি হয়েছে! অ্যাপ ইনস্টল করতে Chrome-এ ওপেন করুন।'),
+                        tr(language, 'Link copied! Open in Chrome to install the app.', 'লিংক কপি হয়েছে! অ্যাপ ইনস্টল করতে ক্রোমে ওপেন করুন।'),
                         'success'
                       );
                       setTimeout(() => setCopiedUrl(false), 3000);
                     } catch {
                       showToast(
-                        tr(language, 'Open this website directly in Google Chrome to install.', 'ইনস্টল করতে ওয়েবসাইটটি Google Chrome-এ খুলুন।'),
+                        tr(language, 'Open this website directly in Google Chrome to install.', 'ইনস্টল করতে ওয়েবসাইটটি গুগল ক্রোমে খুলুন।'),
                         'info'
                       );
                     }
@@ -255,7 +255,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   className="px-4 py-2.5 border border-[#C9A227]/60 text-[#E4C76B] hover:bg-[#C9A227] hover:text-black text-xs font-semibold flex items-center gap-2 transition-colors"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  <span>{copiedUrl ? tr(language, 'Link Copied!', 'লিংক কপি হয়েছে!') : tr(language, 'Copy Link (Open in Chrome)', 'লিংক কপি করুন (Chrome-এ খুলুন)')}</span>
+                  <span>{copiedUrl ? tr(language, 'Link Copied!', 'লিংক কপি হয়েছে!') : tr(language, 'Copy Link (Open in Chrome)', 'লিংক কপি করুন (ক্রোমে খুলুন)')}</span>
                 </button>
               ) : (
                 <span />

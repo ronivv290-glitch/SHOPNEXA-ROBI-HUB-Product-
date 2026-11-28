@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   Heart,
   ZoomIn,
   ExternalLink,
@@ -12,13 +13,17 @@ import {
   ShieldCheck,
   Check,
   Upload,
+  Link2,
+  Store,
+  Home,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
-import type { Review } from '../types.ts';
+import type { Product, Review } from '../types.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
-import { t, tr, translateCategory, translateCountry } from '../i18n.ts';
+import { t, tr, translateApiMessage, translateCategory, translateCountry, translateEstimatedDelivery } from '../i18n.ts';
+import { copyTextToClipboard, getProductDirectUrl } from '../utils/productUrl.ts';
 
 export function ProductDetailView({ productId }: { productId: number }) {
   const {
@@ -36,7 +41,15 @@ export function ProductDetailView({ productId }: { productId: number }) {
     showToast,
   } = useStore();
 
-  const product = products.find((p) => p.id === productId);
+  const [fallbackProduct, setFallbackProduct] = useState<Product | null>(null);
+  const [loadingFallback, setLoadingFallback] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  const productFromStore = useMemo(
+    () => products.find((p) => p.id === productId) || null,
+    [products, productId]
+  );
+  const product = productFromStore || (fallbackProduct?.id === productId ? fallbackProduct : null);
 
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -53,6 +66,37 @@ export function ProductDetailView({ productId }: { productId: number }) {
   const [reviewImages, setReviewImages] = useState<string[]>([]);
   const [questionText, setQuestionText] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
+
+  useEffect(() => {
+    if (productFromStore) {
+      setFallbackProduct(null);
+      setLoadingFallback(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingFallback(true);
+    fetch(`/api/products/${productId}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled) {
+          setFallbackProduct(data && typeof data.id === 'number' ? (data as Product) : null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFallbackProduct(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingFallback(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [productId, productFromStore]);
+
+  useEffect(() => {
+    if (!product) return;
+    document.title = `${product.name} | SHOPNEXA ROBI HUB`;
+  }, [product]);
 
   useEffect(() => {
     if (!product) return;
@@ -84,27 +128,59 @@ export function ProductDetailView({ productId }: { productId: number }) {
     [product, selectedVariationId]
   );
 
-  if (!product) {
-    return (
-      <div className="max-w-7xl mx-auto px-4 py-20 text-center space-y-4 text-zinc-100">
-        <p className="text-lg font-semibold text-white">{tr(language, 'Product not found', 'পণ্যটি পাওয়া যায়নি')}</p>
-        <button
-          type="button"
-          onClick={() => navigate({ page: 'shop', filter: 'all' })}
-          className="px-5 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors"
-        >
-          {tr(language, 'Back to Catalog', 'ক্যাটালগে ফিরে যান')}
-        </button>
-      </div>
-    );
-  }
-
   const galleryImages = useMemo(() => {
+    if (!product) return [''];
     const colorImgs = selectedColor?.images?.length ? selectedColor.images : [];
     const varImg = selectedVariation?.image_url ? [selectedVariation.image_url] : [];
     const combined = Array.from(new Set([...varImg, ...colorImgs, ...product.images])).filter(Boolean);
     return combined.length > 0 ? combined : [''];
-  }, [product.images, selectedColor, selectedVariation]);
+  }, [product, selectedColor, selectedVariation]);
+
+  const relatedProducts = useMemo(() => {
+    if (!product) return [];
+    const others = products.filter((p) => p.id !== product.id);
+    const sameCategory = others.filter((p) => p.category_id === product.category_id);
+    const sameTypeOtherCat = others.filter(
+      (p) => p.category_id !== product.category_id && p.product_type === product.product_type
+    );
+    const remaining = others.filter(
+      (p) => p.category_id !== product.category_id && p.product_type !== product.product_type
+    );
+    return [...sameCategory, ...sameTypeOtherCat, ...remaining].slice(0, 8);
+  }, [products, product]);
+
+  if (!product) {
+    if (loadingFallback) {
+      return (
+        <div className="max-w-7xl mx-auto px-4 py-20 text-center space-y-3 text-zinc-200">
+          <p className="text-sm font-semibold text-[#E4C76B]">
+            {tr(language, 'Loading product...', 'পণ্যটি লোড হচ্ছে...')}
+          </p>
+        </div>
+      );
+    }
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-20 text-center space-y-4 text-zinc-100">
+        <p className="text-lg font-semibold text-white">{tr(language, 'Product not found', 'পণ্যটি পাওয়া যায়নি')}</p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate({ page: 'shop', filter: 'all' })}
+            className="px-5 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors"
+          >
+            {tr(language, 'Browse All SHOPNEXA ROBI HUB Products', 'SHOPNEXA ROBI HUB-এর সব পণ্য দেখুন')}
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate({ page: 'home' })}
+            className="px-5 py-2.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 text-xs font-semibold transition-colors"
+          >
+            {tr(language, 'Go to Homepage', 'হোমপেজে যান')}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const activeImage = galleryImages[selectedImageIdx] || galleryImages[0];
 
@@ -127,9 +203,18 @@ export function ProductDetailView({ productId }: { productId: number }) {
     : product.total_stock;
 
   const isWishlisted = wishlistIds.includes(product.id);
-  const relatedProducts = products
-    .filter((p) => p.id !== product.id && (p.category_id === product.category_id || p.product_type === product.product_type))
-    .slice(0, 3);
+  const directProductUrl = getProductDirectUrl(product.id);
+
+  const handleCopyProductLink = async () => {
+    const ok = await copyTextToClipboard(directProductUrl);
+    if (ok) {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2500);
+      showToast(tr(language, 'Direct product link copied!', 'পণ্যটির সরাসরি লিংক কপি হয়েছে!'), 'success');
+    } else {
+      showToast(directProductUrl, 'info');
+    }
+  };
 
   const safeAffiliateUrl =
     product.product_type === 'affiliate' &&
@@ -198,7 +283,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
           product_id: product.id,
           author_name: reviewAuthor.trim(),
           rating: isQuestion ? 0 : reviewRating,
-          title: isQuestion ? 'Product Question' : reviewTitle.trim(),
+          title: isQuestion ? tr(language, 'Product Question', 'পণ্য বিষয়ক প্রশ্ন') : reviewTitle.trim(),
           comment: isQuestion ? '' : reviewComment.trim(),
           question: isQuestion ? questionText.trim() : '',
           images: reviewImages,
@@ -216,7 +301,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
           'success'
         );
       } else {
-        showToast(data.error || tr(language, 'Could not submit', 'জমা দেওয়া যায়নি'), 'error');
+        showToast(translateApiMessage(data.error, language) || tr(language, 'Could not submit', 'জমা দেওয়া যায়নি'), 'error');
       }
     } finally {
       setSubmittingReview(false);
@@ -225,14 +310,46 @@ export function ProductDetailView({ productId }: { productId: number }) {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 text-zinc-100">
-      <button
-        type="button"
-        onClick={() => navigate({ page: 'shop', filter: 'all' })}
-        className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-400 hover:text-[#E4C76B] mb-6 transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span>{tr(language, 'Back to Marketplace', 'মার্কেটপ্লেসে ফিরে যান')}</span>
-      </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={() => navigate({ page: 'shop', filter: 'all' })}
+            className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#C9A227]/50 bg-zinc-900 hover:bg-[#C9A227] hover:text-black text-xs font-semibold text-[#E4C76B] transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <Store className="w-3.5 h-3.5" />
+            <span>
+              <BrandWordmark text={tr(language, 'View All SHOPNEXA ROBI HUB Products', 'SHOPNEXA ROBI HUB-এর সব পণ্য দেখুন')} />
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate({ page: 'home' })}
+            className="inline-flex items-center gap-1.5 px-3 py-2 border border-zinc-800 bg-zinc-950 hover:border-[#C9A227] text-xs font-semibold text-zinc-300 hover:text-white transition-colors"
+          >
+            <Home className="w-3.5 h-3.5" />
+            <span>{tr(language, 'Homepage', 'হোমপেজ')}</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleCopyProductLink()}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 border text-xs font-semibold transition-colors ${
+            linkCopied
+              ? 'border-emerald-500 bg-emerald-950/50 text-emerald-300'
+              : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-[#C9A227] hover:text-[#E4C76B]'
+          }`}
+        >
+          {linkCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+          <span>
+            {linkCopied
+              ? tr(language, 'Product Link Copied!', 'পণ্য লিংক কপি হয়েছে!')
+              : tr(language, 'Copy Direct Product Link', 'পণ্যের সরাসরি লিংক কপি')}
+          </span>
+        </button>
+      </div>
 
       {/* Main Contiguous Purchase Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
@@ -271,7 +388,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
           {product.video_url && (
             <div className="border border-zinc-800 bg-zinc-900 p-2">
               <video controls className="w-full max-h-80" src={product.video_url}>
-                Product demonstration video
+                {tr(language, 'Product demonstration video', 'পণ্যের ভিডিও প্রদর্শনী')}
               </video>
             </div>
           )}
@@ -349,7 +466,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
               )}
             </div>
 
-            {activeSku && <p className="text-xs font-mono text-zinc-500">SKU: {activeSku}</p>}
+            {activeSku && <p className="text-xs font-mono text-zinc-500">{tr(language, 'SKU:', 'পণ্য কোড:')} {activeSku}</p>}
           </div>
 
           <p className="text-sm text-zinc-300 leading-relaxed">{product.short_description}</p>
@@ -608,7 +725,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
               <div>
                 <p className="font-semibold text-white">
                   {tr(language, 'Estimated Delivery:', 'আনুমানিক ডেলিভারি সময়:')}{' '}
-                  {product.estimated_delivery || tr(language, '2–7 Business Days', '২–৭ কর্মদিবস')}
+                  {translateEstimatedDelivery(product.estimated_delivery, language) || tr(language, '2–7 Business Days', '২–৭ কর্মদিবস')}
                 </p>
                 <p>{product.shipping_info}</p>
               </div>
@@ -642,6 +759,49 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Direct Store Discovery Card for Ad Landing Visitors */}
+          <div className="bg-gradient-to-br from-zinc-900 via-zinc-950 to-zinc-900 border border-[#C9A227]/40 p-4 space-y-3">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-[#E4C76B] flex items-center gap-1.5">
+                <Store className="w-4 h-4 shrink-0" />
+                <BrandWordmark
+                  text={tr(
+                    language,
+                    'Explore Full SHOPNEXA ROBI HUB Store',
+                    'SHOPNEXA ROBI HUB-এর সম্পূর্ণ স্টোর দেখুন'
+                  )}
+                />
+              </p>
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                <BrandWordmark
+                  text={tr(
+                    language,
+                    'Want to browse more products? Explore the entire SHOPNEXA ROBI HUB collection anytime.',
+                    'এই পণ্যটি ছাড়াও SHOPNEXA ROBI HUB ওয়েবসাইটের আরও সব পণ্য ও কালেকশন একসাথে ঘুরে দেখুন।'
+                  )}
+                />
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => navigate({ page: 'shop', filter: 'all' })}
+                className="flex-1 min-w-[160px] py-2.5 px-4 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <BrandWordmark text={tr(language, 'Browse All Products', 'সব পণ্য দেখুন')} />
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate({ page: 'home' })}
+                className="py-2.5 px-4 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Home className="w-3.5 h-3.5" />
+                <span>{tr(language, 'Visit Homepage', 'হোমপেজে যান')}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -741,7 +901,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 )}
                 {product.number_of_pieces > 0 && (
                   <div className="px-5 py-2.5 flex justify-between gap-4">
-                    <dt className="text-zinc-400">{tr(language, 'Number of Pieces', 'মোট সংখ্যা (Pieces)')}</dt>
+                    <dt className="text-zinc-400">{tr(language, 'Number of Pieces', 'মোট সংখ্যা')}</dt>
                     <dd className="font-mono tabular-nums text-white">{product.number_of_pieces}</dd>
                   </div>
                 )}
@@ -827,7 +987,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
               {reviewImages.length > 0 && (
                 <div className="flex gap-2">
                   {reviewImages.map((u, idx) => (
-                    <img key={idx} src={u} alt="Review upload" className="w-12 h-12 object-cover border border-zinc-700 bg-white" />
+                    <img key={idx} src={u} alt={tr(language, 'Review upload', 'রিভিউ ছবি')} className="w-12 h-12 object-cover border border-zinc-700 bg-white" />
                   ))}
                 </div>
               )}
@@ -928,7 +1088,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                   {rev.images.length > 0 && (
                     <div className="flex gap-2 pt-2">
                       {rev.images.map((u, idx) => (
-                        <img key={idx} src={u} alt="Customer review" className="w-16 h-16 object-cover border border-zinc-700 bg-white" />
+                        <img key={idx} src={u} alt={tr(language, 'Customer review', 'ক্রেতার রিভিউ')} className="w-16 h-16 object-cover border border-zinc-700 bg-white" />
                       ))}
                     </div>
                   )}
@@ -939,19 +1099,59 @@ export function ProductDetailView({ productId }: { productId: number }) {
         </div>
       </div>
 
-      {/* Related Products */}
-      {relatedProducts.length > 0 && (
-        <div className="mt-16 pt-12 border-t border-zinc-800">
-          <h2 className="font-display text-3xl font-semibold text-white mb-6">
-            {tr(language, 'Related Products', 'সম্পর্কিত অন্যান্য পণ্য')}
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      {/* More Products from SHOPNEXA ROBI HUB */}
+      <div className="mt-16 pt-12 border-t border-zinc-800 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-3xl font-semibold text-white">
+              <BrandWordmark
+                text={tr(
+                  language,
+                  'More Products from SHOPNEXA ROBI HUB',
+                  'SHOPNEXA ROBI HUB-এর আরও পণ্যসমূহ'
+                )}
+              />
+            </h2>
+            <p className="text-xs text-zinc-400 mt-1">
+              <BrandWordmark
+                text={tr(
+                  language,
+                  'Discover curated products across every category in our store.',
+                  'আমাদের সম্পূর্ণ স্টোরের অন্যান্য সব ক্যাটাগরির পণ্য দেখুন।'
+                )}
+              />
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => navigate({ page: 'shop', filter: 'all' })}
+              className="px-4 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <BrandWordmark
+                text={tr(language, 'View All SHOPNEXA ROBI HUB Products', 'SHOPNEXA ROBI HUB-এর সব পণ্য দেখুন')}
+              />
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate({ page: 'home' })}
+              className="px-4 py-2.5 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Home className="w-3.5 h-3.5" />
+              <span>{tr(language, 'Homepage', 'হোমপেজ')}</span>
+            </button>
+          </div>
+        </div>
+
+        {relatedProducts.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {relatedProducts.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Image Zoom Modal */}
       {zoomOpen && (

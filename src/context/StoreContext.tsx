@@ -86,6 +86,15 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 function parseInitialRoute(): ActiveRoute {
   if (typeof window === 'undefined') return { page: 'home' };
   try {
+    const pathname = window.location.pathname || '/';
+    const productPathMatch = pathname.match(/^\/(?:product|p)\/(\d+)(?:[-/].*)?$/i);
+    if (productPathMatch) {
+      const pathProductId = Number(productPathMatch[1]);
+      if (Number.isInteger(pathProductId) && pathProductId > 0) {
+        return { page: 'product', productId: pathProductId };
+      }
+    }
+
     const params = new URLSearchParams(window.location.search);
     const productParam = Number(params.get('product'));
     if (Number.isInteger(productParam) && productParam > 0) {
@@ -97,7 +106,7 @@ function parseInitialRoute(): ActiveRoute {
     }
     const pageParam = (params.get('page') || '').trim().toLowerCase();
     const categoryParam = Number(params.get('category'));
-    if (pageParam === 'shop' || (Number.isInteger(categoryParam) && categoryParam > 0)) {
+    if (pageParam === 'shop' || pathname === '/shop' || (Number.isInteger(categoryParam) && categoryParam > 0)) {
       return {
         page: 'shop',
         categoryId: Number.isInteger(categoryParam) && categoryParam > 0 ? categoryParam : undefined,
@@ -105,7 +114,7 @@ function parseInitialRoute(): ActiveRoute {
         search: params.get('search') || undefined,
       };
     }
-    if (pageParam === 'track') {
+    if (pageParam === 'track' || pathname === '/track') {
       return { page: 'track', orderNumber: params.get('order') || undefined };
     }
   } catch {
@@ -243,8 +252,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           nextParams.set('policy', next.policyKey);
         }
         const qs = nextParams.toString();
-        const targetUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-        window.history.replaceState(null, '', targetUrl);
+        const targetUrl = qs ? `/?${qs}` : '/';
+        const currentUrl = `${window.location.pathname || '/'}${window.location.search || ''}`;
+        if (targetUrl !== currentUrl) {
+          window.history.pushState(null, '', targetUrl);
+        }
       } catch {
         // ignore history API errors
       }
@@ -252,6 +264,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [isBuyerAppMode]
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      setRoute(parseInitialRoute());
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const refreshStore = useCallback(async () => {
     try {
@@ -291,9 +313,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const { protocol, hostname, origin, pathname } = window.location;
+    const { protocol, hostname, origin, pathname, search } = window.location;
     if (protocol !== 'https:' || hostname === 'localhost' || hostname === '127.0.0.1') return;
-    const canonicalUrl = `${origin}${pathname}`;
+    const canonicalUrl = `${origin}${pathname}${search}`;
     const canonicalEl = document.querySelector('link[rel="canonical"]');
     if (canonicalEl) canonicalEl.setAttribute('href', canonicalUrl);
     const ogUrlEl = document.querySelector('meta[property="og:url"]');

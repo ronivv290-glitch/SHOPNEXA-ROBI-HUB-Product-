@@ -10,7 +10,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
-import { CURRENCIES, t, tr, translateCategory, translateSiteDefault, type LanguageCode } from '../i18n.ts';
+import { CURRENCIES, getCurrencyLabel, t, tr, translateCategory, translateSiteDefault, type LanguageCode } from '../i18n.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
 
@@ -73,7 +73,7 @@ export function Header() {
         <div className="bg-zinc-900 text-[#E4C76B] border-b border-zinc-800 px-4 py-1.5 text-xs">
           <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-4">
             <span className="truncate font-medium tracking-wide text-[#E4C76B]">
-              {settings.promo_banner_text}
+              {translateSiteDefault(settings.promo_banner_text, settings.promo_banner_text, settings.promo_banner_text, language)}
             </span>
           </div>
         </div>
@@ -254,9 +254,9 @@ export function Header() {
               className={`px-1.5 sm:px-2 py-0.5 sm:py-1 transition-colors ${
                 language === 'en' ? 'bg-[#C9A227] text-black' : 'text-zinc-300 hover:text-[#E4C76B]'
               }`}
-              title="Switch to English"
+              title={tr(language, 'Switch to English', 'ইংরেজিতে দেখুন')}
             >
-              EN
+              {tr(language, 'EN', 'ইংরেজি')}
             </button>
             <button
               type="button"
@@ -264,9 +264,9 @@ export function Header() {
               className={`px-1.5 sm:px-2 py-0.5 sm:py-1 transition-colors ${
                 language === 'bn' ? 'bg-[#C9A227] text-black' : 'text-zinc-300 hover:text-[#E4C76B]'
               }`}
-              title="বাংলায় দেখুন"
+              title={tr(language, 'Switch to Bengali', 'বাংলায় দেখুন')}
             >
-              বাংলা
+              {tr(language, 'BN', 'বাংলা')}
             </button>
           </div>
 
@@ -279,7 +279,7 @@ export function Header() {
             >
               {CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code} className="bg-zinc-950 text-white">
-                  {c.code}
+                  {language === 'bn' ? getCurrencyLabel(c.code, 'bn') : c.code}
                 </option>
               ))}
             </select>
@@ -293,10 +293,10 @@ export function Header() {
               onChange={(e) => setLanguage(e.target.value as LanguageCode)}
               className="bg-transparent text-xs text-zinc-200 focus:outline-none cursor-pointer"
             >
-              <option value="en" className="bg-zinc-950 text-white">EN</option>
+              <option value="en" className="bg-zinc-950 text-white">{tr(language, 'EN', 'ইংরেজি')}</option>
               <option value="bn" className="bg-zinc-950 text-white">বাংলা</option>
-              <option value="ar" className="bg-zinc-950 text-white">AR</option>
-              <option value="es" className="bg-zinc-950 text-white">ES</option>
+              <option value="ar" className="bg-zinc-950 text-white">{tr(language, 'AR', 'আরবি')}</option>
+              <option value="es" className="bg-zinc-950 text-white">{tr(language, 'ES', 'স্প্যানিশ')}</option>
             </select>
           </div>
 
@@ -361,7 +361,7 @@ export function Header() {
               className="bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs text-white"
             >
               {CURRENCIES.map((c) => (
-                <option key={c.code} value={c.code}>{c.label}</option>
+                <option key={c.code} value={c.code}>{getCurrencyLabel(c.code, language)}</option>
               ))}
             </select>
             <select
@@ -369,10 +369,10 @@ export function Header() {
               onChange={(e) => setLanguage(e.target.value as LanguageCode)}
               className="bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs text-white"
             >
-              <option value="en">English</option>
-              <option value="bn">বাংলা</option>
-              <option value="ar">العربية</option>
-              <option value="es">Español</option>
+              <option value="en">{tr(language, 'English', 'ইংরেজি')}</option>
+              <option value="bn">{tr(language, 'Bengali', 'বাংলা')}</option>
+              <option value="ar">{tr(language, 'Arabic', 'আরবি')}</option>
+              <option value="es">{tr(language, 'Spanish', 'স্প্যানিশ')}</option>
             </select>
           </div>
 

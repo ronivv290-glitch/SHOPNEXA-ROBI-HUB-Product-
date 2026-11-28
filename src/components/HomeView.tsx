@@ -14,7 +14,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
-import { t, tr, translateCategory, translateSiteDefault } from '../i18n.ts';
+import { t, tr, translateApiMessage, translateCategory, translateSiteDefault } from '../i18n.ts';
 import { ProductCard } from './ProductCard.tsx';
 import { SmartImage } from './SmartImage.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
@@ -87,7 +87,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
         );
         setNewsletterEmail('');
       } else {
-        showToast(data.error || tr(language, 'Subscription failed', 'সাবস্ক্রিপশন ব্যর্থ হয়েছে'), 'error');
+        showToast(translateApiMessage(data.error, language) || tr(language, 'Subscription failed', 'সাবস্ক্রিপশন ব্যর্থ হয়েছে'), 'error');
       }
     } finally {
       setSubmittingNews(false);
@@ -502,7 +502,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
               {tr(
                 language,
                 'Authorized bKash, Nagad, and Cash on Delivery for Bangladesh orders. Zero PIN or OTP collection.',
-                'বিকাশ, নগদ এবং ক্যাশ অন ডেলিভারির সুবিধা। কখনোই পিন বা OTP চাওয়া হয় না।'
+                'বিকাশ, নগদ এবং ক্যাশ অন ডেলিভারির সুবিধা। কখনোই পিন বা ওটিপি চাওয়া হয় না।'
               )}
             </p>
           </div>
@@ -527,8 +527,8 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
             <p className="text-xs text-zinc-400 leading-relaxed">
               {tr(
                 language,
-                `Connect directly with ${settings?.telegram_support_username || '@ShoponexaMarketplaseSuport'} anytime.`,
-                `যেকোনো সময় সরাসরি ${settings?.telegram_support_username || '@ShoponexaMarketplaseSuport'}-এ যোগাযোগ করুন।`
+                `Connect directly with ${settings?.telegram_support_username || '@ShoponexaMarketplaceSuport'} anytime.`,
+                `যেকোনো সময় সরাসরি ${settings?.telegram_support_username || '@ShoponexaMarketplaceSuport'}-এ যোগাযোগ করুন।`
               )}
             </p>
           </div>
@@ -655,7 +655,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
                 <span>{tr(language, 'Instagram', 'ইনস্টাগ্রাম')}</span>
               </a>
               <a
-                href={settings?.telegram_channel_url || 'https://t.me/shopnexamarketplase'}
+                href={settings?.telegram_channel_url || 'https://t.me/shopnexamarketplace'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-4 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold flex items-center gap-2 transition-colors"
@@ -664,7 +664,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
                 <span>{tr(language, 'Join Telegram Channel', 'টেলিগ্রাম চ্যানেলে যুক্ত হন')}</span>
               </a>
               <a
-                href={settings?.telegram_support_url || 'https://t.me/ShoponexaMarketplaseSuport'}
+                href={settings?.telegram_support_url || 'https://t.me/ShoponexaMarketplaceSuport'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-4 py-2.5 border border-[#C9A227]/60 bg-zinc-950 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold flex items-center gap-2 transition-colors"

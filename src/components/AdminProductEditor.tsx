@@ -12,6 +12,9 @@ import {
   Sparkles,
   ExternalLink,
   Home,
+  Copy,
+  Check,
+  Link2,
 } from 'lucide-react';
 import type {
   Category,
@@ -25,12 +28,17 @@ import { useStore } from '../context/StoreContext.tsx';
 import {
   CURRENCIES,
   convertCurrency,
+  getCurrencyLabel,
   normalizeNumericInput,
   tr,
+  translateApiMessage,
   translateCategory,
+  translateProductVerifyDetail,
+  translateProductVerifyLabel,
   type LanguageCode,
 } from '../i18n.ts';
 import { optimizeProductImage } from '../utils/imageOptimizer.ts';
+import { copyTextToClipboard, getProductDirectUrl } from '../utils/productUrl.ts';
 import { BrandWordmark } from './BrandWordmark.tsx';
 
 interface AdminProductEditorProps {
@@ -56,9 +64,9 @@ const COUNTRY_QUICK_OPTIONS: Array<{ value: string; en: string; bn: string }> = 
   { value: 'India', en: 'India', bn: 'ভারত' },
   { value: 'Turkey', en: 'Turkey', bn: 'তুরস্ক' },
   { value: 'Vietnam', en: 'Vietnam', bn: 'ভিয়েতনাম' },
-  { value: 'Europe', en: 'Europe (EU)', bn: 'ইউরোপ (EU)' },
-  { value: 'United States', en: 'United States (US)', bn: 'যুক্তরাষ্ট্র (US)' },
-  { value: 'United Kingdom', en: 'United Kingdom (UK)', bn: 'যুক্তরাজ্য (UK)' },
+  { value: 'Europe', en: 'Europe (EU)', bn: 'ইউরোপ' },
+  { value: 'United States', en: 'United States (US)', bn: 'যুক্তরাষ্ট্র' },
+  { value: 'United Kingdom', en: 'United Kingdom (UK)', bn: 'যুক্তরাজ্য' },
   { value: 'Japan', en: 'Japan', bn: 'জাপান' },
   { value: 'South Korea', en: 'South Korea', bn: 'দক্ষিণ কোরিয়া' },
   { value: 'Thailand', en: 'Thailand', bn: 'থাইল্যান্ড' },
@@ -95,8 +103,8 @@ function getFieldLabel(field: string, lang: LanguageCode): string {
     video_url: { en: 'Product Video', bn: 'পণ্যের ভিডিও' },
     affiliate_url: { en: 'Affiliate Link', bn: 'অ্যাফিলিয়েট লিংক' },
     product_code: { en: 'Product Code', bn: 'প্রোডাক্ট কোড' },
-    colors: { en: 'Colors', bn: 'রঙ (Colors)' },
-    sizes: { en: 'Sizes', bn: 'সাইজ (Sizes)' },
+    colors: { en: 'Colors', bn: 'রঙ' },
+    sizes: { en: 'Sizes', bn: 'সাইজ' },
     country_of_origin: { en: 'Country of Origin', bn: 'উৎপাদনকারী দেশ' },
     server: { en: 'Server / Database Connection', bn: 'সার্ভার / ডাটাবেজ সংযোগ' },
     network: { en: 'Network Connection', bn: 'ইন্টারনেট / নেটওয়ার্ক সংযোগ' },
@@ -109,28 +117,28 @@ function getFieldLabel(field: string, lang: LanguageCode): string {
 
 const SPEC_TEMPLATES: Record<'clothing' | 'electronics' | 'shoes', Array<{ en: string; bn: string }>> = {
   clothing: [
-    { en: 'Fabric Type', bn: 'কাপড়ের ধরন (Fabric)' },
-    { en: 'Material', bn: 'উপাদান (Material)' },
-    { en: 'Fit Type', bn: 'ফিট (Fit Type)' },
-    { en: 'Sleeve', bn: 'হাতা (Sleeve)' },
-    { en: 'Gender', bn: 'জেন্ডার (Gender)' },
-    { en: 'Care Instructions', bn: 'যত্ন নির্দেশনা (Care)' },
+    { en: 'Fabric Type', bn: 'কাপড়ের ধরন' },
+    { en: 'Material', bn: 'উপাদান' },
+    { en: 'Fit Type', bn: 'ফিট' },
+    { en: 'Sleeve', bn: 'হাতা' },
+    { en: 'Gender', bn: 'জেন্ডার' },
+    { en: 'Care Instructions', bn: 'যত্ন নির্দেশনা' },
   ],
   electronics: [
-    { en: 'Brand', bn: 'ব্র্যান্ড (Brand)' },
-    { en: 'Model', bn: 'মডেল (Model)' },
-    { en: 'Battery', bn: 'ব্যাটারি (Battery)' },
-    { en: 'Display', bn: 'ডিসপ্লে (Display)' },
-    { en: 'Connectivity', bn: 'কানেক্টিভিটি (Connectivity)' },
-    { en: 'Warranty', bn: 'ওয়ারেন্টি (Warranty)' },
+    { en: 'Brand', bn: 'ব্র্যান্ড' },
+    { en: 'Model', bn: 'মডেল' },
+    { en: 'Battery', bn: 'ব্যাটারি' },
+    { en: 'Display', bn: 'ডিসপ্লে' },
+    { en: 'Connectivity', bn: 'কানেক্টিভিটি' },
+    { en: 'Warranty', bn: 'ওয়ারেন্টি' },
   ],
   shoes: [
-    { en: 'Upper Material', bn: 'উপরের উপাদান (Upper)' },
-    { en: 'Sole Type', bn: 'সোলের ধরন (Sole)' },
-    { en: 'Inner Lining', bn: 'ভিতরের লাইনিং (Inner)' },
-    { en: 'Closure', bn: 'ক্লোজার (Closure)' },
-    { en: 'Heel Height', bn: 'হিলের উচ্চতা (Heel)' },
-    { en: 'Weight', bn: 'ওজন (Weight)' },
+    { en: 'Upper Material', bn: 'উপরের উপাদান' },
+    { en: 'Sole Type', bn: 'সোলের ধরন' },
+    { en: 'Inner Lining', bn: 'ভিতরের লাইনিং' },
+    { en: 'Closure', bn: 'ক্লোজার' },
+    { en: 'Heel Height', bn: 'হিলের উচ্চতা' },
+    { en: 'Weight', bn: 'ওজন' },
   ],
 };
 
@@ -266,6 +274,26 @@ export function AdminProductEditor({
   const [errorReport, setErrorReport] = useState<UploadErrorReport | null>(null);
   const [verificationResult, setVerificationResult] = useState<ProductUploadVerification | null>(null);
   const [savedProductId, setSavedProductId] = useState<number | null>(initialProduct?.id ?? null);
+  const [copiedProductLink, setCopiedProductLink] = useState(false);
+  const [lastBatchProductLink, setLastBatchProductLink] = useState<{
+    id: number;
+    name: string;
+    url: string;
+  } | null>(null);
+
+  const handleCopyDirectLink = async (urlToCopy: string) => {
+    const ok = await copyTextToClipboard(urlToCopy);
+    if (ok) {
+      setCopiedProductLink(true);
+      window.setTimeout(() => setCopiedProductLink(false), 2500);
+      showToast(
+        tr(language, 'Direct product ad link copied!', 'পণ্যের সরাসরি ও বিজ্ঞাপন লিংক কপি হয়েছে!'),
+        'success'
+      );
+    } else {
+      showToast(urlToCopy, 'info');
+    }
+  };
 
   const DRAFT_KEY = 'shopnexa_product_editor_draft_v1';
 
@@ -398,14 +426,16 @@ export function AdminProductEditor({
   }, [salePrice, sellingPrice, productCurrency, exchangeRates]);
 
   const reportError = (field: string, error: string, fixHint: string, code?: string) => {
+    const localizedError = translateApiMessage(error, language);
+    const localizedHint = translateApiMessage(fixHint, language);
     setErrorReport({
       field,
       fieldLabel: getFieldLabel(field, language),
       code,
-      error,
-      fixHint,
+      error: localizedError,
+      fixHint: localizedHint,
     });
-    showToast(error, 'error');
+    showToast(localizedError, 'error');
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -427,7 +457,7 @@ export function AdminProductEditor({
         reject({
           field: expectedKind === 'video' ? 'video_url' : 'images',
           fatal: true,
-          error: tr(language, `"${file.name}" is empty (0 bytes).`, `"${file.name}" ফাইলটি খালি (0 বাইট)।`),
+          error: tr(language, `"${file.name}" is empty (0 bytes).`, `"${file.name}" ফাইলটি খালি (০ বাইট)।`),
           fixHint: tr(language, 'Choose a valid non-empty file.', 'সঠিক ও কার্যকরী একটি ফাইল নির্বাচন করুন।'),
         });
         return;
@@ -439,9 +469,9 @@ export function AdminProductEditor({
           error: tr(
             language,
             `"${file.name}" exceeds 20 MB (${(file.size / 1024 / 1024).toFixed(1)} MB).`,
-            `"${file.name}" ফাইলের সাইজ ২০ MB-এর বেশি (${(file.size / 1024 / 1024).toFixed(1)} MB)।`
+            `"${file.name}" ফাইলের সাইজ ২০ মেগাবাইটের বেশি (${(file.size / 1024 / 1024).toFixed(1)} মেগাবাইট)।`
           ),
-          fixHint: tr(language, 'Select a file smaller than 20 MB.', '২০ MB-এর কম সাইজের ছবি/ভিডিও নির্বাচন করুন।'),
+          fixHint: tr(language, 'Select a file smaller than 20 MB.', '২০ মেগাবাইটের কম সাইজের ছবি বা ভিডিও নির্বাচন করুন।'),
         });
         return;
       }
@@ -457,8 +487,8 @@ export function AdminProductEditor({
           ),
           fixHint:
             expectedKind === 'video'
-              ? tr(language, 'Only MP4 or WebM video files are supported.', 'শুধু MP4 বা WebM ভিডিও আপলোড করুন।')
-              : tr(language, 'Only JPG, PNG, WEBP, or GIF images are supported.', 'শুধু JPG, PNG, WEBP বা GIF ছবি আপলোড করুন।'),
+              ? tr(language, 'Only MP4 or WebM video files are supported.', 'শুধু এমপি৪ বা ওয়েবএম ভিডিও আপলোড করুন।')
+              : tr(language, 'Only JPG, PNG, WEBP, or GIF images are supported.', 'শুধু জেপিজি, পিএনজি, ওয়েবপি বা জিআইএফ ছবি আপলোড করুন।'),
         });
         return;
       }
@@ -593,11 +623,11 @@ export function AdminProductEditor({
         ),
         'success'
       );
-    } catch (err: any) {
+      } catch (err: any) {
       reportError(
         err?.field || 'images',
         err?.error || tr(language, 'Media upload failed.', 'মিডিয়া আপলোড ব্যর্থ হয়েছে।'),
-        err?.fixHint || tr(language, 'Select a valid JPG/PNG/WEBP image.', 'দয়া করে JPG/PNG/WEBP ফরম্যাটের বৈধ ফাইল নির্বাচন করুন।'),
+        err?.fixHint || tr(language, 'Select a valid JPG/PNG/WEBP image.', 'দয়া করে জেপিজি, পিএনজি বা ওয়েবপি ফরম্যাটের বৈধ ফাইল নির্বাচন করুন।'),
         err?.code
       );
     } finally {
@@ -613,7 +643,7 @@ export function AdminProductEditor({
       reportError(
         'images',
         tr(language, 'Image URL field is empty.', 'ছবির লিংক খালি রয়েছে।'),
-        tr(language, 'Enter a valid https:// or /uploads/ image URL.', 'একটি সঠিক https:// অথবা /uploads/ ছবির লিংক লিখুন।')
+        tr(language, 'Enter a valid https:// or /uploads/ image URL.', 'একটি সঠিক ছবির ওয়েব লিংক লিখুন।')
       );
       return;
     }
@@ -624,12 +654,12 @@ export function AdminProductEditor({
         tr(
           language,
           'Invalid image URL. Must start with http://, https:// or /uploads/.',
-          'ছবির লিংকটি বৈধ নয়। লিংক অবশ্যই http://, https:// অথবা /uploads/ দিয়ে শুরু হতে হবে।'
+          'ছবির লিংকটি বৈধ নয়। সঠিক ওয়েব ঠিকানা বা আপলোড পাথ দিন।'
         ),
         tr(
           language,
           'Paste a valid image URL or use "Upload Images from Device".',
-          'সঠিক ছবির URL পেস্ট করুন অথবা "ডিভাইস থেকে ছবি আপলোড" বোতামে চাপ দিন।'
+          'সঠিক ছবির লিংক পেস্ট করুন অথবা "ডিভাইস থেকে ছবি আপলোড" বোতামে চাপ দিন।'
         )
       );
       return;
@@ -816,7 +846,7 @@ export function AdminProductEditor({
     setSpecsList((prev) => [...prev, ...additions]);
   };
 
-  const resetForNextProduct = () => {
+  const resetForNextProduct = (preserveBatchBanner = false) => {
     requestIdRef.current = createRequestId();
     setName('');
     setProductCode('');
@@ -865,6 +895,10 @@ export function AdminProductEditor({
     setErrorReport(null);
     setVerificationResult(null);
     setSavedProductId(null);
+    setCopiedProductLink(false);
+    if (!preserveBatchBanner) {
+      setLastBatchProductLink(null);
+    }
     setStatus('active');
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
@@ -921,7 +955,7 @@ export function AdminProductEditor({
         tr(
           language,
           'Enter digits only (e.g. 1081 or 19.99) without currency symbols.',
-          'দামের ঘরে শুধু সংখ্যা লিখুন (যেমন: 1081 বা ১০৮১), কোনো অক্ষর লিখবেন না।'
+          'দামের ঘরে শুধু সংখ্যা লিখুন (যেমন: ১০৮১), কোনো অক্ষর লিখবেন না।'
         )
       );
       return;
@@ -956,7 +990,7 @@ export function AdminProductEditor({
         tr(
           language,
           'Enter a selling price (e.g. 1081) or save as Draft.',
-          'বিক্রয় মূল্য লিখুন (যেমন: 1081) অথবা স্ট্যাটাস "খসড়া (Draft)" করুন।'
+          'বিক্রয় মূল্য লিখুন (যেমন: ১০৮১) অথবা স্ট্যাটাস "খসড়া" করুন।'
         )
       );
       return;
@@ -976,8 +1010,8 @@ export function AdminProductEditor({
       if (!cleanAff || !/^https?:\/\/.+/i.test(cleanAff)) {
         reportError(
           'affiliate_url',
-          tr(language, 'Valid AliExpress / Affiliate URL is required.', 'অ্যাফিলিয়েট পণ্যের জন্য সঠিক AliExpress / পার্টনার লিংক প্রয়োজন।'),
-          tr(language, 'Enter a full URL starting with https://.', 'https:// দিয়ে শুরু হওয়া সম্পূর্ণ বৈধ লিংক দিন।')
+          tr(language, 'Valid Affiliate Partner URL is required.', 'অ্যাফিলিয়েট পণ্যের জন্য সঠিক আলিএক্সপ্রেস / পার্টনার লিংক প্রয়োজন।'),
+          tr(language, 'Enter a full URL starting with https://.', 'সঠিক সম্পূর্ণ ওয়েব লিংক দিন।')
         );
         return;
       }
@@ -1199,7 +1233,7 @@ export function AdminProductEditor({
           tr(
             language,
             `Server returned invalid JSON (status ${res.status}).`,
-            `সার্ভার থেকে সঠিক JSON উত্তর পাওয়া যায়নি (কোড: ${res.status})।`
+            `সার্ভার থেকে সঠিক তথ্য পাওয়া যায়নি (কোড: ${res.status})।`
           ),
           tr(language, 'Verify the server is running and click Retry.', 'সার্ভার চালু আছে কিনা দেখুন এবং "আবার চেষ্টা করুন" বোতামে চাপ দিন।')
         );
@@ -1222,7 +1256,8 @@ export function AdminProductEditor({
       setCustomSizeInput('');
       setShoeRangeStart('');
       setShoeRangeEnd('');
-      setSavedProductId(data.id ?? initialProduct?.id ?? null);
+      const resolvedProductId = Number(data.id ?? initialProduct?.id ?? 0);
+      setSavedProductId(resolvedProductId > 0 ? resolvedProductId : null);
 
       try {
         await onSaved();
@@ -1238,12 +1273,12 @@ export function AdminProductEditor({
               ? tr(
                   language,
                   'Affiliate product updated & live on Website (Buy Now redirects to AliExpress)!',
-                  'অ্যাফিলিয়েট পণ্য আপডেট হয়ে ওয়েবসাইটে লাইভ আছে (Buy Now সরাসরি AliExpress-এ যাবে)!'
+                  'অ্যাফিলিয়েট পণ্য আপডেট হয়ে ওয়েবসাইটে লাইভ আছে (এখনই কিনুন চাপলে সরাসরি আলিএক্সপ্রেসে যাবে)!'
                 )
               : tr(
                   language,
                   'AliExpress Affiliate product published & live on Website!',
-                  'AliExpress অ্যাফিলিয়েট পণ্য সফলভাবে প্রকাশিত হয়ে ওয়েবসাইটে লাইভ হয়েছে!'
+                  'আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্য সফলভাবে প্রকাশিত হয়ে ওয়েবসাইটে লাইভ হয়েছে!'
                 )
             : initialProduct
             ? tr(language, 'Own product updated & live on Main Page!', 'নিজস্ব পণ্য আপডেট হয়ে মূল পেজে লাইভ আছে!')
@@ -1251,13 +1286,20 @@ export function AdminProductEditor({
           : tr(
               language,
               'Product saved as Draft (Admin Only). Change Publish Status to Active to show on Website.',
-              'পণ্যটি খসড়া (Draft) হিসেবে সেভ হয়েছে। ওয়েবসাইটে দেখাতে স্ট্যাটাস "সক্রিয় (Active)" করুন।'
+              'পণ্যটি খসড়া হিসেবে সেভ হয়েছে। ওয়েবসাইটে দেখাতে প্রকাশনার অবস্থা "সক্রিয়" করুন।'
             ),
         'success'
       );
 
       if (keepAdding && !initialProduct) {
-        resetForNextProduct();
+        if (resolvedProductId > 0) {
+          setLastBatchProductLink({
+            id: resolvedProductId,
+            name: cleanName,
+            url: getProductDirectUrl(resolvedProductId),
+          });
+        }
+        resetForNextProduct(true);
       } else if (data.verification) {
         setVerificationResult(data.verification as ProductUploadVerification);
       } else {
@@ -1276,7 +1318,7 @@ export function AdminProductEditor({
           tr(
             language,
             'Turn on mobile data or Wi-Fi and click Retry Save.',
-            'মোবাইল ডেটা বা Wi-Fi চালু করে "আবার চেষ্টা করুন" বোতামে চাপ দিন।'
+            'মোবাইল ডেটা বা ওয়াইফাই চালু করে "আবার চেষ্টা করুন" বোতামে চাপ দিন।'
           )
         );
       } else if (err?.name === 'AbortError') {
@@ -1372,13 +1414,73 @@ export function AdminProductEditor({
                 <p className="text-zinc-300 mt-1">
                   {tr(language, 'Product ID:', 'পণ্য আইডি:')} #{savedProductId} ·{' '}
                   {tr(language, 'Verified at:', 'যাচাইয়ের সময়:')}{' '}
-                  {new Date(verificationResult.checked_at).toLocaleString()}
+                  {new Date(verificationResult.checked_at).toLocaleString(language === 'bn' ? 'bn-BD' : 'en-US')}
                 </p>
               </div>
             </div>
 
+            {savedProductId && (
+              <div className="border border-[#C9A227]/60 bg-zinc-900 p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[#E4C76B] font-semibold text-sm">
+                    <Link2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      {tr(
+                        language,
+                        'Auto-Generated Direct Product & Ad Link',
+                        'স্বয়ংক্রিয় পণ্যের সরাসরি ও বিজ্ঞাপন লিংক'
+                      )}
+                    </span>
+                  </div>
+                  {status === 'draft' && (
+                    <span className="text-[11px] font-medium text-amber-300">
+                      {tr(
+                        language,
+                        'Draft mode: Set status to Active for public ad visitors',
+                        'খসড়া অবস্থায় আছে: বিজ্ঞাপনে ব্যবহারের জন্য স্ট্যাটাস সক্রিয় করুন'
+                      )}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={getProductDirectUrl(savedProductId)}
+                    onClick={(e) => e.currentTarget.select()}
+                    className="flex-1 bg-zinc-950 border border-zinc-700 px-3 py-2 font-mono text-xs text-white focus:border-[#C9A227] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyDirectLink(getProductDirectUrl(savedProductId))}
+                    className={`px-4 py-2 font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 ${
+                      copiedProductLink
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-[#C9A227] hover:bg-[#E4C76B] text-black'
+                    }`}
+                  >
+                    {copiedProductLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                    <span>
+                      {copiedProductLink
+                        ? tr(language, 'Link Copied!', 'লিংক কপি হয়েছে!')
+                        : tr(language, 'Copy Ad Link', 'বিজ্ঞাপন লিংক কপি করুন')}
+                    </span>
+                  </button>
+                </div>
+                <p className="text-[11px] text-zinc-300 leading-relaxed">
+                  <BrandWordmark
+                    text={tr(
+                      language,
+                      'Use this link in Facebook, Google, WhatsApp, or Telegram ads. Anyone clicking it opens straight to this product and can explore all SHOPNEXA ROBI HUB products.',
+                      'ফেসবুক, গুগল, হোয়াটসঅ্যাপ বা টেলিগ্রাম বিজ্ঞাপনে সরাসরি এই লিংকটি ব্যবহার করুন। লিংকে চাপলে ক্রেতা সরাসরি এই পণ্যের পেজে যাবে এবং সেখান থেকে SHOPNEXA ROBI HUB-এর সব পণ্যও ঘুরে দেখতে পারবে।'
+                    )}
+                  />
+                </p>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {verificationResult.checks.map((chk, idx) => (
+              {verificationResult.checks.map((chk) => (
                 <div
                   key={chk.key}
                   className={`border p-3 flex items-start gap-2.5 ${
@@ -1392,9 +1494,11 @@ export function AdminProductEditor({
                   )}
                   <div className="min-w-0">
                     <p className="font-semibold text-white">
-                      {idx + 1}. {chk.label}
+                      {translateProductVerifyLabel(chk.key, chk.label, language)}
                     </p>
-                    <p className="text-zinc-400 mt-0.5 break-words">{chk.detail}</p>
+                    <p className="text-zinc-400 mt-0.5 break-words">
+                      {translateProductVerifyDetail(chk.key, chk.detail, language)}
+                    </p>
                   </div>
                 </div>
               ))}
@@ -1432,7 +1536,7 @@ export function AdminProductEditor({
                 {!initialProduct && (
                   <button
                     type="button"
-                    onClick={resetForNextProduct}
+                    onClick={() => resetForNextProduct(false)}
                     className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-white font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -1511,7 +1615,7 @@ export function AdminProductEditor({
                     {tr(
                       language,
                       'Publish Status is Draft — this product will stay hidden from public visitors until published.',
-                      'প্রকাশনার অবস্থা "খসড়া (Draft)" করা আছে — প্রকাশ না করা পর্যন্ত ওয়েবসাইটে দেখাবে না।'
+                      'প্রকাশনার অবস্থা খসড়া করা আছে — প্রকাশ না করা পর্যন্ত ওয়েবসাইটে দেখাবে না।'
                     )}
                   </span>
                 </div>
@@ -1530,8 +1634,8 @@ export function AdminProductEditor({
                   <BrandWordmark
                     text={tr(
                       language,
-                      'AliExpress Affiliate Mode: Live on Website. Clicking Buy Now redirects customers directly to your AliExpress link (never SHOPNEXA checkout).',
-                      'AliExpress অ্যাফিলিয়েট মোড: ওয়েবসাইটে লাইভ দেখাবে এবং ক্রেতা Buy Now-এ ক্লিক করলে সরাসরি আপনার AliExpress লিংকে চলে যাবে।'
+                      'AliExpress Affiliate Mode: Live on Website. Clicking Buy Now redirects customers directly to your AliExpress link (never SHOPNEXA ROBI HUB checkout).',
+                      'আলিএক্সপ্রেস অ্যাফিলিয়েট মোড: ওয়েবসাইটে লাইভ দেখাবে এবং ক্রেতা এখনই কিনুন চাপলে সরাসরি আপনার আলিএক্সপ্রেস লিংকে চলে যাবে।'
                     )}
                   />
                 </span>
@@ -1543,11 +1647,66 @@ export function AdminProductEditor({
                   <BrandWordmark
                     text={tr(
                       language,
-                      'Own SHOPNEXA Product: Live on Website. Customers add to bag & purchase through SHOPNEXA Direct Checkout.',
-                      'নিজস্ব SHOPNEXA পণ্য: ওয়েবসাইটে লাইভ দেখাবে এবং ক্রেতা আপনার নিজের SHOPNEXA চেকআউটে অর্ডার করবেন।'
+                      'Own SHOPNEXA ROBI HUB Product: Live on Website. Customers add to bag & purchase through SHOPNEXA ROBI HUB Direct Checkout.',
+                      'নিজস্ব SHOPNEXA ROBI HUB পণ্য: ওয়েবসাইটে লাইভ দেখাবে এবং ক্রেতা আপনার নিজের SHOPNEXA ROBI HUB চেকআউটে অর্ডার করবেন।'
                     )}
                   />
                 </span>
+              </div>
+            )}
+
+            {/* Direct Shareable Product & Ad Link Bar (while editing or after Save & Upload Next) */}
+            {(savedProductId || lastBatchProductLink) && (
+              <div className="bg-zinc-900 border border-[#C9A227]/45 px-4 py-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[#E4C76B] flex items-center gap-1.5">
+                    <Link2 className="w-4 h-4 shrink-0" />
+                    {lastBatchProductLink && !savedProductId
+                      ? tr(
+                          language,
+                          `Previous Product Saved — "${lastBatchProductLink.name}" Direct Link:`,
+                          `আগের পণ্যটি সেভ হয়েছে — "${lastBatchProductLink.name}"-এর সরাসরি লিংক:`
+                        )
+                      : tr(language, 'Direct Product & Ad Link:', 'পণ্যের সরাসরি ও বিজ্ঞাপন লিংক:')}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyDirectLink(
+                          savedProductId ? getProductDirectUrl(savedProductId) : lastBatchProductLink!.url
+                        )
+                      }
+                      className="px-3 py-1 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold inline-flex items-center gap-1 transition-colors"
+                    >
+                      {copiedProductLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>
+                        {copiedProductLink
+                          ? tr(language, 'Copied!', 'কপি হয়েছে!')
+                          : tr(language, 'Copy Link', 'লিংক কপি')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = savedProductId || lastBatchProductLink!.id;
+                        onClose();
+                        navigate({ page: 'product', productId: targetId });
+                      }}
+                      className="px-3 py-1 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-white font-semibold inline-flex items-center gap-1 transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>{tr(language, 'View Page', 'পেজ দেখুন')}</span>
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  readOnly
+                  value={savedProductId ? getProductDirectUrl(savedProductId) : lastBatchProductLink!.url}
+                  onClick={(e) => e.currentTarget.select()}
+                  className="w-full bg-zinc-950 border border-zinc-800 px-3 py-1.5 font-mono text-[11px] text-zinc-200 focus:border-[#C9A227] focus:outline-none"
+                />
               </div>
             )}
 
@@ -1570,7 +1729,7 @@ export function AdminProductEditor({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-xs sm:text-sm">
-                      <BrandWordmark text={tr(language, 'My Own SHOPNEXA Product', 'নিজস্ব SHOPNEXA পণ্য')} />
+                      <BrandWordmark text={tr(language, 'My Own SHOPNEXA ROBI HUB Product', 'নিজস্ব SHOPNEXA ROBI HUB পণ্য')} />
                     </span>
                     <span
                       className={`text-[10px] font-mono uppercase px-1.5 py-0.5 border ${
@@ -1579,15 +1738,15 @@ export function AdminProductEditor({
                           : 'border-zinc-700 text-zinc-400'
                       }`}
                     >
-                      {productType === 'own' ? tr(language, 'Selected', 'নির্বাচিত') : 'OWN'}
+                      {productType === 'own' ? tr(language, 'Selected', 'নির্বাচিত') : tr(language, 'OWN', 'নিজস্ব')}
                     </span>
                   </div>
                   <p className="text-[11px] text-zinc-400 mt-1">
                     <BrandWordmark
                       text={tr(
                         language,
-                        'Opens SHOPNEXA checkout, collects delivery address & saves orders in Admin.',
-                        'ক্রেতা SHOPNEXA চেকআউটে ঠিকানা দিয়ে অর্ডার করবেন এবং ড্যাশবোর্ডে সেভ হবে।'
+                        'Opens SHOPNEXA ROBI HUB checkout, collects delivery address & saves orders in Admin.',
+                        'ক্রেতা SHOPNEXA ROBI HUB চেকআউটে ঠিকানা দিয়ে অর্ডার করবেন এবং ড্যাশবোর্ডে সেভ হবে।'
                       )}
                     />
                   </p>
@@ -1604,7 +1763,7 @@ export function AdminProductEditor({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-xs sm:text-sm">
-                      {tr(language, 'AliExpress Affiliate Product', 'AliExpress অ্যাফিলিয়েট পণ্য')}
+                      {tr(language, 'AliExpress Affiliate Product', 'আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্য')}
                     </span>
                     <span
                       className={`text-[10px] font-mono uppercase px-1.5 py-0.5 border ${
@@ -1613,14 +1772,14 @@ export function AdminProductEditor({
                           : 'border-zinc-700 text-zinc-400'
                       }`}
                     >
-                      {productType === 'affiliate' ? tr(language, 'Selected', 'নির্বাচিত') : 'AFFILIATE'}
+                      {productType === 'affiliate' ? tr(language, 'Selected', 'নির্বাচিত') : tr(language, 'AFFILIATE', 'অ্যাফিলিয়েট')}
                     </span>
                   </div>
                   <p className="text-[11px] text-zinc-400 mt-1">
                     {tr(
                       language,
                       'Stores your AliExpress affiliate URL. Buy Now redirects directly to AliExpress.',
-                      'আপনার AliExpress অ্যাফিলিয়েট লিংক সেভ থাকবে। Buy Now সরাসরি AliExpress-এ পাঠাবে।'
+                      'আপনার আলিএক্সপ্রেস অ্যাফিলিয়েট লিংক সেভ থাকবে। এখনই কিনুন চাপলে সরাসরি আলিএক্সপ্রেসে পাঠাবে।'
                     )}
                   </p>
                 </button>
@@ -1630,7 +1789,7 @@ export function AdminProductEditor({
               {productType === 'affiliate' && (
                 <div className="bg-zinc-900 border border-[#C9A227]/40 p-4 space-y-2">
                   <label className="block font-semibold text-[#E4C76B]">
-                    {tr(language, 'AliExpress Affiliate Link (Exact Tracking URL) *', 'AliExpress অ্যাফিলিয়েট লিংক (সম্পূর্ণ ট্র্যাকিং URL) *')}
+                    {tr(language, 'AliExpress Affiliate Link (Exact Tracking URL) *', 'আলিএক্সপ্রেস অ্যাফিলিয়েট লিংক (সম্পূর্ণ ট্র্যাকিং লিংক) *')}
                   </label>
                   <input
                     type="url"
@@ -1644,7 +1803,7 @@ export function AdminProductEditor({
                     {tr(
                       language,
                       'Paste your full AliExpress affiliate link (https://...). Customers clicking Buy Now go directly to this URL.',
-                      'আপনার পূর্ণ AliExpress অ্যাফিলিয়েট লিংক দিন (https://...)। ক্রেতা Buy Now চাপলে সরাসরি এই লিংকে যাবে।'
+                      'আপনার পূর্ণ আলিএক্সপ্রেস অ্যাফিলিয়েট লিংক দিন। ক্রেতা এখনই কিনুন চাপলে সরাসরি এই লিংকে যাবে।'
                     )}
                   </p>
                 </div>
@@ -1661,10 +1820,10 @@ export function AdminProductEditor({
                     className="w-full border border-zinc-700 px-3 py-2 bg-zinc-900 text-white font-semibold focus:border-[#C9A227] focus:outline-none"
                   >
                     <option value="own" className="bg-zinc-950 text-white">
-                      {tr(language, 'Own Product (SHOPNEXA Checkout)', 'নিজস্ব পণ্য (SHOPNEXA চেকআউট)')}
+                      {tr(language, 'Own Product (SHOPNEXA ROBI HUB Checkout)', 'নিজস্ব পণ্য (SHOPNEXA ROBI HUB চেকআউট)')}
                     </option>
                     <option value="affiliate" className="bg-zinc-950 text-white">
-                      {tr(language, 'AliExpress Affiliate Product (Partner Link)', 'অ্যাফিলিয়েট পণ্য (AliExpress লিংক)')}
+                      {tr(language, 'AliExpress Affiliate Product (Partner Link)', 'অ্যাফিলিয়েট পণ্য (আলিএক্সপ্রেস লিংক)')}
                     </option>
                   </select>
                 </div>
@@ -1694,7 +1853,7 @@ export function AdminProductEditor({
                   >
                     {categories.map((c) => (
                       <option key={c.id} value={c.id} className="bg-zinc-950 text-white">
-                        {language === 'bn' ? `${translateCategory(c.name, 'bn')} (${c.name})` : c.name}
+                        {translateCategory(c.name, language)}
                       </option>
                     ))}
                   </select>
@@ -1708,20 +1867,20 @@ export function AdminProductEditor({
                     type="text"
                     value={brand}
                     onChange={(e) => setBrand(e.target.value)}
-                    placeholder={tr(language, 'e.g. Apex, Lotto, Robi Hub', 'যেমন: Apex, Lotto, Robi Hub')}
+                    placeholder={tr(language, 'e.g. Apex, Lotto, Robi Hub', 'যেমন: অ্যাপেক্স, লোটো, রবি হাব')}
                     className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Manufacturer', 'প্রস্তুতকারক (Manufacturer)')}
+                    {tr(language, 'Manufacturer', 'প্রস্তুতকারক')}
                   </label>
                   <input
                     type="text"
                     value={manufacturer}
                     onChange={(e) => setManufacturer(e.target.value)}
-                    placeholder={tr(language, 'e.g. Dhaka Footwear Ltd', 'যেমন: Dhaka Footwear Ltd')}
+                    placeholder={tr(language, 'e.g. Dhaka Footwear Ltd', 'যেমন: ঢাকা ফুটওয়্যার লিমিটেড')}
                     className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
@@ -1754,20 +1913,20 @@ export function AdminProductEditor({
 
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'SKU', 'এসকেইউ (SKU)')}
+                    {tr(language, 'SKU', 'পণ্য কোড (এসকেইউ)')}
                   </label>
                   <input
                     type="text"
                     value={sku}
                     onChange={(e) => setSku(e.target.value)}
-                    placeholder={tr(language, 'SKU (optional)', 'SKU (ঐচ্ছিক)')}
+                    placeholder={tr(language, 'SKU (optional)', 'পণ্য কোড (ঐচ্ছিক)')}
                     className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Publish Status', 'প্রকাশনার অবস্থা (Status)')}
+                    {tr(language, 'Publish Status', 'প্রকাশনার অবস্থা')}
                   </label>
                   <select
                     value={status}
@@ -1778,17 +1937,17 @@ export function AdminProductEditor({
                       {tr(language, 'Active — Live on Main Website', 'সক্রিয় — মূল ওয়েবসাইটে দেখাবে')}
                     </option>
                     <option value="draft" className="bg-zinc-950 text-white">
-                      {tr(language, 'Draft — Admin Only', 'খসড়া (Draft) — শুধু অ্যাডমিনে থাকবে')}
+                      {tr(language, 'Draft — Admin Only', 'খসড়া — শুধু অ্যাডমিনে থাকবে')}
                     </option>
                     <option value="out_of_stock" className="bg-zinc-950 text-white">
-                      {tr(language, 'Out of Stock', 'স্টক শেষ (Out of Stock)')}
+                      {tr(language, 'Out of Stock', 'স্টক শেষ')}
                     </option>
                   </select>
                 </div>
 
                 <div className="sm:col-span-2">
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Select Country', 'দেশ নির্বাচন করুন (Country)')}
+                    {tr(language, 'Select Country', 'দেশ নির্বাচন করুন')}
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <select
@@ -1869,11 +2028,11 @@ export function AdminProductEditor({
                 <div className="flex flex-wrap gap-4 text-zinc-300">
                   {[
                     { label: tr(language, 'Featured (Main Page)', 'ফিচার্ড (মূল পেজ)'), val: isFeatured, set: setIsFeatured },
-                    { label: tr(language, 'New Arrival', 'নতুন আগমন (New Arrival)'), val: isNewArrival, set: setIsNewArrival },
+                    { label: tr(language, 'New Arrival', 'নতুন আগমন'), val: isNewArrival, set: setIsNewArrival },
                     { label: tr(language, 'Trending', 'ট্রেন্ডিং'), val: isTrending, set: setIsTrending },
                     { label: tr(language, 'Best Seller', 'সেরা বিক্রিত'), val: isBestSeller, set: setIsBestSeller },
                     { label: tr(language, 'Special Offer', 'বিশেষ অফার'), val: isSpecialOffer, set: setIsSpecialOffer },
-                    { label: tr(language, 'Recommended', 'প্রস্তাবিত (Recommended)'), val: isRecommended, set: setIsRecommended },
+                    { label: tr(language, 'Recommended', 'প্রস্তাবিত'), val: isRecommended, set: setIsRecommended },
                   ].map((flag) => (
                     <label key={flag.label} className="flex items-center gap-1.5 cursor-pointer">
                       <input
@@ -1941,7 +2100,7 @@ export function AdminProductEditor({
                   {tr(
                     language,
                     `2. Product Images & Video (${images.length} images · Max 20 MB · JPG/PNG/WEBP)`,
-                    `২. পণ্যের ছবি ও ভিডিও (মোট ছবি: ${images.length}টি · সর্বোচ্চ ২০ MB · JPG/PNG/WEBP)`
+                    `২. পণ্যের ছবি ও ভিডিও (মোট ছবি: ${images.length}টি · সর্বোচ্চ ২০ মেগাবাইট · জেপিজি/পিএনজি/ওয়েবপি)`
                   )}
                 </h3>
               </div>
@@ -1951,7 +2110,7 @@ export function AdminProductEditor({
                   type="text"
                   value={newImageUrl}
                   onChange={(e) => setNewImageUrl(e.target.value)}
-                  placeholder={tr(language, 'Paste image URL here', 'ছবির লিংক (URL) এখানে পেস্ট করুন')}
+                  placeholder={tr(language, 'Paste image URL here', 'ছবির ওয়েব লিংক এখানে পেস্ট করুন')}
                   className="flex-1 min-w-[200px] border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                 />
                 <button
@@ -2060,7 +2219,7 @@ export function AdminProductEditor({
                   type="text"
                   value={videoUrl}
                   onChange={(e) => setVideoUrl(e.target.value)}
-                  placeholder={tr(language, 'Product video URL (MP4 / WebM)', 'পণ্যের ভিডিও লিংক (MP4 / WebM)')}
+                  placeholder={tr(language, 'Product video URL (MP4 / WebM)', 'পণ্যের ভিডিও লিংক (এমপি৪ / ওয়েবএম)')}
                   className="flex-1 min-w-[200px] border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                 />
                 <label className="px-3 py-2 border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-[#C9A227] cursor-pointer flex items-center gap-1">
@@ -2108,9 +2267,7 @@ export function AdminProductEditor({
                   >
                     {CURRENCIES.map((c) => (
                       <option key={c.code} value={c.code} className="bg-zinc-950 text-white">
-                        {c.code === 'BDT'
-                          ? tr(language, 'BDT (৳ Taka — Bangladesh)', 'BDT (৳ টাকা — বাংলাদেশের জন্য)')
-                          : c.label}
+                        {getCurrencyLabel(c.code, language)}
                       </option>
                     ))}
                   </select>
@@ -2118,21 +2275,21 @@ export function AdminProductEditor({
 
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Original Price', 'পূর্বের / আসল দাম')} ({productCurrency})
+                    {tr(language, 'Original Price', 'পূর্বের / আসল দাম')} ({language === 'bn' ? getCurrencyLabel(productCurrency, 'bn') : productCurrency})
                   </label>
                   <input
                     type="text"
                     inputMode="decimal"
                     value={originalPrice}
                     onChange={(e) => setOriginalPrice(e.target.value)}
-                    placeholder={tr(language, 'e.g. 1250', 'যেমন: 1250 বা ১২৫০')}
+                    placeholder={tr(language, 'e.g. 1250', 'যেমন: ১২৫০')}
                     className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Selling Price *', 'বিক্রয় মূল্য *')} ({productCurrency})
+                    {tr(language, 'Selling Price *', 'বিক্রয় মূল্য *')} ({language === 'bn' ? getCurrencyLabel(productCurrency, 'bn') : productCurrency})
                   </label>
                   <input
                     type="text"
@@ -2140,14 +2297,14 @@ export function AdminProductEditor({
                     required
                     value={sellingPrice}
                     onChange={(e) => setSellingPrice(e.target.value)}
-                    placeholder={tr(language, 'e.g. 1081', 'যেমন: 1081 বা ১০৮১')}
+                    placeholder={tr(language, 'e.g. 1081', 'যেমন: ১০৮১')}
                     className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Offer / Sale Price', 'অফার / সেল প্রাইজ')} ({productCurrency})
+                    {tr(language, 'Offer / Sale Price', 'অফার / সেল প্রাইজ')} ({language === 'bn' ? getCurrencyLabel(productCurrency, 'bn') : productCurrency})
                   </label>
                   <input
                     type="text"
@@ -2324,7 +2481,7 @@ export function AdminProductEditor({
                   />
                   <input
                     type="text"
-                    placeholder={tr(language, 'Color SKU', 'রঙের SKU')}
+                    placeholder={tr(language, 'Color SKU', 'রঙের কোড')}
                     value={c.sku}
                     onChange={(e) => setColors((p) => p.map((x, i) => (i === idx ? { ...x, sku: e.target.value } : x)))}
                     className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 font-mono focus:border-[#C9A227] focus:outline-none"
@@ -2332,7 +2489,7 @@ export function AdminProductEditor({
                   <input
                     type="text"
                     inputMode="decimal"
-                    placeholder={`${tr(language, 'Override Price', 'আলাদা দাম')} (${productCurrency})`}
+                    placeholder={`${tr(language, 'Override Price', 'আলাদা দাম')} (${language === 'bn' ? getCurrencyLabel(productCurrency, 'bn') : productCurrency})`}
                     value={c.price_override ?? ''}
                     onChange={(e) =>
                       setColors((p) =>
@@ -2579,7 +2736,7 @@ export function AdminProductEditor({
                   <input
                     type="text"
                     inputMode="decimal"
-                    placeholder={`${tr(language, 'Override Price', 'আলাদা দাম')} (${productCurrency})`}
+                    placeholder={`${tr(language, 'Override Price', 'আলাদা দাম')} (${getCurrencyLabel(productCurrency, language)})`}
                     value={s.price_override ?? ''}
                     onChange={(e) =>
                       setSizes((p) =>
@@ -2670,7 +2827,7 @@ export function AdminProductEditor({
                   <input
                     type="text"
                     inputMode="decimal"
-                    placeholder={`${tr(language, 'Price', 'দাম')} (${productCurrency})`}
+                    placeholder={`${tr(language, 'Price', 'দাম')} (${getCurrencyLabel(productCurrency, language)})`}
                     value={v.price}
                     onChange={(e) =>
                       setVariations((p) =>
@@ -2805,28 +2962,28 @@ export function AdminProductEditor({
                 />
                 <input
                   type="text"
-                  placeholder={tr(language, 'Length (e.g. 20cm)', 'দৈর্ঘ্য (যেমন: 20cm)')}
+                  placeholder={tr(language, 'Length (e.g. 20cm)', 'দৈর্ঘ্য (যেমন: ২০ সেমি)')}
                   value={packageLength}
                   onChange={(e) => setPackageLength(e.target.value)}
                   className="border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                 />
                 <input
                   type="text"
-                  placeholder={tr(language, 'Width', 'প্রস্থ (Width)')}
+                  placeholder={tr(language, 'Width', 'প্রস্থ')}
                   value={packageWidth}
                   onChange={(e) => setPackageWidth(e.target.value)}
                   className="border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                 />
                 <input
                   type="text"
-                  placeholder={tr(language, 'Height', 'উচ্চতা (Height)')}
+                  placeholder={tr(language, 'Height', 'উচ্চতা')}
                   value={packageHeight}
                   onChange={(e) => setPackageHeight(e.target.value)}
                   className="border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                 />
                 <input
                   type="text"
-                  placeholder={tr(language, 'Weight', 'ওজন (Weight)')}
+                  placeholder={tr(language, 'Weight', 'ওজন')}
                   value={packageWeight}
                   onChange={(e) => {
                     setPackageWeight(e.target.value);

@@ -57,6 +57,7 @@ import {
   getEmailConfigStatus,
   sendAdminVerificationEmail,
   encryptSmtpSecret,
+  decryptSmtpSecret,
 } from './server/mailer.ts';
 import { sendTelegramAlert, isTelegramConfigured } from './server/telegram.ts';
 import { isGatewayEnvConfigured, verifyGatewayTransaction } from './server/payments.ts';
@@ -334,6 +335,21 @@ app.get('/api/store/bootstrap', (_req, res) => {
     shippingZones,
     reviews: approvedReviews,
   });
+});
+
+app.get('/api/products/:id', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const pid = Number(req.params.id);
+  if (!Number.isInteger(pid) || pid <= 0) {
+    res.status(404).json({ error: 'Product not found' });
+    return;
+  }
+  const prod = getProductById(pid);
+  if (!prod || prod.status === 'draft') {
+    res.status(404).json({ error: 'Product not found' });
+    return;
+  }
+  res.json(prod);
 });
 
 const SUPPORTED_CURRENCIES = new Set(['BDT', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD', 'INR']);
@@ -1363,6 +1379,7 @@ app.put('/api/admin/auth/verification-mode', requireAdmin, (req, res) => {
   db.prepare(
     `UPDATE admin_config SET login_verification_mode = ?, admin_secret_number_hash = ?, updated_at = datetime('now') WHERE id = 1`
   ).run(requestedMode, nextSecretHash);
+  checkpointDatabase('PASSIVE');
 
   const sec = getAdminVerificationState();
   res.json({
@@ -1404,6 +1421,7 @@ app.put('/api/admin/auth/brevo-config', requireAdmin, (req, res) => {
   db.prepare(
     `UPDATE admin_config SET brevo_api_key_enc = ?, brevo_from = ?, updated_at = datetime('now') WHERE id = 1`
   ).run(finalKeyEnc, brevoFrom);
+  checkpointDatabase('PASSIVE');
 
   res.json({ success: true, emailConfig: getEmailConfigStatus() });
 });
@@ -1447,6 +1465,7 @@ app.put('/api/admin/auth/email-config', requireAdmin, (req, res) => {
   db.prepare(
     `UPDATE admin_config SET smtp_host = ?, smtp_port = ?, smtp_user = ?, smtp_pass_enc = ?, smtp_from = ?, updated_at = datetime('now') WHERE id = 1`
   ).run(smtpHost, smtpPort, smtpUser, finalPassEnc, smtpFrom);
+  checkpointDatabase('PASSIVE');
 
   res.json({ success: true, emailConfig: getEmailConfigStatus() });
 });
@@ -1506,8 +1525,18 @@ app.put('/api/admin/auth/credentials', requireAdmin, (req, res) => {
   const newGmail = sanitizeString(req.body.newGmail, 160).toLowerCase();
 
   const row = db
-    .prepare(`SELECT admin_username, admin_password_hash, admin_email_hash FROM admin_config WHERE id = 1`)
-    .get() as { admin_username: string; admin_password_hash: string; admin_email_hash: string } | undefined;
+    .prepare(
+      `SELECT admin_username, admin_password_hash, admin_email_hash, brevo_api_key_enc, smtp_pass_enc FROM admin_config WHERE id = 1`
+    )
+    .get() as
+    | {
+        admin_username: string;
+        admin_password_hash: string;
+        admin_email_hash: string;
+        brevo_api_key_enc?: string;
+        smtp_pass_enc?: string;
+      }
+    | undefined;
 
   if (!row || !verifyAdminPasswordValue(currentPasscode, row.admin_password_hash)) {
     res.status(401).json({ error: 'Current admin password is incorrect.' });
@@ -1526,9 +1555,23 @@ app.put('/api/admin/auth/credentials', requireAdmin, (req, res) => {
   const finalPassHash = newPassword ? hashPassword(newPassword) : row.admin_password_hash;
   const finalEmailHash = newGmail ? hashPassword(newGmail) : row.admin_email_hash;
 
+  let nextBrevoKeyEnc = row.brevo_api_key_enc || '';
+  let nextSmtpPassEnc = row.smtp_pass_enc || '';
+  if (finalEmailHash !== row.admin_email_hash) {
+    if (nextBrevoKeyEnc) {
+      const plainBrevo = decryptSmtpSecret(nextBrevoKeyEnc, row.admin_email_hash);
+      if (plainBrevo) nextBrevoKeyEnc = encryptSmtpSecret(plainBrevo, finalEmailHash);
+    }
+    if (nextSmtpPassEnc) {
+      const plainSmtp = decryptSmtpSecret(nextSmtpPassEnc, row.admin_email_hash);
+      if (plainSmtp) nextSmtpPassEnc = encryptSmtpSecret(plainSmtp, finalEmailHash);
+    }
+  }
+
   db.prepare(
-    `UPDATE admin_config SET admin_username = ?, admin_password_hash = ?, admin_email_hash = ?, gmail_v2_migrated = 1, updated_at = datetime('now') WHERE id = 1`
-  ).run(finalUsername, finalPassHash, finalEmailHash);
+    `UPDATE admin_config SET admin_username = ?, admin_password_hash = ?, admin_email_hash = ?, brevo_api_key_enc = ?, smtp_pass_enc = ?, gmail_v2_migrated = 1, updated_at = datetime('now') WHERE id = 1`
+  ).run(finalUsername, finalPassHash, finalEmailHash, nextBrevoKeyEnc, nextSmtpPassEnc);
+  checkpointDatabase('PASSIVE');
 
   res.json({ success: true, username: finalUsername });
 });
@@ -1798,21 +1841,102 @@ app.post('/api/coupons/validate', (req, res) => {
   });
 });
 
+const COUNTRY_ALIAS_MAP: Record<string, string> = {
+  'বাংলাদেশ': 'Bangladesh',
+  'যুক্তরাষ্ট্র': 'United States',
+  'যুক্তরাজ্য': 'United Kingdom',
+  'সংযুক্ত আরব আমিরাত': 'United Arab Emirates',
+  'সৌদি আরব': 'Saudi Arabia',
+  'মালয়েশিয়া': 'Malaysia',
+  'সিঙ্গাপুর': 'Singapore',
+  'ভারত': 'India',
+  'কানাডা': 'Canada',
+  'অস্ট্রেলিয়া': 'Australia',
+  'জার্মানি': 'Germany',
+  'ফ্রান্স': 'France',
+};
+
+const BD_DISTRICT_BN_TO_EN: Record<string, string> = {
+  'ঢাকা': 'dhaka',
+  'ফরিদপুর': 'faridpur',
+  'গাজীপুর': 'gazipur',
+  'গোপালগঞ্জ': 'gopalganj',
+  'কিশোরগঞ্জ': 'kishoreganj',
+  'মাদারীপুর': 'madaripur',
+  'মানিকগঞ্জ': 'manikganj',
+  'মুন্সিগঞ্জ': 'munshiganj',
+  'নারায়ণগঞ্জ': 'narayanganj',
+  'নরসিংদী': 'narsingdi',
+  'রাজবাড়ী': 'rajbari',
+  'শরীয়তপুর': 'shariatpur',
+  'টাঙ্গাইল': 'tangail',
+  'চট্টগ্রাম': 'chattogram',
+  'বান্দরবান': 'bandarban',
+  'ব্রাহ্মণবাড়িয়া': 'brahmanbaria',
+  'চাঁদপুর': 'chandpur',
+  'কুমিল্লা': 'comilla',
+  'কক্সবাজার': "cox's bazar",
+  'ফেনী': 'feni',
+  'খাগড়াছড়ি': 'khagrachhari',
+  'লক্ষ্মীপুর': 'lakshmipur',
+  'নোয়াখালী': 'noakhali',
+  'রাঙ্গামাটি': 'rangamati',
+  'রাজশাহী': 'rajshahi',
+  'বগুড়া': 'bogura',
+  'চাঁপাইনবাবগঞ্জ': 'chapainawabganj',
+  'জয়পুরহাট': 'joypurhat',
+  'নওগাঁ': 'naogaon',
+  'নাটোর': 'natore',
+  'পাবনা': 'pabna',
+  'সিরাজগঞ্জ': 'sirajganj',
+  'খুলনা': 'khulna',
+  'বাগেরহাট': 'bagerhat',
+  'চুয়াডাঙ্গা': 'chuadanga',
+  'যশোর': 'jashore',
+  'ঝিনাইদহ': 'jhenaidah',
+  'কুষ্টিয়া': 'kushtia',
+  'মাগুরা': 'magura',
+  'মেহেরপুর': 'meherpur',
+  'নড়াইল': 'narail',
+  'সাতক্ষীরা': 'satkhira',
+  'বরিশাল': 'barishal',
+  'বরগুনা': 'barguna',
+  'ভোলা': 'bhola',
+  'ঝালকাঠি': 'jhalokati',
+  'পটুয়াখালী': 'patuakhali',
+  'পিরোজপুর': 'pirojpur',
+  'সিলেট': 'sylhet',
+  'হবিগঞ্জ': 'habiganj',
+  'মৌলভীবাজার': 'moulvibazar',
+  'সুনামগঞ্জ': 'sunamganj',
+  'রংপুর': 'rangpur',
+  'দিনাজপুর': 'dinajpur',
+  'গাইবান্ধা': 'gaibandha',
+  'কুড়িগ্রাম': 'kurigram',
+  'লালমনিরহাট': 'lalmonirhat',
+  'নীলফামারী': 'nilphamari',
+  'পঞ্চগড়': 'panchagarh',
+  'ঠাকুরগাঁও': 'thakurgaon',
+  'ময়মনসিংহ': 'mymensingh',
+  'জামালপুর': 'jamalpur',
+  'নেত্রকোণা': 'netrokona',
+  'শেরপুর': 'sherpur',
+};
+
+function normalizeCountryName(raw: unknown): string {
+  const clean = sanitizeString(raw || 'Bangladesh', 80) || 'Bangladesh';
+  return COUNTRY_ALIAS_MAP[clean] || clean;
+}
+
+function normalizeDistrictName(raw: unknown): string {
+  const clean = sanitizeString(raw, 80);
+  if (!clean) return '';
+  return (BD_DISTRICT_BN_TO_EN[clean] || clean).toLowerCase();
+}
+
 app.post('/api/shipping/calculate', (req, res) => {
-  const rawCountry = sanitizeString(req.body.country || 'Bangladesh', 80);
-  const country = rawCountry === 'বাংলাদেশ' ? 'Bangladesh' : rawCountry;
-  const rawDistrict = sanitizeString(req.body.district, 80);
-  const districtBnMap: Record<string, string> = {
-    'ঢাকা': 'dhaka',
-    'রংপুর': 'rangpur',
-    'চট্টগ্রাম': 'chattogram',
-    'রাজশাহী': 'rajshahi',
-    'খুলনা': 'khulna',
-    'বরিশাল': 'barishal',
-    'সিলেট': 'sylhet',
-    'ময়মনসিংহ': 'mymensingh',
-  };
-  const normalizedDistrict = (districtBnMap[rawDistrict] || rawDistrict).toLowerCase();
+  const country = normalizeCountryName(req.body.country);
+  const normalizedDistrict = normalizeDistrictName(req.body.district);
   const subtotal = Number(req.body.subtotal || 0);
 
   const zones = db.prepare(`SELECT * FROM shipping_zones WHERE is_active = 1`).all() as any[];
@@ -1855,7 +1979,8 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
     const customerName = sanitizeString(address.full_name || b.customer_name, 120);
     const customerEmail = sanitizeString(address.email || b.customer_email, 160);
     const customerPhone = sanitizeString(address.mobile || b.customer_phone, 40);
-    const country = sanitizeString(address.country || 'Bangladesh', 80);
+    const country = normalizeCountryName(address.country);
+    const normalizedDistrict = normalizeDistrictName(address.district);
     const paymentMethod = sanitizeString(b.payment_method, 40) as PaymentMethod;
     const transactionId = sanitizeString(b.transaction_id, 120);
     const couponCode = sanitizeString(b.coupon_code, 40).toUpperCase();
@@ -1993,7 +2118,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
         zones.find(
           (z) =>
             z.country.toLowerCase() === country.toLowerCase() &&
-            z.district.toLowerCase() === String(address.district || '').toLowerCase()
+            z.district.toLowerCase() === normalizedDistrict
         ) ||
         zones.find((z) => z.country.toLowerCase() === country.toLowerCase()) ||
         zones.find((z) => z.country.toLowerCase() === 'international');
@@ -2139,6 +2264,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
       `New Order ${txResult.orderNumber}\nCustomer: ${customerName} (${country})\nTotal: $${txResult.finalTotal.toFixed(2)}\nPayment: ${paymentMethod.toUpperCase()}`
     );
 
+    checkpointDatabase('PASSIVE');
     const createdOrder = hydrateOrder(db.prepare(`SELECT * FROM orders WHERE id = ?`).get(txResult.orderId));
     res.status(201).json({ order: createdOrder, verification });
   } catch (err: any) {
@@ -3058,7 +3184,12 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
         const existingProd = getProductById(existingByReq.id);
         if (existingProd) {
           const verification = verifyProductUpload(existingProd.id, UPLOADS_DIR);
-          res.status(200).json({ ...existingProd, idempotent: true, verification });
+          res.status(200).json({
+            ...existingProd,
+            share_path: `/?product=${existingProd.id}`,
+            idempotent: true,
+            verification,
+          });
           return;
         }
       }
@@ -3212,7 +3343,12 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
 
     checkpointDatabase('PASSIVE');
     const cloudSynced = await syncDatabaseToCloudNow(db, DB_PATH);
-    res.status(201).json({ ...created, verification, cloud_synced: cloudSynced });
+    res.status(201).json({
+      ...created,
+      share_path: `/?product=${created.id}`,
+      verification,
+      cloud_synced: cloudSynced,
+    });
   } catch (err: any) {
     logServerError('/api/admin/products POST', err);
     const rawMsg = err instanceof Error ? err.message : '';
@@ -3392,7 +3528,12 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
 
     checkpointDatabase('PASSIVE');
     const cloudSynced = await syncDatabaseToCloudNow(db, DB_PATH);
-    res.json({ ...updated, verification, cloud_synced: cloudSynced });
+    res.json({
+      ...updated,
+      share_path: `/?product=${updated.id}`,
+      verification,
+      cloud_synced: cloudSynced,
+    });
   } catch (err: any) {
     logServerError('/api/admin/products PUT', err);
     productError(
@@ -3623,6 +3764,7 @@ app.put('/api/admin/orders/:id', requireAdmin, (req, res) => {
     `Order ${existing.order_number} -> ${nextStatus} (Payment: ${nextPayStatus})${trackingNumber ? ` | Tracking: ${trackingNumber}` : ''}`
   );
 
+  checkpointDatabase('PASSIVE');
   res.json(hydrateOrder(db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id)));
 });
 
@@ -3851,6 +3993,7 @@ app.put('/api/admin/payments/:gateway', requireAdmin, (req, res) => {
     b.sandbox_mode ? 1 : 0,
     gateway
   );
+  checkpointDatabase('PASSIVE');
   res.json({ success: true });
 });
 
@@ -3874,6 +4017,7 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
     }
   }
   const saved = saveSiteSettings(b);
+  checkpointDatabase('PASSIVE');
   res.json({ ...saved, telegram_configured: isTelegramConfigured() });
 });
 
@@ -4273,6 +4417,7 @@ app.get(/^\/+robots\.txt$/i, (req, res) => {
     'Allow: /sitemap.xml',
     'Allow: /uploads/',
     'Allow: /api/store/',
+    'Allow: /api/products/',
     'Allow: /api/reviews/',
     'Allow: /api/exchange-rates',
     'Disallow: /api/admin/',
@@ -4462,12 +4607,118 @@ async function startServer(): Promise<void> {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    const indexHtmlPath = path.join(distDir, 'index.html');
+    let cachedIndexHtml: string | null = null;
+    try {
+      if (fs.existsSync(indexHtmlPath)) {
+        cachedIndexHtml = fs.readFileSync(indexHtmlPath, 'utf8');
+      }
+    } catch {
+      cachedIndexHtml = null;
+    }
+
+    const escapeHtmlAttr = (val: string): string =>
+      val
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    app.use(express.static(distDir, { index: false }));
     app.get('*', (req, res) => {
       if (!req.path.startsWith('/admin')) {
         res.set('X-Robots-Tag', 'index, follow, max-image-preview:large');
       }
-      res.sendFile(path.join(distDir, 'index.html'));
+
+      const queryPid = Number(req.query?.product);
+      const pathPidMatch = req.path.match(/^\/(?:product|p)\/(\d+)(?:[-/].*)?$/i);
+      const pid =
+        Number.isInteger(queryPid) && queryPid > 0
+          ? queryPid
+          : pathPidMatch && Number.isInteger(Number(pathPidMatch[1])) && Number(pathPidMatch[1]) > 0
+          ? Number(pathPidMatch[1])
+          : 0;
+
+      if (pid > 0 && cachedIndexHtml) {
+        const prod = getProductById(pid);
+        if (prod && prod.status !== 'draft') {
+          const baseUrl = resolvePublicBaseUrl(req);
+          const productUrl = `${baseUrl}/?product=${prod.id}`;
+          const titleText = `${prod.name} — SHOPNEXA ROBI HUB`;
+          const descSource = (prod.short_description || prod.full_description || '').replace(/\s+/g, ' ').trim();
+          const descText =
+            descSource.slice(0, 180) ||
+            'Shop curated products and explore the full SHOPNEXA ROBI HUB collection.';
+
+          const firstImage = Array.isArray(prod.images)
+            ? prod.images.find(
+                (img): img is string =>
+                  typeof img === 'string' &&
+                  img.trim().length > 0 &&
+                  !img.trim().toLowerCase().startsWith('data:')
+              )
+            : undefined;
+          let imageUrl = `${baseUrl}/pwa-512x512.png`;
+          if (firstImage) {
+            const trimmed = firstImage.trim();
+            if (/^https?:\/\//i.test(trimmed)) {
+              imageUrl = trimmed;
+            } else if (trimmed.startsWith('/')) {
+              imageUrl = `${baseUrl}${trimmed}`;
+            }
+          }
+
+          const safeTitle = escapeHtmlAttr(titleText);
+          const safeDesc = escapeHtmlAttr(descText);
+          const safeUrl = escapeHtmlAttr(productUrl);
+          const safeImg = escapeHtmlAttr(imageUrl);
+
+          const html = cachedIndexHtml
+            .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${safeTitle}</title>`)
+            .replace(
+              /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+              () => `<link rel="canonical" href="${safeUrl}" />`
+            )
+            .replace(
+              /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+              () => `<meta name="description" content="${safeDesc}" />`
+            )
+            .replace(
+              /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+              () => `<meta property="og:title" content="${safeTitle}" />`
+            )
+            .replace(
+              /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+              () => `<meta property="og:description" content="${safeDesc}" />`
+            )
+            .replace(
+              /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+              () => `<meta property="og:url" content="${safeUrl}" />`
+            )
+            .replace(
+              /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+              () => `<meta property="og:image" content="${safeImg}" />`
+            )
+            .replace(
+              /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+              () => `<meta name="twitter:title" content="${safeTitle}" />`
+            )
+            .replace(
+              /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+              () => `<meta name="twitter:description" content="${safeDesc}" />`
+            )
+            .replace(
+              /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+              () => `<meta name="twitter:image" content="${safeImg}" />`
+            );
+
+          res.type('text/html; charset=utf-8').send(html);
+          return;
+        }
+      }
+
+      res.sendFile(indexHtmlPath);
     });
   }
 

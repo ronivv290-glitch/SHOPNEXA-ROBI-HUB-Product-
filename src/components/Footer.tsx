@@ -30,12 +30,12 @@ export function Footer() {
           <ul className="space-y-2 text-zinc-400">
             <li>
               <a
-                href={settings?.telegram_support_url || 'https://t.me/ShoponexaMarketplaseSuport'}
+                href={settings?.telegram_support_url || 'https://t.me/ShoponexaMarketplaceSuport'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-[#E4C76B] transition-colors"
               >
-                {tr(language, 'Telegram Support', 'টেলিগ্রাম সাপোর্ট')} ({settings?.telegram_support_username || '@ShoponexaMarketplaseSuport'})
+                {tr(language, 'Telegram Support', 'টেলিগ্রাম সাপোর্ট')} ({settings?.telegram_support_username || '@ShoponexaMarketplaceSuport'})
               </a>
             </li>
             <li>
@@ -60,7 +60,7 @@ export function Footer() {
             </li>
             <li>
               <button type="button" onClick={() => navigate({ page: 'policy', policyKey: 'faq' })} className="hover:text-[#E4C76B]">
-                {tr(language, 'FAQ', 'সাধারণ প্রশ্নোত্তর (FAQ)')}
+                {tr(language, 'FAQ', 'সাধারণ প্রশ্নোত্তর')}
               </button>
             </li>
           </ul>
@@ -132,12 +132,12 @@ export function Footer() {
             <div className="flex items-start gap-2">
               <Send className="w-4 h-4 text-[#C9A227] shrink-0 mt-0.5" />
               <a
-                href={settings?.telegram_support_url || 'https://t.me/ShoponexaMarketplaseSuport'}
+                href={settings?.telegram_support_url || 'https://t.me/ShoponexaMarketplaceSuport'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-[#E4C76B] hover:underline"
               >
-                {settings?.telegram_support_username || '@ShoponexaMarketplaseSuport'}
+                {settings?.telegram_support_username || '@ShoponexaMarketplaceSuport'}
               </a>
             </div>
             {canShowCustomerDownload && (
