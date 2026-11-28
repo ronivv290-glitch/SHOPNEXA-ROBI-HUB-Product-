@@ -1,5 +1,6 @@
 export type ProductType = 'own' | 'affiliate';
 export type ProductStatus = 'active' | 'draft' | 'out_of_stock';
+export type ProductValidityUnit = 'none' | 'months' | 'years';
 
 export interface Category {
   id: number;
@@ -131,6 +132,9 @@ export interface Product {
 
   rating_avg: number;
   review_count: number;
+  validity_value?: number;
+  validity_unit?: ProductValidityUnit;
+  expires_at?: string | null;
   created_at: string;
   updated_at: string;
 
@@ -212,7 +216,7 @@ export type PaymentStatus = 'pending' | 'verified' | 'paid' | 'failed' | 'refund
 export interface OrderItem {
   id: number;
   order_id: number;
-  product_id: number;
+  product_id: number | null;
   product_name: string;
   product_image: string;
   sku: string;

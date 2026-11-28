@@ -35,6 +35,7 @@ import {
   Lock,
   Mail,
   UserCheck,
+  Clock,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import type {
@@ -1566,7 +1567,7 @@ export function AdminDashboard() {
         return;
       }
       setRestoreFile(null);
-      await Promise.all([loadAllAdminData(), refreshStore()]);
+      await Promise.all([loadAllAdminData(), refreshStore(true)]);
       const counts = data?.counts;
       const imgCount = typeof data?.restoredImagesCount === 'number' ? data.restoredImagesCount : 0;
       showToast(
@@ -1886,7 +1887,7 @@ export function AdminDashboard() {
                 const d = await res.json().catch(() => ({}));
                 if (res.ok) {
                   setSelectedProductIds([]);
-                  await Promise.all([loadAllAdminData(), refreshStore()]);
+                  await Promise.all([loadAllAdminData(), refreshStore(true)]);
                   const updatedN = d.updatedCount ?? d.updated ?? 0;
                   showToast(
                     newStatus === 'active'
@@ -2097,7 +2098,7 @@ export function AdminDashboard() {
                           if (res.ok) {
                             setConfirmDeleteAll(false);
                             setSelectedProductIds([]);
-                            await Promise.all([loadAllAdminData(), refreshStore()]);
+                            await Promise.all([loadAllAdminData(), refreshStore(true)]);
                             showToast(
                               tr(language, 'All products deleted cleanly!', 'সব পণ্য সফলভাবে মুছে ফেলা হয়েছে!'),
                               'success'
@@ -2256,7 +2257,7 @@ export function AdminDashboard() {
                           if (res.ok) {
                             setConfirmBulkDeleteSelected(false);
                             setSelectedProductIds([]);
-                            await Promise.all([loadAllAdminData(), refreshStore()]);
+                            await Promise.all([loadAllAdminData(), refreshStore(true)]);
                             const deletedN = d.deletedCount ?? d.deleted ?? 0;
                             const skippedN = Array.isArray(d.skippedOrderIds) ? d.skippedOrderIds.length : (d.skipped_ordered ?? 0);
                             showToast(
@@ -2372,6 +2373,44 @@ export function AdminDashboard() {
                                   {getProductDirectPath(p.id)}
                                 </span>
                               </div>
+                              {p.expires_at && (
+                                <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-950/60 border border-amber-700/60 text-[10px] text-amber-300 font-medium">
+                                  <Clock className="w-2.5 h-2.5 shrink-0" />
+                                  <span>
+                                    {tr(
+                                      language,
+                                      `Auto-deletes: ${new Date(p.expires_at).toLocaleDateString('en-US', {
+                                        year: 'numeric',
+                                        month: 'short',
+                                        day: 'numeric',
+                                      })}${
+                                        p.validity_value && (p.validity_unit === 'months' || p.validity_unit === 'years')
+                                          ? ` (${p.validity_value} ${
+                                              p.validity_unit === 'years'
+                                                ? p.validity_value === 1
+                                                  ? 'Year'
+                                                  : 'Years'
+                                                : p.validity_value === 1
+                                                ? 'Month'
+                                                : 'Months'
+                                            })`
+                                          : ''
+                                      }`,
+                                      `মেয়াদ শেষ: ${new Date(p.expires_at).toLocaleDateString('bn-BD', {
+                                        year: 'numeric',
+                                        month: 'short',
+                                        day: 'numeric',
+                                      })}${
+                                        p.validity_value && (p.validity_unit === 'months' || p.validity_unit === 'years')
+                                          ? ` (${p.validity_value.toLocaleString('bn-BD')} ${
+                                              p.validity_unit === 'years' ? 'বছর' : 'মাস'
+                                            })`
+                                          : ''
+                                      }`
+                                    )}
+                                  </span>
+                                </div>
+                              )}
                             </td>
                             <td className="px-3 py-2.5 text-zinc-300 space-y-1">
                               <div className={`uppercase font-semibold ${p.product_type === 'affiliate' ? 'text-[#E4C76B]' : 'text-white'}`}>
@@ -2405,7 +2444,7 @@ export function AdminDashboard() {
                                     body: JSON.stringify({ status: nextStatus }),
                                   });
                                   if (res.ok) {
-                                    await Promise.all([loadAllAdminData(), refreshStore()]);
+                                    await Promise.all([loadAllAdminData(), refreshStore(true)]);
                                     showToast(
                                       nextStatus === 'active'
                                         ? tr(language, `"${p.name}" is now LIVE!`, `"${p.name}" এখন লাইভ হয়েছে!`)
@@ -2558,7 +2597,7 @@ export function AdminDashboard() {
                                   if (res.ok) {
                                     showToast(tr(language, 'Product deleted successfully', 'পণ্যটি সফলভাবে মুছে ফেলা হয়েছে'), 'success');
                                     await loadAllAdminData();
-                                    await refreshStore();
+                                    await refreshStore(true);
                                   } else {
                                     const d = await res.json();
                                     showToast(
@@ -2636,10 +2675,17 @@ export function AdminDashboard() {
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
                     body: JSON.stringify({ name: newCategoryName, is_featured: true }),
                   });
+                  const d = await res.json().catch(() => ({}));
                   if (res.ok) {
                     setNewCategoryName('');
-                    await refreshStore();
+                    await Promise.all([loadAllAdminData(), refreshStore(true)]);
                     showToast(tr(language, 'Category added', 'নতুন ক্যাটাগরি যোগ হয়েছে'), 'success');
+                  } else {
+                    showToast(
+                      translateApiMessage(d.error, language) ||
+                        tr(language, 'Failed to add category', 'ক্যাটাগরি যোগ করা যায়নি'),
+                      'error'
+                    );
                   }
                 }}
                 className="flex gap-2 max-w-md"
@@ -2673,8 +2719,17 @@ export function AdminDashboard() {
                           method: 'DELETE',
                           headers: { Authorization: `Bearer ${adminToken}` },
                         });
-                        if (res.ok) await refreshStore();
-                        else showToast(tr(language, 'Remove products in this category first', 'প্রথমে এই ক্যাটাগরির পণ্যগুলো সরান'), 'error');
+                        if (res.ok) {
+                          await Promise.all([loadAllAdminData(), refreshStore(true)]);
+                          showToast(tr(language, 'Category deleted', 'ক্যাটাগরি মুছে ফেলা হয়েছে'), 'success');
+                        } else {
+                          const d = await res.json().catch(() => ({}));
+                          showToast(
+                            translateApiMessage(d.error, language) ||
+                              tr(language, 'Remove products in this category first', 'প্রথমে এই ক্যাটাগরির পণ্যগুলো সরান'),
+                            'error'
+                          );
+                        }
                       }}
                       className="text-zinc-400 hover:text-red-400"
                     >
@@ -2741,7 +2796,29 @@ export function AdminDashboard() {
                           .map((p) => (
                             <tr key={p.id} className="hover:bg-zinc-950/70">
                               <td className="px-3 py-2.5 font-mono text-zinc-400">{p.product_code}</td>
-                              <td className="px-3 py-2.5 font-semibold text-white">{p.name}</td>
+                              <td className="px-3 py-2.5">
+                                <div className="font-semibold text-white">{p.name}</div>
+                                {p.expires_at && (
+                                  <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-950/60 border border-amber-700/60 text-[10px] text-amber-300 font-medium">
+                                    <Clock className="w-2.5 h-2.5 shrink-0" />
+                                    <span>
+                                      {tr(
+                                        language,
+                                        `Auto-deletes: ${new Date(p.expires_at).toLocaleDateString('en-US', {
+                                          year: 'numeric',
+                                          month: 'short',
+                                          day: 'numeric',
+                                        })}`,
+                                        `মেয়াদ শেষ: ${new Date(p.expires_at).toLocaleDateString('bn-BD', {
+                                          year: 'numeric',
+                                          month: 'short',
+                                          day: 'numeric',
+                                        })}`
+                                      )}
+                                    </span>
+                                  </div>
+                                )}
+                              </td>
                               <td className="px-3 py-2.5 font-mono tabular-nums text-white">
                                 {formatPrice(p.sale_price || p.selling_price, p.currency || 'USD')}
                               </td>
@@ -3138,11 +3215,21 @@ export function AdminDashboard() {
                         <button
                           type="button"
                           onClick={async () => {
-                            await fetch(`/api/admin/shipping-zones/${z.id}`, {
+                            const res = await fetch(`/api/admin/shipping-zones/${z.id}`, {
                               method: 'DELETE',
                               headers: { Authorization: `Bearer ${adminToken}` },
                             });
-                            await loadAllAdminData();
+                            if (res.ok) {
+                              await Promise.all([loadAllAdminData(), refreshStore(true)]);
+                              showToast(tr(language, 'Shipping zone deleted', 'ডেলিভারি জোন মুছে ফেলা হয়েছে'), 'success');
+                            } else {
+                              const d = await res.json().catch(() => ({}));
+                              showToast(
+                                translateApiMessage(d.error, language) ||
+                                  tr(language, 'Failed to delete shipping zone', 'ডেলিভারি জোন মুছে ফেলা যায়নি'),
+                                'error'
+                              );
+                            }
                           }}
                           className="text-red-400 hover:text-red-300"
                         >
@@ -3150,7 +3237,8 @@ export function AdminDashboard() {
                         </button>
                       </div>
                       <p className="text-zinc-300">
-                        {translateCountry(z.country, language)} · {translateDistrict(z.district, language)} · {z.area}
+                        {translateCountry(z.country, language)} · {translateDistrict(z.district, language)}
+                        {z.area ? ` · ${z.area}` : ''}
                       </p>
                       <p className="font-mono text-[#E4C76B]">
                         {tr(language, 'Fee:', 'চার্জ:')} {formatPrice(z.base_fee)} · {tr(language, 'Free >', 'ফ্রি >')} {formatPrice(z.free_shipping_threshold)}
@@ -3162,20 +3250,40 @@ export function AdminDashboard() {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await fetch('/api/admin/shipping-zones', {
+                    const res = await fetch('/api/admin/shipping-zones', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
                       body: JSON.stringify(newZone),
                     });
-                    await loadAllAdminData();
-                    showToast(tr(language, 'Shipping zone added', 'নতুন ডেলিভারি জোন যোগ হয়েছে'), 'success');
+                    const d = await res.json().catch(() => ({}));
+                    if (res.ok) {
+                      setNewZone({
+                        name: '',
+                        country: 'Bangladesh',
+                        district: '',
+                        area: '',
+                        base_fee: 2,
+                        free_shipping_threshold: 100,
+                        estimated_days: '2–4 Business Days',
+                      });
+                      await Promise.all([loadAllAdminData(), refreshStore(true)]);
+                      showToast(tr(language, 'Shipping zone added', 'নতুন ডেলিভারি জোন যোগ হয়েছে'), 'success');
+                    } else {
+                      showToast(
+                        translateApiMessage(d.error, language) ||
+                          tr(language, 'Failed to add shipping zone', 'ডেলিভারি জোন যোগ করা যায়নি'),
+                        'error'
+                      );
+                    }
                   }}
                   className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-zinc-800"
                 >
                   <input type="text" required placeholder={tr(language, 'Zone Name', 'জোনের নাম')} value={newZone.name} onChange={(e) => setNewZone({ ...newZone, name: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
                   <input type="text" required placeholder={tr(language, 'Country', 'দেশ')} value={newZone.country} onChange={(e) => setNewZone({ ...newZone, country: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
-                  <input type="text" placeholder={tr(language, 'District', 'জেলা')} value={newZone.district} onChange={(e) => setNewZone({ ...newZone, district: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
-                  <input type="number" step="0.01" placeholder={tr(language, 'Fee USD', 'চার্জ (মার্কিন ডলার)')} value={newZone.base_fee} onChange={(e) => setNewZone({ ...newZone, base_fee: Number(e.target.value) })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
+                  <input type="text" placeholder={tr(language, 'District (optional)', 'জেলা (ঐচ্ছিক)')} value={newZone.district} onChange={(e) => setNewZone({ ...newZone, district: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
+                  <input type="text" placeholder={tr(language, 'Area / Upazila (optional)', 'এলাকা / উপজেলা (ঐচ্ছিক)')} value={newZone.area} onChange={(e) => setNewZone({ ...newZone, area: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
+                  <input type="number" step="0.01" min="0" placeholder={tr(language, 'Fee USD', 'চার্জ (ডলার)')} value={newZone.base_fee} onChange={(e) => setNewZone({ ...newZone, base_fee: Number(e.target.value) })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
+                  <input type="number" step="0.01" min="0" placeholder={tr(language, 'Free Shipping Over ($)', 'ফ্রি ডেলিভারি সীমা ($)')} value={newZone.free_shipping_threshold} onChange={(e) => setNewZone({ ...newZone, free_shipping_threshold: Number(e.target.value) })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
                   <input type="text" placeholder={tr(language, 'Estimated Days', 'সম্ভাব্য সময় (দিন)')} value={newZone.estimated_days} onChange={(e) => setNewZone({ ...newZone, estimated_days: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
                   <button type="submit" className="px-4 py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold">
                     {tr(language, 'Add Zone', 'জোন যোগ করুন')}
@@ -3189,11 +3297,68 @@ export function AdminDashboard() {
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {shippingData.couriers.map((c) => (
-                    <div key={c.id} className="border border-zinc-800 bg-zinc-950 p-3 space-y-1">
-                      <p className="font-semibold text-white">{translateCourierName(c.name, language)}</p>
+                    <div key={c.id} className="border border-zinc-800 bg-zinc-950 p-3 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-semibold text-white">{translateCourierName(c.name, language)}</p>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await fetch(`/api/admin/couriers/${c.id}`, {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+                                body: JSON.stringify({ ...c, is_active: !c.is_active }),
+                              });
+                              if (res.ok) {
+                                await loadAllAdminData();
+                                showToast(
+                                  !c.is_active
+                                    ? tr(language, 'Courier activated', 'কুরিয়ার চালু হয়েছে')
+                                    : tr(language, 'Courier paused', 'কুরিয়ার বিরতিতে রাখা হয়েছে'),
+                                  'success'
+                                );
+                              } else {
+                                showToast(tr(language, 'Failed to update courier', 'কুরিয়ার আপডেট ব্যর্থ হয়েছে'), 'error');
+                              }
+                            }}
+                            className={`px-2 py-0.5 text-[10px] font-semibold border ${
+                              c.is_active
+                                ? 'border-emerald-700/60 bg-emerald-950/50 text-emerald-300'
+                                : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                            }`}
+                          >
+                            {c.is_active ? tr(language, 'Active', 'চালু') : tr(language, 'Paused', 'বন্ধ')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await fetch(`/api/admin/couriers/${c.id}`, {
+                                method: 'DELETE',
+                                headers: { Authorization: `Bearer ${adminToken}` },
+                              });
+                              if (res.ok) {
+                                await loadAllAdminData();
+                                showToast(tr(language, 'Courier deleted', 'কুরিয়ার মুছে ফেলা হয়েছে'), 'success');
+                              } else {
+                                const d = await res.json().catch(() => ({}));
+                                showToast(
+                                  translateApiMessage(d.error, language) ||
+                                    tr(language, 'Failed to delete courier', 'কুরিয়ার মুছে ফেলা যায়নি'),
+                                  'error'
+                                );
+                              }
+                            }}
+                            className="text-red-400 hover:text-red-300"
+                            aria-label={tr(language, 'Delete courier', 'কুরিয়ার মুছুন')}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
                       <p className="text-zinc-300">
                         {translateCountry(c.supported_regions, language)} · {tr(language, 'Base', 'বেস')} {formatPrice(c.base_rate)}
                       </p>
+                      {c.contact_phone && <p className="font-mono text-[11px] text-zinc-400">{c.contact_phone}</p>}
                       <p className="font-mono text-[11px] text-zinc-400 truncate">{c.tracking_url_template}</p>
                     </div>
                   ))}
@@ -3201,18 +3366,36 @@ export function AdminDashboard() {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await fetch('/api/admin/couriers', {
+                    const res = await fetch('/api/admin/couriers', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
                       body: JSON.stringify(newCourier),
                     });
-                    await loadAllAdminData();
-                    showToast(tr(language, 'Courier added', 'নতুন কুরিয়ার সার্ভিস যোগ হয়েছে'), 'success');
+                    const d = await res.json().catch(() => ({}));
+                    if (res.ok) {
+                      setNewCourier({
+                        name: '',
+                        contact_phone: '',
+                        tracking_url_template: '',
+                        supported_regions: 'Bangladesh',
+                        base_rate: 2,
+                      });
+                      await loadAllAdminData();
+                      showToast(tr(language, 'Courier added', 'নতুন কুরিয়ার সার্ভিস যোগ হয়েছে'), 'success');
+                    } else {
+                      showToast(
+                        translateApiMessage(d.error, language) ||
+                          tr(language, 'Failed to add courier', 'কুরিয়ার যোগ করা যায়নি'),
+                        'error'
+                      );
+                    }
                   }}
-                  className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-zinc-800"
+                  className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 pt-3 border-t border-zinc-800"
                 >
                   <input type="text" required placeholder={tr(language, 'Courier Name', 'কুরিয়ারের নাম')} value={newCourier.name} onChange={(e) => setNewCourier({ ...newCourier, name: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
+                  <input type="text" placeholder={tr(language, 'Contact Phone', 'যোগাযোগের নম্বর')} value={newCourier.contact_phone} onChange={(e) => setNewCourier({ ...newCourier, contact_phone: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
                   <input type="text" placeholder={tr(language, 'Regions', 'অঞ্চল/দেশ')} value={newCourier.supported_regions} onChange={(e) => setNewCourier({ ...newCourier, supported_regions: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
+                  <input type="number" step="0.01" min="0" placeholder={tr(language, 'Base Rate USD', 'বেস রেট ($)')} value={newCourier.base_rate} onChange={(e) => setNewCourier({ ...newCourier, base_rate: Number(e.target.value) })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
                   <input type="text" placeholder={tr(language, 'Tracking URL Template', 'ট্র্যাকিং লিংক টেমপ্লেট')} value={newCourier.tracking_url_template} onChange={(e) => setNewCourier({ ...newCourier, tracking_url_template: e.target.value })} className="border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-2 py-1.5 focus:border-[#C9A227] focus:outline-none" />
                   <button type="submit" className="px-4 py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold">
                     {tr(language, 'Add Courier', 'কুরিয়ার যোগ করুন')}
@@ -3308,16 +3491,25 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={async () => {
-                          await fetch(`/api/admin/payments/${gw.gateway}`, {
+                          const res = await fetch(`/api/admin/payments/${gw.gateway}`, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
                             body: JSON.stringify(gw),
                           });
-                          await refreshStore();
-                          showToast(
-                            `${translatePaymentGatewayName(gw.gateway, gw.display_name, language)} ${tr(language, 'saved', 'সংরক্ষিত হয়েছে')}`,
-                            'success'
-                          );
+                          const d = await res.json().catch(() => ({}));
+                          if (res.ok) {
+                            await Promise.all([loadAllAdminData(), refreshStore(true)]);
+                            showToast(
+                              `${translatePaymentGatewayName(gw.gateway, gw.display_name, language)} ${tr(language, 'saved', 'সংরক্ষিত হয়েছে')}`,
+                              'success'
+                            );
+                          } else {
+                            showToast(
+                              translateApiMessage(d.error, language) ||
+                                tr(language, 'Failed to save payment gateway settings', 'পেমেন্ট গেটওয়ে সেটিং সংরক্ষণ করা যায়নি'),
+                              'error'
+                            );
+                          }
                         }}
                         className="px-4 py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors"
                       >
@@ -3378,10 +3570,17 @@ export function AdminDashboard() {
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
                     body: JSON.stringify(newCoupon),
                   });
+                  const d = await res.json().catch(() => ({}));
                   if (res.ok) {
                     setNewCoupon({ code: '', discount_type: 'percentage', discount_value: 10, min_order_value: 0, max_uses: 100, expires_at: '', campaign_name: '' });
                     await loadAllAdminData();
                     showToast(tr(language, 'Coupon created', 'নতুন কুপন তৈরি হয়েছে'), 'success');
+                  } else {
+                    showToast(
+                      translateApiMessage(d.error, language) ||
+                        tr(language, 'Failed to create coupon', 'কুপন তৈরি করা যায়নি'),
+                      'error'
+                    );
                   }
                 }}
                 className="grid grid-cols-2 sm:grid-cols-4 gap-3"
@@ -3416,11 +3615,21 @@ export function AdminDashboard() {
                     <button
                       type="button"
                       onClick={async () => {
-                        await fetch(`/api/admin/coupons/${cp.id}`, {
+                        const res = await fetch(`/api/admin/coupons/${cp.id}`, {
                           method: 'DELETE',
                           headers: { Authorization: `Bearer ${adminToken}` },
                         });
-                        await loadAllAdminData();
+                        if (res.ok) {
+                          await loadAllAdminData();
+                          showToast(tr(language, 'Coupon deleted', 'কুপন মুছে ফেলা হয়েছে'), 'success');
+                        } else {
+                          const d = await res.json().catch(() => ({}));
+                          showToast(
+                            translateApiMessage(d.error, language) ||
+                              tr(language, 'Failed to delete coupon', 'কুপন মুছে ফেলা যায়নি'),
+                            'error'
+                          );
+                        }
                       }}
                       className="text-red-400 hover:text-red-300"
                     >
@@ -3460,12 +3669,17 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={async () => {
-                          await fetch(`/api/admin/reviews/${r.id}`, {
+                          const res = await fetch(`/api/admin/reviews/${r.id}`, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
                             body: JSON.stringify({ status: 'approved' }),
                           });
-                          await loadAllAdminData();
+                          if (res.ok) {
+                            await Promise.all([loadAllAdminData(), refreshStore(true)]);
+                            showToast(tr(language, 'Review approved', 'রিভিউ অনুমোদিত হয়েছে'), 'success');
+                          } else {
+                            showToast(tr(language, 'Failed to approve review', 'রিভিউ অনুমোদন করা যায়নি'), 'error');
+                          }
                         }}
                         className="px-3 py-1 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold"
                       >
@@ -3474,12 +3688,17 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={async () => {
-                          await fetch(`/api/admin/reviews/${r.id}`, {
+                          const res = await fetch(`/api/admin/reviews/${r.id}`, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
                             body: JSON.stringify({ status: 'rejected' }),
                           });
-                          await loadAllAdminData();
+                          if (res.ok) {
+                            await Promise.all([loadAllAdminData(), refreshStore(true)]);
+                            showToast(tr(language, 'Review rejected', 'রিভিউ বাতিল করা হয়েছে'), 'info');
+                          } else {
+                            showToast(tr(language, 'Failed to reject review', 'রিভিউ বাতিল করা যায়নি'), 'error');
+                          }
                         }}
                         className="px-3 py-1 border border-zinc-700 text-zinc-300 hover:border-red-500 hover:text-red-400"
                       >
@@ -3498,16 +3717,23 @@ export function AdminDashboard() {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  const { telegram_configured: _ignored, ...cleanSettings } = siteForm;
                   const res = await fetch('/api/admin/settings', {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-                    body: JSON.stringify(siteForm),
+                    body: JSON.stringify(cleanSettings),
                   });
+                  const d = await res.json().catch(() => ({}));
                   if (res.ok) {
-                    await refreshStore();
+                    if (d && typeof d.brand_name === 'string') setSiteForm(d);
+                    await refreshStore(true);
                     showToast(tr(language, 'Official social media & Telegram links saved', 'সোশ্যাল মিডিয়া ও টেলিগ্রাম লিংক সংরক্ষিত হয়েছে'), 'success');
                   } else {
-                    showToast(tr(language, 'Failed to save social links', 'সোশ্যাল মিডিয়া লিংক সংরক্ষণ করা যায়নি'), 'error');
+                    showToast(
+                      translateApiMessage(d.error, language) ||
+                        tr(language, 'Failed to save social links', 'সোশ্যাল মিডিয়া লিংক সংরক্ষণ করা যায়নি'),
+                      'error'
+                    );
                   }
                 }}
                 className="bg-zinc-900 border border-zinc-800 p-6 space-y-6"
@@ -3535,19 +3761,21 @@ export function AdminDashboard() {
                     <div className="flex gap-2">
                       <input
                         type="url"
-                        required
                         value={siteForm.facebook_url}
                         onChange={(e) => setSiteForm({ ...siteForm, facebook_url: e.target.value })}
+                        placeholder="https://facebook.com/..."
                         className="flex-1 border border-zinc-700 bg-zinc-950 text-white px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                       />
-                      <a
-                        href={siteForm.facebook_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
-                      >
-                        {tr(language, 'Test', 'পরীক্ষা')}
-                      </a>
+                      {siteForm.facebook_url && (
+                        <a
+                          href={siteForm.facebook_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
+                        >
+                          {tr(language, 'Test', 'পরীক্ষা')}
+                        </a>
+                      )}
                     </div>
                   </div>
                   <div>
@@ -3557,19 +3785,21 @@ export function AdminDashboard() {
                     <div className="flex gap-2">
                       <input
                         type="url"
-                        required
                         value={siteForm.youtube_url}
                         onChange={(e) => setSiteForm({ ...siteForm, youtube_url: e.target.value })}
+                        placeholder="https://youtube.com/..."
                         className="flex-1 border border-zinc-700 bg-zinc-950 text-white px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                       />
-                      <a
-                        href={siteForm.youtube_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
-                      >
-                        {tr(language, 'Test', 'পরীক্ষা')}
-                      </a>
+                      {siteForm.youtube_url && (
+                        <a
+                          href={siteForm.youtube_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
+                        >
+                          {tr(language, 'Test', 'পরীক্ষা')}
+                        </a>
+                      )}
                     </div>
                   </div>
                   <div>
@@ -3579,19 +3809,21 @@ export function AdminDashboard() {
                     <div className="flex gap-2">
                       <input
                         type="url"
-                        required
                         value={siteForm.telegram_channel_url}
                         onChange={(e) => setSiteForm({ ...siteForm, telegram_channel_url: e.target.value })}
+                        placeholder="https://t.me/..."
                         className="flex-1 border border-zinc-700 bg-zinc-950 text-white px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                       />
-                      <a
-                        href={siteForm.telegram_channel_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
-                      >
-                        {tr(language, 'Test', 'পরীক্ষা')}
-                      </a>
+                      {siteForm.telegram_channel_url && (
+                        <a
+                          href={siteForm.telegram_channel_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
+                        >
+                          {tr(language, 'Test', 'পরীক্ষা')}
+                        </a>
+                      )}
                     </div>
                   </div>
                   <div>
@@ -3601,19 +3833,21 @@ export function AdminDashboard() {
                     <div className="flex gap-2">
                       <input
                         type="url"
-                        required
                         value={siteForm.instagram_url}
                         onChange={(e) => setSiteForm({ ...siteForm, instagram_url: e.target.value })}
+                        placeholder="https://instagram.com/..."
                         className="flex-1 border border-zinc-700 bg-zinc-950 text-white px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                       />
-                      <a
-                        href={siteForm.instagram_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
-                      >
-                        {tr(language, 'Test', 'পরীক্ষা')}
-                      </a>
+                      {siteForm.instagram_url && (
+                        <a
+                          href={siteForm.instagram_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
+                        >
+                          {tr(language, 'Test', 'পরীক্ষা')}
+                        </a>
+                      )}
                     </div>
                   </div>
                   <div>
@@ -3623,19 +3857,21 @@ export function AdminDashboard() {
                     <div className="flex gap-2">
                       <input
                         type="url"
-                        required
                         value={siteForm.telegram_support_url}
                         onChange={(e) => setSiteForm({ ...siteForm, telegram_support_url: e.target.value })}
+                        placeholder="https://t.me/..."
                         className="flex-1 border border-zinc-700 bg-zinc-950 text-white px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                       />
-                      <a
-                        href={siteForm.telegram_support_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
-                      >
-                        {tr(language, 'Test', 'পরীক্ষা')}
-                      </a>
+                      {siteForm.telegram_support_url && (
+                        <a
+                          href={siteForm.telegram_support_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-2 border border-zinc-700 text-zinc-300 hover:border-[#C9A227] hover:text-white font-semibold"
+                        >
+                          {tr(language, 'Test', 'পরীক্ষা')}
+                        </a>
+                      )}
                     </div>
                   </div>
                   <div>
@@ -3737,16 +3973,18 @@ export function AdminDashboard() {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  const { telegram_configured: _ignored, ...cleanSettings } = siteForm;
                   const res = await fetch('/api/admin/settings', {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-                    body: JSON.stringify(siteForm),
+                    body: JSON.stringify(cleanSettings),
                   });
+                  const d = await res.json().catch(() => ({}));
                   if (res.ok) {
-                    await refreshStore();
+                    if (d && typeof d.brand_name === 'string') setSiteForm(d);
+                    await refreshStore(true);
                     showToast(tr(language, 'Website & location settings saved', 'ওয়েবসাইট ও ঠিকানার তথ্য সংরক্ষিত হয়েছে'), 'success');
                   } else {
-                    const d = await res.json().catch(() => ({}));
                     showToast(
                       translateApiMessage(d.error, language) ||
                         tr(language, 'Failed to save website settings', 'ওয়েবসাইট সেটিংস সংরক্ষণ করা যায়নি'),
@@ -3773,12 +4011,39 @@ export function AdminDashboard() {
                     <input type="text" value={siteForm.logo_slogan || 'SHOP • DISCOVER • ENJOY'} onChange={(e) => setSiteForm({ ...siteForm, logo_slogan: e.target.value })} className="w-full border border-zinc-700 bg-zinc-950 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none" />
                   </div>
                   <div>
+                    <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'Custom Header Logo URL (Optional)', 'কাস্টম লোগো লিংক (ঐচ্ছিক)')}</label>
+                    <input type="text" value={siteForm.logo_url || ''} onChange={(e) => setSiteForm({ ...siteForm, logo_url: e.target.value })} placeholder={tr(language, 'Leave blank to use default app icon', 'খালি রাখলে ডিফল্ট শপিং লোগো দেখাবে')} className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none" />
+                  </div>
+                  <div>
                     <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'Hero Title', 'হিরো ব্যানার শিরোনাম')}</label>
                     <input type="text" value={siteForm.hero_title} onChange={(e) => setSiteForm({ ...siteForm, hero_title: e.target.value })} className="w-full border border-zinc-700 bg-zinc-950 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none" />
                   </div>
                   <div>
-                    <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'Promo Banner Text', 'প্রোমো ব্যানার লেখা')}</label>
-                    <input type="text" value={siteForm.promo_banner_text} onChange={(e) => setSiteForm({ ...siteForm, promo_banner_text: e.target.value })} className="w-full border border-zinc-700 bg-zinc-950 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none" />
+                    <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'Hero Button Text', 'হিরো বাটনের লেখা')}</label>
+                    <input type="text" value={siteForm.hero_cta_text || ''} onChange={(e) => setSiteForm({ ...siteForm, hero_cta_text: e.target.value })} className="w-full border border-zinc-700 bg-zinc-950 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'Hero Subtitle', 'হিরো উপ-শিরোনাম')}</label>
+                    <textarea rows={2} value={siteForm.hero_subtitle || ''} onChange={(e) => setSiteForm({ ...siteForm, hero_subtitle: e.target.value })} className="w-full border border-zinc-700 bg-zinc-950 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'Custom Hero Banner Image URL (Optional)', 'হিরো ব্যানার ছবির লিংক (ঐচ্ছিক)')}</label>
+                    <input type="text" value={siteForm.hero_image || ''} onChange={(e) => setSiteForm({ ...siteForm, hero_image: e.target.value })} placeholder={tr(language, 'https://... (leave blank to auto-display your latest uploaded product image)', 'https://... (খালি রাখলে সর্বশেষ আপলোড করা পণ্যের ছবি দেখাবে)')} className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none" />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="font-medium text-zinc-300">{tr(language, 'Promo Banner Text', 'প্রোমো ব্যানার লেখা')}</label>
+                      <label className="flex items-center gap-1.5 text-zinc-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(siteForm.promo_banner_enabled)}
+                          onChange={(e) => setSiteForm({ ...siteForm, promo_banner_enabled: e.target.checked })}
+                          className="accent-[#C9A227]"
+                        />
+                        <span>{tr(language, 'Show Banner', 'ব্যানার দেখান')}</span>
+                      </label>
+                    </div>
+                    <input type="text" value={siteForm.promo_banner_text} onChange={(e) => setSiteForm({ ...siteForm, promo_banner_text: e.target.value })} placeholder={tr(language, 'e.g. Free delivery on orders over $100', 'যেমন: নির্দিষ্ট অর্ডারে ফ্রি ডেলিভারি চলছে')} className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none" />
                   </div>
                   <div>
                     <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'Contact Email', 'যোগাযোগের ইমেইল')}</label>
@@ -3826,7 +4091,48 @@ export function AdminDashboard() {
                       className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                     />
                   </div>
+                  <div>
+                    <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'SEO Page Title', 'এসইও শিরোনাম')}</label>
+                    <input type="text" value={siteForm.seo_title || ''} onChange={(e) => setSiteForm({ ...siteForm, seo_title: e.target.value })} className="w-full border border-zinc-700 bg-zinc-950 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none" />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'SEO Keywords', 'এসইও কীওয়ার্ডসমূহ')}</label>
+                    <input type="text" value={siteForm.seo_keywords || ''} onChange={(e) => setSiteForm({ ...siteForm, seo_keywords: e.target.value })} className="w-full border border-zinc-700 bg-zinc-950 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'SEO Meta Description', 'এসইও বিবরণ')}</label>
+                    <textarea rows={2} value={siteForm.seo_description || ''} onChange={(e) => setSiteForm({ ...siteForm, seo_description: e.target.value })} className="w-full border border-zinc-700 bg-zinc-950 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none" />
+                  </div>
                 </div>
+
+                <details className="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+                  <summary className="cursor-pointer font-semibold text-[#E4C76B] select-none">
+                    {tr(language, 'Store Policies, About Story & Disclosures (Click to Edit)', 'স্টোর নীতিমালা, পরিচিতি ও শর্তাবলি (সম্পাদনা করতে ক্লিক করুন)')}
+                  </summary>
+                  <div className="grid grid-cols-1 gap-3 pt-2">
+                    {(
+                      [
+                        ['about_story', tr(language, 'About Store Story', 'আমাদের সম্পর্কে')],
+                        ['shipping_policy', tr(language, 'Shipping Policy', 'ডেলিভারি নীতিমালা')],
+                        ['return_policy', tr(language, 'Return Policy', 'রিটার্ন নীতিমালা')],
+                        ['refund_policy', tr(language, 'Refund Policy', 'রিফান্ড নীতিমালা')],
+                        ['privacy_policy', tr(language, 'Privacy Policy', 'গোপনীয়তা নীতিমালা')],
+                        ['terms_conditions', tr(language, 'Terms & Conditions', 'শর্তাবলি')],
+                        ['affiliate_disclosure', tr(language, 'Partner / Affiliate Disclosure', 'পার্টনার / অ্যাফিলিয়েট ডিসক্লোজার')],
+                      ] as const
+                    ).map(([fieldKey, labelText]) => (
+                      <div key={fieldKey}>
+                        <label className="block font-medium text-zinc-300 mb-1">{labelText}</label>
+                        <textarea
+                          rows={2}
+                          value={siteForm[fieldKey] || ''}
+                          onChange={(e) => setSiteForm({ ...siteForm, [fieldKey]: e.target.value })}
+                          className="w-full border border-zinc-700 bg-zinc-900 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </details>
 
                 <button type="submit" className="px-6 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors">
                   {tr(language, 'Save Website Settings', 'ওয়েবসাইট সেটিংস সংরক্ষণ করুন')}
@@ -4438,7 +4744,7 @@ export function AdminDashboard() {
           categories={categories}
           onClose={() => setEditingProduct({ open: false, product: null, cloneFrom: null, defaultType: 'own' })}
           onSaved={async () => {
-            await Promise.all([refreshStore(), loadAllAdminData()]);
+            await Promise.all([refreshStore(true), loadAllAdminData()]);
           }}
         />
       )}

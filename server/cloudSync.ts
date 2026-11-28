@@ -415,23 +415,26 @@ async function runSnapshotSyncOnce(
       );
 
       await client.query(`DELETE FROM shopnexa_products_mirror`);
-      for (const p of productRows) {
+      if (productRows.length > 0) {
+        const ids = productRows.map((p) => Number(p.id));
+        const codes = productRows.map((p) => String(p.product_code || ''));
+        const names = productRows.map((p) => String(p.name || ''));
+        const types = productRows.map((p) => String(p.product_type || 'own'));
+        const statuses = productRows.map((p) => String(p.status || 'active'));
+        const prices = productRows.map((p) => Number(p.selling_price || 0));
+        const currencies = productRows.map((p) => String(p.currency || 'BDT'));
+        const urls = productRows.map((p) => String(p.affiliate_url || ''));
+        const origins = productRows.map((p) => String(p.country_of_origin || ''));
+        const payloads = productRows.map((p) => JSON.stringify(p));
+
         await client.query(
           `INSERT INTO shopnexa_products_mirror
             (id, product_code, name, product_type, status, selling_price, currency, affiliate_url, country_of_origin, payload_json, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())`,
-          [
-            p.id,
-            p.product_code,
-            p.name,
-            p.product_type,
-            p.status,
-            Number(p.selling_price || 0),
-            p.currency || 'BDT',
-            p.affiliate_url || '',
-            p.country_of_origin || '',
-            JSON.stringify(p),
-          ]
+           SELECT *, NOW() FROM UNNEST(
+             $1::int[], $2::text[], $3::text[], $4::text[], $5::text[],
+             $6::double precision[], $7::text[], $8::text[], $9::text[], $10::jsonb[]
+           )`,
+          [ids, codes, names, types, statuses, prices, currencies, urls, origins, payloads]
         );
       }
 

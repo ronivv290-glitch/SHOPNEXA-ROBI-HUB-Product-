@@ -87,7 +87,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-// Lightweight gzip compression for GET JSON API responses > 2KB
+// Lightweight gzip compression fallback for uncached GET JSON API responses > 2KB
 app.use('/api', (req, res, next) => {
   if (req.method !== 'GET') {
     next();
@@ -101,6 +101,9 @@ app.use('/api', (req, res, next) => {
   const origJson = res.json.bind(res);
   res.json = ((body: unknown) => {
     try {
+      if (res.getHeader('Content-Encoding')) {
+        return origJson(body);
+      }
       const jsonStr = JSON.stringify(body);
       if (jsonStr && jsonStr.length > 2048 && !res.headersSent) {
         const compressed = zlib.gzipSync(jsonStr);
@@ -195,10 +198,20 @@ const backupUpload = multer({
   },
 });
 
+function shouldSkipPublicReadLimit(req: express.Request): boolean {
+  if ((req as AuthenticatedRequest).auth?.role === 'admin') return true;
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  if (req.path === '/store/bootstrap' || req.path === '/exchange-rates' || req.path === '/health') return true;
+  if (/^\/products\/\d+$/.test(req.path)) return true;
+  if (/^\/reviews\/\d+$/.test(req.path)) return true;
+  if (/^\/orders\/track\/[^/]+$/.test(req.path)) return true;
+  return false;
+}
+
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 2500,
-  skip: (req) => Boolean((req as AuthenticatedRequest).auth?.role === 'admin'),
+  skip: (req) => shouldSkipPublicReadLimit(req),
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -237,7 +250,83 @@ function createNotification(userId: number | null, type: string, title: string, 
   }
 }
 
-// ---------- LIVE EXCHANGE RATES ----------
+// ---------- HIGH-CONCURRENCY RAM CACHE & PRE-GZIPPED SNAPSHOTS ----------
+interface CachedResponsePayload {
+  jsonBuf: Buffer;
+  gzipBuf: Buffer;
+  etag: string;
+}
+
+function buildCachedPayload(data: unknown): CachedResponsePayload {
+  const jsonStr = typeof data === 'string' ? data : JSON.stringify(data);
+  const jsonBuf = Buffer.from(jsonStr, 'utf8');
+  const gzipBuf = zlib.gzipSync(jsonBuf, { level: 6 });
+  const hash = crypto.createHash('sha1').update(jsonBuf).digest('hex').slice(0, 20);
+  return { jsonBuf, gzipBuf, etag: `"${hash}"` };
+}
+
+function sendCachedPayload(
+  req: express.Request,
+  res: express.Response,
+  payload: CachedResponsePayload,
+  contentType = 'application/json; charset=utf-8',
+  cacheControl = 'public, max-age=10, stale-while-revalidate=60'
+): void {
+  res.setHeader('ETag', payload.etag);
+  res.setHeader('Cache-Control', cacheControl);
+  res.setHeader('Vary', 'Accept-Encoding');
+
+  const ifNoneMatch = String(req.headers['if-none-match'] || '').trim();
+  if (ifNoneMatch && (ifNoneMatch === payload.etag || ifNoneMatch === `W/${payload.etag}`)) {
+    res.status(304).end();
+    return;
+  }
+
+  res.setHeader('Content-Type', contentType);
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (/\bgzip\b/i.test(acceptEncoding)) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.status(200).end(payload.gzipBuf);
+    return;
+  }
+  res.status(200).end(payload.jsonBuf);
+}
+
+function setBoundedCacheEntry<K, V>(map: Map<K, V>, key: K, value: V, maxSize: number): void {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  if (map.size > maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
+
+let storeBootstrapCache: CachedResponsePayload | null = null;
+const productDetailCache = new Map<number, CachedResponsePayload>();
+const productReviewsCache = new Map<number, CachedResponsePayload>();
+let exchangeRatesCache: CachedResponsePayload | null = null;
+const sitemapCache = new Map<string, CachedResponsePayload>();
+const productSeoHtmlCache = new Map<string, CachedResponsePayload>();
+
+function invalidateStoreCache(opts?: { productId?: number; clearSitemap?: boolean }): void {
+  storeBootstrapCache = null;
+  if (opts?.productId !== undefined) {
+    productDetailCache.delete(opts.productId);
+    productReviewsCache.delete(opts.productId);
+    for (const key of productSeoHtmlCache.keys()) {
+      if (key.startsWith(`${opts.productId}:`)) productSeoHtmlCache.delete(key);
+    }
+  } else {
+    productDetailCache.clear();
+    productReviewsCache.clear();
+    productSeoHtmlCache.clear();
+  }
+  if (opts?.clearSitemap !== false) {
+    sitemapCache.clear();
+  }
+}
+
+// ---------- LIVE EXCHANGE RATES (Non-Blocking Background Refresh) ----------
 let cachedRates: { base: string; rates: Record<string, number>; fetchedAt: number } = {
   base: 'USD',
   rates: {
@@ -253,103 +342,146 @@ let cachedRates: { base: string; rates: Record<string, number>; fetchedAt: numbe
   },
   fetchedAt: 0,
 };
+let exchangeRatesRefreshPromise: Promise<void> | null = null;
 
-app.get('/api/exchange-rates', async (_req, res) => {
+function triggerExchangeRatesRefresh(): void {
+  if (exchangeRatesRefreshPromise) return;
   const now = Date.now();
-  if (now - cachedRates.fetchedAt > 1000 * 60 * 60 * 6) {
-    try {
-      const resp = await fetch('https://open.er-api.com/v6/latest/USD');
-      if (resp.ok) {
-        const data = (await resp.json()) as { rates?: Record<string, number> };
-        if (data.rates && data.rates.BDT) {
-          cachedRates = {
-            base: 'USD',
-            rates: {
-              USD: 1,
-              BDT: Number(data.rates.BDT.toFixed(2)),
-              EUR: Number((data.rates.EUR || 0.92).toFixed(4)),
-              GBP: Number((data.rates.GBP || 0.79).toFixed(4)),
-              AED: Number((data.rates.AED || 3.67).toFixed(4)),
-              SGD: Number((data.rates.SGD || 1.34).toFixed(4)),
-              CAD: Number((data.rates.CAD || 1.39).toFixed(4)),
-              AUD: Number((data.rates.AUD || 1.52).toFixed(4)),
-              INR: Number((data.rates.INR || 84.4).toFixed(2)),
-            },
-            fetchedAt: now,
-          };
-        }
+  if (now - cachedRates.fetchedAt <= 1000 * 60 * 60 * 6) return;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3000);
+  exchangeRatesRefreshPromise = fetch('https://open.er-api.com/v6/latest/USD', {
+    signal: controller.signal,
+  })
+    .then(async (resp) => {
+      if (!resp.ok) return;
+      const data = (await resp.json()) as { rates?: Record<string, number> };
+      if (data.rates && data.rates.BDT) {
+        cachedRates = {
+          base: 'USD',
+          rates: {
+            USD: 1,
+            BDT: Number(data.rates.BDT.toFixed(2)),
+            EUR: Number((data.rates.EUR || 0.92).toFixed(4)),
+            GBP: Number((data.rates.GBP || 0.79).toFixed(4)),
+            AED: Number((data.rates.AED || 3.67).toFixed(4)),
+            SGD: Number((data.rates.SGD || 1.34).toFixed(4)),
+            CAD: Number((data.rates.CAD || 1.39).toFixed(4)),
+            AUD: Number((data.rates.AUD || 1.52).toFixed(4)),
+            INR: Number((data.rates.INR || 84.4).toFixed(2)),
+          },
+          fetchedAt: Date.now(),
+        };
+        exchangeRatesCache = buildCachedPayload(cachedRates);
       }
-    } catch {
-      // keep fallback cached rates
-    }
+    })
+    .catch(() => {
+      // keep existing fallback rates
+    })
+    .finally(() => {
+      clearTimeout(timeout);
+      exchangeRatesRefreshPromise = null;
+    });
+}
+
+app.get('/api/exchange-rates', (req, res) => {
+  triggerExchangeRatesRefresh();
+  if (!exchangeRatesCache) {
+    exchangeRatesCache = buildCachedPayload(cachedRates);
   }
-  res.json(cachedRates);
+  sendCachedPayload(
+    req,
+    res,
+    exchangeRatesCache,
+    'application/json; charset=utf-8',
+    'public, max-age=300, stale-while-revalidate=3600'
+  );
 });
 
 // ---------- STOREFRONT BOOTSTRAP ----------
-app.get('/api/store/bootstrap', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  res.setHeader('Pragma', 'no-cache');
-  res.setHeader('Expires', '0');
-  const settings = getSiteSettings();
-  const categories = db
-    .prepare(
-      `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.status != 'draft') AS product_count
-       FROM categories c
-       ORDER BY c.sort_order ASC, c.id ASC`
-    )
-    .all();
-  const products = getAllProducts({ excludeDrafts: true });
-  const paymentSettings = (db.prepare(`SELECT * FROM payment_settings ORDER BY id ASC`).all() as any[]).map((p) => ({
-    ...p,
-    is_enabled: p.is_enabled === 1,
-    sandbox_mode: p.sandbox_mode === 1,
-    env_configured: isGatewayEnvConfigured(p.gateway),
-  }));
-  const shippingZones = (db.prepare(`SELECT * FROM shipping_zones WHERE is_active = 1`).all() as any[]).map((z) => ({
-    ...z,
-    is_active: z.is_active === 1,
-  }));
-  const approvedReviews = (
-    db
+app.get('/api/store/bootstrap', (req, res) => {
+  purgeExpiredProducts();
+  if (!storeBootstrapCache) {
+    const settings = getSiteSettings();
+    const categories = db
       .prepare(
-        `SELECT r.*, p.name AS product_name
-         FROM reviews r
-         LEFT JOIN products p ON p.id = r.product_id
-         WHERE r.status = 'approved'
-         ORDER BY r.id DESC
-         LIMIT 24`
+        `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.status != 'draft') AS product_count
+         FROM categories c
+         ORDER BY c.sort_order ASC, c.id ASC`
       )
-      .all() as any[]
-  ).map((r) => ({
-    ...r,
-    images: JSON.parse(r.images_json || '[]'),
-    is_verified_purchase: r.is_verified_purchase === 1,
-  }));
+      .all();
+    const products = getAllProducts({ excludeDrafts: true });
+    const paymentSettings = (db.prepare(`SELECT * FROM payment_settings ORDER BY id ASC`).all() as any[]).map((p) => ({
+      ...p,
+      is_enabled: p.is_enabled === 1,
+      sandbox_mode: p.sandbox_mode === 1,
+      env_configured: isGatewayEnvConfigured(p.gateway),
+    }));
+    const shippingZones = (db.prepare(`SELECT * FROM shipping_zones WHERE is_active = 1`).all() as any[]).map((z) => ({
+      ...z,
+      is_active: z.is_active === 1,
+    }));
+    const approvedReviews = (
+      db
+        .prepare(
+          `SELECT r.*, p.name AS product_name
+           FROM reviews r
+           LEFT JOIN products p ON p.id = r.product_id
+           WHERE r.status = 'approved'
+           ORDER BY r.id DESC
+           LIMIT 24`
+        )
+        .all() as any[]
+    ).map((r) => ({
+      ...r,
+      images: JSON.parse(r.images_json || '[]'),
+      is_verified_purchase: r.is_verified_purchase === 1,
+    }));
 
-  res.json({
-    settings: { ...settings, telegram_configured: isTelegramConfigured() },
-    categories,
-    products,
-    paymentSettings,
-    shippingZones,
-    reviews: approvedReviews,
-  });
+    storeBootstrapCache = buildCachedPayload({
+      settings: { ...settings, telegram_configured: isTelegramConfigured() },
+      categories,
+      products,
+      paymentSettings,
+      shippingZones,
+      reviews: approvedReviews,
+    });
+  }
+
+  sendCachedPayload(
+    req,
+    res,
+    storeBootstrapCache,
+    'application/json; charset=utf-8',
+    'public, max-age=10, stale-while-revalidate=60'
+  );
 });
 
 app.get('/api/products/:id', (req, res) => {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  purgeExpiredProducts();
   const pid = Number(req.params.id);
   if (!Number.isInteger(pid) || pid <= 0) {
     res.status(404).json({ error: 'Product not found' });
     return;
   }
-  const prod = getProductById(pid);
-  if (!prod || prod.status === 'draft') {
-    res.status(404).json({ error: 'Product not found' });
-    return;
+  let cached = productDetailCache.get(pid);
+  if (!cached) {
+    const prod = getProductById(pid);
+    if (!prod || prod.status === 'draft') {
+      res.status(404).json({ error: 'Product not found' });
+      return;
+    }
+    cached = buildCachedPayload(prod);
+    setBoundedCacheEntry(productDetailCache, pid, cached, 2000);
   }
-  res.json(prod);
+  sendCachedPayload(
+    req,
+    res,
+    cached,
+    'application/json; charset=utf-8',
+    'public, max-age=10, stale-while-revalidate=60'
+  );
 });
 
 const SUPPORTED_CURRENCIES = new Set(['BDT', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD', 'INR']);
@@ -1806,6 +1938,17 @@ app.get('/api/affiliate/go/:id', (req: AuthenticatedRequest, res) => {
   res.redirect(302, cleanUrl);
 });
 
+function isCouponExpired(expiresAt: string | null | undefined): boolean {
+  const raw = String(expiresAt || '').trim();
+  if (!raw) return false;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const endOfDay = Date.parse(`${raw}T23:59:59.999Z`);
+    return Number.isFinite(endOfDay) && endOfDay < Date.now();
+  }
+  const ts = Date.parse(raw);
+  return Number.isFinite(ts) && ts < Date.now();
+}
+
 // ---------- COUPONS & SHIPPING CALCULATION ----------
 app.post('/api/coupons/validate', (req, res) => {
   const code = sanitizeString(req.body.code, 40).toUpperCase();
@@ -1815,7 +1958,7 @@ app.post('/api/coupons/validate', (req, res) => {
     res.status(404).json({ error: 'Coupon code is invalid or inactive.' });
     return;
   }
-  if (coupon.expires_at && new Date(coupon.expires_at).getTime() < Date.now()) {
+  if (isCouponExpired(coupon.expires_at)) {
     res.status(400).json({ error: 'This coupon has expired.' });
     return;
   }
@@ -1934,21 +2077,47 @@ function normalizeDistrictName(raw: unknown): string {
   return (BD_DISTRICT_BN_TO_EN[clean] || clean).toLowerCase();
 }
 
+function findMatchingShippingZone(
+  zones: any[],
+  country: string,
+  normalizedDistrict: string,
+  rawArea?: unknown
+): any | undefined {
+  const countryLower = country.toLowerCase();
+  const areaLower = sanitizeString(rawArea, 100).toLowerCase();
+  return (
+    (areaLower &&
+      zones.find(
+        (z) =>
+          z.country.toLowerCase() === countryLower &&
+          z.district.toLowerCase() === normalizedDistrict &&
+          String(z.area || '').trim().toLowerCase() === areaLower
+      )) ||
+    zones.find(
+      (z) =>
+        z.country.toLowerCase() === countryLower &&
+        z.district.toLowerCase() === normalizedDistrict &&
+        !String(z.area || '').trim()
+    ) ||
+    zones.find(
+      (z) =>
+        z.country.toLowerCase() === countryLower &&
+        z.district.toLowerCase() === normalizedDistrict
+    ) ||
+    zones.find((z) => z.country.toLowerCase() === countryLower && !String(z.district || '').trim()) ||
+    zones.find((z) => z.country.toLowerCase() === countryLower) ||
+    zones.find((z) => z.country.toLowerCase() === 'international') ||
+    zones[0]
+  );
+}
+
 app.post('/api/shipping/calculate', (req, res) => {
   const country = normalizeCountryName(req.body.country);
   const normalizedDistrict = normalizeDistrictName(req.body.district);
   const subtotal = Number(req.body.subtotal || 0);
 
   const zones = db.prepare(`SELECT * FROM shipping_zones WHERE is_active = 1`).all() as any[];
-  let matched =
-    zones.find(
-      (z) =>
-        z.country.toLowerCase() === country.toLowerCase() &&
-        z.district.toLowerCase() === normalizedDistrict
-    ) ||
-    zones.find((z) => z.country.toLowerCase() === country.toLowerCase()) ||
-    zones.find((z) => z.country.toLowerCase() === 'international') ||
-    zones[0];
+  const matched = findMatchingShippingZone(zones, country, normalizedDistrict, req.body.area);
 
   if (!matched) {
     res.json({ shipping_charge: 0, estimated_days: '3–7 Business Days', zone_name: 'Standard' });
@@ -2100,7 +2269,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
         const coupon = db.prepare(`SELECT * FROM coupons WHERE UPPER(code) = ? AND is_active = 1`).get(couponCode) as any;
         if (
           coupon &&
-          (!coupon.expires_at || new Date(coupon.expires_at).getTime() >= Date.now()) &&
+          !isCouponExpired(coupon.expires_at) &&
           coupon.used_count < coupon.max_uses &&
           subtotal >= coupon.min_order_value
         ) {
@@ -2114,14 +2283,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
       }
 
       const zones = db.prepare(`SELECT * FROM shipping_zones WHERE is_active = 1`).all() as any[];
-      const zone =
-        zones.find(
-          (z) =>
-            z.country.toLowerCase() === country.toLowerCase() &&
-            z.district.toLowerCase() === normalizedDistrict
-        ) ||
-        zones.find((z) => z.country.toLowerCase() === country.toLowerCase()) ||
-        zones.find((z) => z.country.toLowerCase() === 'international');
+      const zone = findMatchingShippingZone(zones, country, normalizedDistrict, address.area);
 
       const shippingCharge =
         zone && (zone.free_shipping_threshold === 0 || subtotal < zone.free_shipping_threshold)
@@ -2265,6 +2427,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
     );
 
     checkpointDatabase('PASSIVE');
+    invalidateStoreCache();
     const createdOrder = hydrateOrder(db.prepare(`SELECT * FROM orders WHERE id = ?`).get(txResult.orderId));
     res.status(201).json({ order: createdOrder, verification });
   } catch (err: any) {
@@ -2349,15 +2512,30 @@ app.post('/api/notifications/read-all', requireAuth, (req: AuthenticatedRequest,
 
 // ---------- CUSTOMER REVIEWS & Q&A ----------
 app.get('/api/reviews/:productId', (req, res) => {
-  const rows = db
-    .prepare(`SELECT * FROM reviews WHERE product_id = ? AND status = 'approved' ORDER BY id DESC`)
-    .all(Number(req.params.productId)) as any[];
-  res.json(
-    rows.map((r) => ({
+  const pid = Number(req.params.productId);
+  if (!Number.isInteger(pid) || pid <= 0) {
+    res.json([]);
+    return;
+  }
+  let cached = productReviewsCache.get(pid);
+  if (!cached) {
+    const rows = db
+      .prepare(`SELECT * FROM reviews WHERE product_id = ? AND status = 'approved' ORDER BY id DESC`)
+      .all(pid) as any[];
+    const mapped = rows.map((r) => ({
       ...r,
       images: JSON.parse(r.images_json || '[]'),
       is_verified_purchase: r.is_verified_purchase === 1,
-    }))
+    }));
+    cached = buildCachedPayload(mapped);
+    setBoundedCacheEntry(productReviewsCache, pid, cached, 2000);
+  }
+  sendCachedPayload(
+    req,
+    res,
+    cached,
+    'application/json; charset=utf-8',
+    'public, max-age=15, stale-while-revalidate=60'
   );
 });
 
@@ -2407,6 +2585,7 @@ app.post('/api/reviews', (req: AuthenticatedRequest, res) => {
     );
 
   recalculateProductRating(productId);
+  invalidateStoreCache({ productId, clearSitemap: false });
   const created = db.prepare(`SELECT * FROM reviews WHERE id = ?`).get(result.lastInsertRowid) as any;
   res.status(201).json({
     ...created,
@@ -2520,12 +2699,14 @@ app.post('/api/admin/categories', requireAdmin, (req, res) => {
       Number(req.body.sort_order || 99),
       req.body.is_featured ? 1 : 0
     );
+  invalidateStoreCache();
   res.status(201).json(db.prepare(`SELECT * FROM categories WHERE id = ?`).get(result.lastInsertRowid));
 });
 
 app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
   try {
     db.prepare(`DELETE FROM categories WHERE id = ?`).run(Number(req.params.id));
+    invalidateStoreCache();
     res.json({ success: true });
   } catch {
     res.status(400).json({ error: 'Cannot delete a category that currently holds products.' });
@@ -2748,6 +2929,102 @@ function cleanupUnusedMediaUrls(candidateUrls: string[]): number {
   return removed;
 }
 
+function addCalendarDuration(baseDate: Date, value: number, unit: 'months' | 'years'): string {
+  const target = new Date(baseDate.getTime());
+  const originalDay = target.getUTCDate();
+  if (unit === 'years') {
+    target.setUTCFullYear(target.getUTCFullYear() + value);
+  } else {
+    target.setUTCMonth(target.getUTCMonth() + value);
+  }
+  if (target.getUTCDate() !== originalDay) {
+    target.setUTCDate(0);
+  }
+  return target.toISOString();
+}
+
+let lastExpiryPurgeAt = 0;
+
+function purgeExpiredProducts(force = false): number {
+  const nowMs = Date.now();
+  if (!force && nowMs - lastExpiryPurgeAt < 5000) {
+    return 0;
+  }
+  lastExpiryPurgeAt = nowMs;
+
+  try {
+    const rows = db
+      .prepare(
+        `SELECT id, images_json, video_url, expires_at
+         FROM products
+         WHERE expires_at IS NOT NULL AND expires_at != ''`
+      )
+      .all() as Array<{ id: number; images_json?: string; video_url?: string; expires_at: string }>;
+
+    if (rows.length === 0) return 0;
+
+    const expiredRows = rows.filter((r) => {
+      const ts = Date.parse(r.expires_at);
+      return Number.isFinite(ts) && ts <= nowMs;
+    });
+
+    if (expiredRows.length === 0) return 0;
+
+    const candidateUrls: string[] = [];
+    let deletedCount = 0;
+
+    db.transaction(() => {
+      const getColorMediaStmt = db.prepare(`SELECT images_json FROM product_colors WHERE product_id = ?`);
+      const getVarMediaStmt = db.prepare(`SELECT image_url FROM product_variations WHERE product_id = ?`);
+      const delCartStmt = db.prepare(`DELETE FROM cart_items WHERE product_id = ?`);
+      const delWishStmt = db.prepare(`DELETE FROM wishlist_items WHERE product_id = ?`);
+      const delRevStmt = db.prepare(`DELETE FROM reviews WHERE product_id = ?`);
+      const delAffStmt = db.prepare(`DELETE FROM affiliate_clicks WHERE product_id = ?`);
+      const delProdStmt = db.prepare(`DELETE FROM products WHERE id = ?`);
+
+      for (const row of expiredRows) {
+        try {
+          const imgs = JSON.parse(row.images_json || '[]');
+          if (Array.isArray(imgs)) candidateUrls.push(...imgs.filter((u: unknown): u is string => typeof u === 'string'));
+        } catch {
+          // ignore invalid JSON
+        }
+        if (row.video_url) candidateUrls.push(row.video_url);
+
+        for (const cRow of getColorMediaStmt.all(row.id) as Array<{ images_json?: string }>) {
+          try {
+            const imgs = JSON.parse(cRow.images_json || '[]');
+            if (Array.isArray(imgs)) candidateUrls.push(...imgs.filter((u: unknown): u is string => typeof u === 'string'));
+          } catch {
+            // ignore
+          }
+        }
+        for (const vRow of getVarMediaStmt.all(row.id) as Array<{ image_url?: string }>) {
+          if (vRow.image_url) candidateUrls.push(vRow.image_url);
+        }
+
+        delCartStmt.run(row.id);
+        delWishStmt.run(row.id);
+        delRevStmt.run(row.id);
+        delAffStmt.run(row.id);
+        const info = delProdStmt.run(row.id);
+        if (info.changes > 0) deletedCount += 1;
+      }
+    })();
+
+    if (deletedCount > 0) {
+      cleanupUnusedMediaUrls(candidateUrls);
+      checkpointDatabase('PASSIVE');
+      invalidateStoreCache();
+      void syncDatabaseToCloudNow(db, DB_PATH, { forceEmptyOverwrite: true });
+    }
+    return deletedCount;
+  } catch (err) {
+    logServerError('purgeExpiredProducts', err);
+    return 0;
+  }
+}
+
 app.get('/api/admin/storage-stats', requireAdmin, (_req, res) => {
   const counts = db
     .prepare(
@@ -2859,6 +3136,7 @@ app.get('/api/admin/products/:id/verify', requireAdmin, (req, res) => {
 });
 
 app.get('/api/admin/products', requireAdmin, (_req, res) => {
+  purgeExpiredProducts();
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
   res.json(getAllProducts());
@@ -2886,6 +3164,9 @@ function validateProductInput(
         images: string[];
         videoUrl: string;
         affiliateUrl: string;
+        validityValue: number;
+        validityUnit: 'none' | 'months' | 'years';
+        expiresAt: string | null;
         colors: any[];
         sizes: any[];
         variations: any[];
@@ -3147,6 +3428,71 @@ function validateProductInput(
     };
   }
 
+  const hasValidityInput = b.validity_unit !== undefined || b.validity_value !== undefined;
+  let validityUnit: 'none' | 'months' | 'years' = 'none';
+  let validityValue = 0;
+  let expiresAt: string | null = null;
+
+  if (isUpdate && !hasValidityInput && existingProduct) {
+    validityUnit =
+      existingProduct.validity_unit === 'months' || existingProduct.validity_unit === 'years'
+        ? existingProduct.validity_unit
+        : 'none';
+    validityValue = Number(existingProduct.validity_value) || 0;
+    expiresAt = existingProduct.expires_at || null;
+  } else {
+    const rawUnit = sanitizeString(b.validity_unit ?? 'none', 20).toLowerCase();
+    validityUnit = rawUnit === 'months' || rawUnit === 'years' ? rawUnit : 'none';
+    const rawVal =
+      b.validity_value !== undefined && b.validity_value !== ''
+        ? parseSafeNumber(b.validity_value, Number.NaN)
+        : 0;
+
+    if (validityUnit !== 'none') {
+      if (Number.isNaN(rawVal) || !Number.isInteger(rawVal) || rawVal < 0) {
+        return {
+          ok: false,
+          status: 400,
+          field: 'validity_value',
+          code: 'INVALID_VALIDITY',
+          error: 'পণ্যের মেয়াদের সংখ্যা সঠিক পূর্ণ সংখ্যা হতে হবে।',
+          fixHint: 'মাস বা বছরের ঘরে ১ বা তার বেশি পূর্ণ সংখ্যা লিখুন।',
+        };
+      }
+      const maxVal = validityUnit === 'years' ? 100 : 1200;
+      if (rawVal > maxVal) {
+        return {
+          ok: false,
+          status: 400,
+          field: 'validity_value',
+          code: 'VALIDITY_TOO_LARGE',
+          error:
+            validityUnit === 'years'
+              ? 'সর্বোচ্চ ১০০ বছর পর্যন্ত মেয়াদ দেওয়া যাবে।'
+              : 'সর্বোচ্চ ১২০০ মাস পর্যন্ত মেয়াদ দেওয়া যাবে।',
+          fixHint: 'দয়া করে একটি যুক্তিসঙ্গত মাস বা বছর দিন।',
+        };
+      }
+      if (rawVal === 0) {
+        validityUnit = 'none';
+        validityValue = 0;
+        expiresAt = null;
+      } else {
+        validityValue = rawVal;
+        const shouldKeepExistingExpiry =
+          isUpdate &&
+          existingProduct &&
+          !b.reset_validity &&
+          existingProduct.validity_unit === validityUnit &&
+          Number(existingProduct.validity_value || 0) === validityValue &&
+          Boolean(existingProduct.expires_at);
+        expiresAt = shouldKeepExistingExpiry
+          ? existingProduct!.expires_at || null
+          : addCalendarDuration(new Date(), validityValue, validityUnit);
+      }
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -3164,6 +3510,9 @@ function validateProductInput(
       images,
       videoUrl,
       affiliateUrl,
+      validityValue,
+      validityUnit,
+      expiresAt,
       colors,
       sizes,
       variations,
@@ -3251,14 +3600,14 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
             status, is_featured, is_new_arrival, is_trending, is_best_seller, is_special_offer, is_recommended, collection_tag,
             original_price, selling_price, discount_amount, discount_percentage, sale_price, currency, wholesale_price, shipping_cost, tax_rate, tax_info,
             package_contents, number_of_pieces, package_quantity, package_length, package_width, package_height, package_weight, shipping_weight, included_accessories,
-            specs_json, size_chart_json, total_stock, low_stock_threshold, affiliate_url, estimated_delivery, shipping_info, return_policy, request_id
+            specs_json, size_chart_json, total_stock, low_stock_threshold, affiliate_url, estimated_delivery, shipping_info, return_policy, validity_value, validity_unit, expires_at, request_id
           ) VALUES (
             ?, ?, ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?, ?, ?, ?, ?,
-            ?, ?, ?, ?, ?, ?, ?, ?, ?
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
           )`
         )
         .run(
@@ -3311,6 +3660,9 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
           sanitizeString(b.estimated_delivery, 160),
           sanitizeString(b.shipping_info, 400),
           sanitizeString(b.return_policy, 400),
+          v.validityValue,
+          v.validityUnit,
+          v.expiresAt,
           requestId || null
         );
       const newPid = Number(ins.lastInsertRowid);
@@ -3342,6 +3694,7 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
     });
 
     checkpointDatabase('PASSIVE');
+    invalidateStoreCache({ productId: created.id });
     const cloudSynced = await syncDatabaseToCloudNow(db, DB_PATH);
     res.status(201).json({
       ...created,
@@ -3446,7 +3799,7 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
           status = ?, is_featured = ?, is_new_arrival = ?, is_trending = ?, is_best_seller = ?, is_special_offer = ?, is_recommended = ?, collection_tag = ?,
           original_price = ?, selling_price = ?, discount_amount = ?, discount_percentage = ?, sale_price = ?, currency = ?, wholesale_price = ?, shipping_cost = ?, tax_rate = ?, tax_info = ?,
           package_contents = ?, number_of_pieces = ?, package_quantity = ?, package_length = ?, package_width = ?, package_height = ?, package_weight = ?, shipping_weight = ?, included_accessories = ?,
-          specs_json = ?, size_chart_json = ?, total_stock = ?, low_stock_threshold = ?, affiliate_url = ?, estimated_delivery = ?, shipping_info = ?, return_policy = ?, updated_at = datetime('now')
+          specs_json = ?, size_chart_json = ?, total_stock = ?, low_stock_threshold = ?, affiliate_url = ?, estimated_delivery = ?, shipping_info = ?, return_policy = ?, validity_value = ?, validity_unit = ?, expires_at = ?, updated_at = datetime('now')
         WHERE id = ?`
       ).run(
         updatedProductCode,
@@ -3498,6 +3851,9 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
         sanitizeString(b.estimated_delivery ?? existing.estimated_delivery, 160),
         sanitizeString(b.shipping_info ?? existing.shipping_info, 400),
         sanitizeString(b.return_policy ?? existing.return_policy, 400),
+        v.validityValue,
+        v.validityUnit,
+        v.expiresAt,
         id
       );
       upsertProductChildren(id, normalizedChildren);
@@ -3527,6 +3883,7 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
     });
 
     checkpointDatabase('PASSIVE');
+    invalidateStoreCache({ productId: updated.id });
     const cloudSynced = await syncDatabaseToCloudNow(db, DB_PATH);
     res.json({
       ...updated,
@@ -3564,6 +3921,7 @@ app.post('/api/admin/products/bulk-status', requireAdmin, (req, res) => {
       .prepare(`UPDATE products SET status = ?, updated_at = datetime('now') WHERE id IN (${placeholders})`)
       .run(status, ...ids);
 
+    invalidateStoreCache();
     res.json({ success: true, updatedCount: result.changes, status });
   } catch (err) {
     logServerError('/api/admin/products/bulk-status POST', err);
@@ -3634,6 +3992,7 @@ app.post('/api/admin/products/bulk-delete', requireAdmin, async (req, res) => {
     })();
 
     const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
+    invalidateStoreCache();
     await syncDatabaseToCloudNow(db, DB_PATH, { forceEmptyOverwrite: true });
     res.json({
       success: true,
@@ -3671,6 +4030,7 @@ app.delete('/api/admin/products/all', requireAdmin, async (_req, res) => {
       return { deletedCount: del.changes, remainingCount: remaining };
     })();
     const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
+    invalidateStoreCache();
     await syncDatabaseToCloudNow(db, DB_PATH, { forceEmptyOverwrite: true });
     res.json({ success: true, ...result, cleanedMediaCount });
   } catch (err) {
@@ -3704,6 +4064,7 @@ app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
     db.prepare(`DELETE FROM products WHERE id = ?`).run(id);
     const cleanedMediaCount = cleanupUnusedMediaUrls(candidateUrls);
     checkpointDatabase('PASSIVE');
+    invalidateStoreCache({ productId: id });
     await syncDatabaseToCloudNow(db, DB_PATH, { forceEmptyOverwrite: true });
     res.json({ success: true, deletedId: id, cleanedMediaCount });
   } catch (err) {
@@ -3884,6 +4245,7 @@ app.put('/api/admin/reviews/:id', requireAdmin, (req, res) => {
   const answer = sanitizeString(req.body.answer ?? existing.answer, 1000);
   db.prepare(`UPDATE reviews SET status = ?, answer = ? WHERE id = ?`).run(status, answer, id);
   recalculateProductRating(existing.product_id);
+  invalidateStoreCache({ productId: Number(existing.product_id), clearSitemap: false });
   res.json({ success: true });
 });
 
@@ -3902,59 +4264,89 @@ app.get('/api/admin/shipping', requireAdmin, (_req, res) => {
 
 app.post('/api/admin/shipping-zones', requireAdmin, (req, res) => {
   const b = req.body || {};
+  const zoneName = sanitizeString(b.name, 100);
+  const zoneCountry = normalizeCountryName(b.country);
+  if (!zoneName || !zoneCountry) {
+    res.status(400).json({ error: 'Shipping zone name and country are required.' });
+    return;
+  }
   const resIns = db
     .prepare(
       `INSERT INTO shipping_zones (name, country, district, area, base_fee, per_kg_fee, free_shipping_threshold, estimated_days, is_active)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
     )
     .run(
-      sanitizeString(b.name, 100),
-      sanitizeString(b.country, 80),
-      sanitizeString(b.district, 80),
+      zoneName,
+      zoneCountry,
+      normalizeDistrictName(b.district),
       sanitizeString(b.area, 100),
-      Number(b.base_fee || 0),
-      Number(b.per_kg_fee || 0),
-      Number(b.free_shipping_threshold || 0),
+      Math.max(0, Number(b.base_fee || 0)),
+      Math.max(0, Number(b.per_kg_fee || 0)),
+      Math.max(0, Number(b.free_shipping_threshold || 0)),
       sanitizeString(b.estimated_days, 80)
     );
+  invalidateStoreCache({ clearSitemap: false });
   res.status(201).json(db.prepare(`SELECT * FROM shipping_zones WHERE id = ?`).get(resIns.lastInsertRowid));
 });
 
 app.delete('/api/admin/shipping-zones/:id', requireAdmin, (req, res) => {
   db.prepare(`DELETE FROM shipping_zones WHERE id = ?`).run(Number(req.params.id));
+  invalidateStoreCache({ clearSitemap: false });
   res.json({ success: true });
 });
 
 app.post('/api/admin/couriers', requireAdmin, (req, res) => {
   const b = req.body || {};
+  const courierName = sanitizeString(b.name, 100);
+  if (!courierName) {
+    res.status(400).json({ error: 'Courier name is required.' });
+    return;
+  }
+  const tmpl = sanitizeString(b.tracking_url_template, 300);
+  if (tmpl && !isValidSafeUrl(tmpl)) {
+    res.status(400).json({ error: 'Invalid tracking URL template.' });
+    return;
+  }
   const resIns = db
     .prepare(
       `INSERT INTO couriers (name, contact_phone, tracking_url_template, supported_regions, base_rate, is_active)
        VALUES (?, ?, ?, ?, ?, 1)`
     )
     .run(
-      sanitizeString(b.name, 100),
+      courierName,
       sanitizeString(b.contact_phone, 40),
-      sanitizeString(b.tracking_url_template, 300),
+      tmpl,
       sanitizeString(b.supported_regions, 120),
-      Number(b.base_rate || 0)
+      Math.max(0, Number(b.base_rate || 0))
     );
   res.status(201).json(db.prepare(`SELECT * FROM couriers WHERE id = ?`).get(resIns.lastInsertRowid));
 });
 
 app.put('/api/admin/couriers/:id', requireAdmin, (req, res) => {
   const b = req.body || {};
+  const tmpl = sanitizeString(b.tracking_url_template, 300);
+  if (tmpl && !isValidSafeUrl(tmpl)) {
+    res.status(400).json({ error: 'Invalid tracking URL template.' });
+    return;
+  }
   db.prepare(
     `UPDATE couriers SET name = ?, contact_phone = ?, tracking_url_template = ?, supported_regions = ?, base_rate = ?, is_active = ? WHERE id = ?`
   ).run(
     sanitizeString(b.name, 100),
     sanitizeString(b.contact_phone, 40),
-    sanitizeString(b.tracking_url_template, 300),
+    tmpl,
     sanitizeString(b.supported_regions, 120),
-    Number(b.base_rate || 0),
+    Math.max(0, Number(b.base_rate || 0)),
     b.is_active === false ? 0 : 1,
     Number(req.params.id)
   );
+  res.json({ success: true });
+});
+
+app.delete('/api/admin/couriers/:id', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare(`UPDATE orders SET courier_id = NULL WHERE courier_id = ?`).run(id);
+  db.prepare(`DELETE FROM couriers WHERE id = ?`).run(id);
   res.json({ success: true });
 });
 
@@ -3981,19 +4373,26 @@ app.get('/api/admin/payments', requireAdmin, (_req, res) => {
 app.put('/api/admin/payments/:gateway', requireAdmin, (req, res) => {
   const gateway = sanitizeString(req.params.gateway, 40);
   const b = req.body || {};
-  db.prepare(
-    `UPDATE payment_settings
-     SET is_enabled = ?, display_name = ?, instructions = ?, merchant_number = ?, sandbox_mode = ?, updated_at = datetime('now')
-     WHERE gateway = ?`
-  ).run(
-    b.is_enabled ? 1 : 0,
-    sanitizeString(b.display_name, 100),
-    sanitizeString(b.instructions, 500),
-    sanitizeString(b.merchant_number, 60),
-    b.sandbox_mode ? 1 : 0,
-    gateway
-  );
+  const result = db
+    .prepare(
+      `UPDATE payment_settings
+       SET is_enabled = ?, display_name = ?, instructions = ?, merchant_number = ?, sandbox_mode = ?, updated_at = datetime('now')
+       WHERE gateway = ?`
+    )
+    .run(
+      b.is_enabled ? 1 : 0,
+      sanitizeString(b.display_name, 100),
+      sanitizeString(b.instructions, 500),
+      sanitizeString(b.merchant_number, 60),
+      b.sandbox_mode ? 1 : 0,
+      gateway
+    );
+  if (result.changes === 0) {
+    res.status(404).json({ error: 'Payment gateway not found' });
+    return;
+  }
   checkpointDatabase('PASSIVE');
+  invalidateStoreCache({ clearSitemap: false });
   res.json({ success: true });
 });
 
@@ -4018,6 +4417,7 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
   }
   const saved = saveSiteSettings(b);
   checkpointDatabase('PASSIVE');
+  invalidateStoreCache();
   res.json({ ...saved, telegram_configured: isTelegramConfigured() });
 });
 
@@ -4133,6 +4533,7 @@ app.post('/api/admin/restore-backup', requireAdmin, (req, res) => {
           restoredImagesCount += 1;
         }
         checkpointDatabase('TRUNCATE');
+        invalidateStoreCache();
         await syncDatabaseToCloudNow(db, DB_PATH, { forceEmptyOverwrite: true });
         res.json({
           success: true,
@@ -4145,6 +4546,7 @@ app.post('/api/admin/restore-backup', requireAdmin, (req, res) => {
 
       const result = restoreDatabaseFromFile(uploadedPath);
       checkpointDatabase('TRUNCATE');
+      invalidateStoreCache();
       await syncDatabaseToCloudNow(db, DB_PATH, { forceEmptyOverwrite: true });
       res.json({
         success: true,
@@ -4443,158 +4845,167 @@ app.get(/^\/+robots\.txt$/i, (req, res) => {
 });
 
 app.get(/^\/+sitemap\.xml$/i, (req, res) => {
+  purgeExpiredProducts();
   const baseUrl = resolvePublicBaseUrl(req);
-  const today = new Date().toISOString().slice(0, 10);
+  let cachedSitemap = sitemapCache.get(baseUrl);
+  if (!cachedSitemap) {
+    const today = new Date().toISOString().slice(0, 10);
 
-  const settingsRow = db.prepare(`SELECT MAX(updated_at) AS latest FROM site_settings`).get() as
-    | { latest?: string }
-    | undefined;
-  const latestProdRow = db
-    .prepare(`SELECT MAX(updated_at) AS latest FROM products WHERE status = 'active'`)
-    .get() as { latest?: string } | undefined;
+    const settingsRow = db.prepare(`SELECT MAX(updated_at) AS latest FROM site_settings`).get() as
+      | { latest?: string }
+      | undefined;
+    const latestProdRow = db
+      .prepare(`SELECT MAX(updated_at) AS latest FROM products WHERE status = 'active'`)
+      .get() as { latest?: string } | undefined;
 
-  const settingsLastMod = toSitemapDate(settingsRow?.latest);
-  const homeLastMod = [settingsLastMod, toSitemapDate(latestProdRow?.latest), today]
-    .sort()
-    .reverse()[0];
+    const settingsLastMod = toSitemapDate(settingsRow?.latest);
+    const homeLastMod = [settingsLastMod, toSitemapDate(latestProdRow?.latest), today]
+      .sort()
+      .reverse()[0];
 
-  const entries: Array<{
-    loc: string;
-    lastmod: string;
-    changefreq: 'daily' | 'weekly' | 'monthly';
-    priority: string;
-    imageLoc?: string;
-    imageTitle?: string;
-  }> = [
-    {
-      loc: `${baseUrl}/`,
-      lastmod: homeLastMod,
-      changefreq: 'daily',
-      priority: '1.0',
-      imageLoc: `${baseUrl}/pwa-512x512.png`,
-      imageTitle: 'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
-    },
-    {
-      loc: `${baseUrl}/?page=shop`,
-      lastmod: homeLastMod,
-      changefreq: 'daily',
-      priority: '0.9',
-    },
-    {
-      loc: `${baseUrl}/?page=track`,
-      lastmod: today,
-      changefreq: 'weekly',
-      priority: '0.7',
-    },
-    {
-      loc: `${baseUrl}/?policy=shipping`,
-      lastmod: settingsLastMod,
-      changefreq: 'monthly',
-      priority: '0.5',
-    },
-    {
-      loc: `${baseUrl}/?policy=returns`,
-      lastmod: settingsLastMod,
-      changefreq: 'monthly',
-      priority: '0.5',
-    },
-    {
-      loc: `${baseUrl}/?policy=privacy`,
-      lastmod: settingsLastMod,
-      changefreq: 'monthly',
-      priority: '0.5',
-    },
-    {
-      loc: `${baseUrl}/?policy=terms`,
-      lastmod: settingsLastMod,
-      changefreq: 'monthly',
-      priority: '0.5',
-    },
-  ];
+    const entries: Array<{
+      loc: string;
+      lastmod: string;
+      changefreq: 'daily' | 'weekly' | 'monthly';
+      priority: string;
+      imageLoc?: string;
+      imageTitle?: string;
+    }> = [
+      {
+        loc: `${baseUrl}/`,
+        lastmod: homeLastMod,
+        changefreq: 'daily',
+        priority: '1.0',
+        imageLoc: `${baseUrl}/pwa-512x512.png`,
+        imageTitle: 'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
+      },
+      {
+        loc: `${baseUrl}/?page=shop`,
+        lastmod: homeLastMod,
+        changefreq: 'daily',
+        priority: '0.9',
+      },
+      {
+        loc: `${baseUrl}/?page=track`,
+        lastmod: today,
+        changefreq: 'weekly',
+        priority: '0.7',
+      },
+      {
+        loc: `${baseUrl}/?policy=shipping`,
+        lastmod: settingsLastMod,
+        changefreq: 'monthly',
+        priority: '0.5',
+      },
+      {
+        loc: `${baseUrl}/?policy=returns`,
+        lastmod: settingsLastMod,
+        changefreq: 'monthly',
+        priority: '0.5',
+      },
+      {
+        loc: `${baseUrl}/?policy=privacy`,
+        lastmod: settingsLastMod,
+        changefreq: 'monthly',
+        priority: '0.5',
+      },
+      {
+        loc: `${baseUrl}/?policy=terms`,
+        lastmod: settingsLastMod,
+        changefreq: 'monthly',
+        priority: '0.5',
+      },
+    ];
 
-  const activeCategories = db
-    .prepare(`SELECT id, created_at FROM categories ORDER BY sort_order ASC, id ASC LIMIT 50`)
-    .all() as Array<{ id: number; created_at?: string }>;
-  for (const cat of activeCategories) {
-    entries.push({
-      loc: `${baseUrl}/?page=shop&category=${cat.id}`,
-      lastmod: toSitemapDate(cat.created_at),
-      changefreq: 'weekly',
-      priority: '0.75',
-    });
-  }
-
-  const activeProducts = db
-    .prepare(
-      `SELECT id, name, images_json, updated_at
-       FROM products
-       WHERE status = 'active'
-       ORDER BY updated_at DESC, id DESC
-       LIMIT 50000`
-    )
-    .all() as Array<{ id: number; name: string; images_json: string; updated_at?: string }>;
-
-  for (const prod of activeProducts) {
-    let imageLoc: string | undefined;
-    try {
-      const parsed = JSON.parse(prod.images_json || '[]') as unknown;
-      if (Array.isArray(parsed)) {
-        const firstUrl = parsed.find(
-          (item): item is string =>
-            typeof item === 'string' &&
-            item.trim().length > 0 &&
-            !item.trim().toLowerCase().startsWith('data:')
-        );
-        if (firstUrl) {
-          const cleaned = firstUrl.trim();
-          imageLoc = cleaned.startsWith('http://') || cleaned.startsWith('https://')
-            ? cleaned
-            : `${baseUrl}${cleaned.startsWith('/') ? cleaned : `/${cleaned}`}`;
-        }
-      }
-    } catch {
-      // ignore invalid images_json
+    const activeCategories = db
+      .prepare(`SELECT id, created_at FROM categories ORDER BY sort_order ASC, id ASC LIMIT 50`)
+      .all() as Array<{ id: number; created_at?: string }>;
+    for (const cat of activeCategories) {
+      entries.push({
+        loc: `${baseUrl}/?page=shop&category=${cat.id}`,
+        lastmod: toSitemapDate(cat.created_at),
+        changefreq: 'weekly',
+        priority: '0.75',
+      });
     }
 
-    entries.push({
-      loc: `${baseUrl}/?product=${prod.id}`,
-      lastmod: toSitemapDate(prod.updated_at),
-      changefreq: 'daily',
-      priority: '0.85',
-      imageLoc,
-      imageTitle: prod.name,
-    });
+    const activeProducts = db
+      .prepare(
+        `SELECT id, name, images_json, updated_at
+         FROM products
+         WHERE status = 'active'
+         ORDER BY updated_at DESC, id DESC
+         LIMIT 50000`
+      )
+      .all() as Array<{ id: number; name: string; images_json: string; updated_at?: string }>;
+
+    for (const prod of activeProducts) {
+      let imageLoc: string | undefined;
+      try {
+        const parsed = JSON.parse(prod.images_json || '[]') as unknown;
+        if (Array.isArray(parsed)) {
+          const firstUrl = parsed.find(
+            (item): item is string =>
+              typeof item === 'string' &&
+              item.trim().length > 0 &&
+              !item.trim().toLowerCase().startsWith('data:')
+          );
+          if (firstUrl) {
+            const cleaned = firstUrl.trim();
+            imageLoc = cleaned.startsWith('http://') || cleaned.startsWith('https://')
+              ? cleaned
+              : `${baseUrl}${cleaned.startsWith('/') ? cleaned : `/${cleaned}`}`;
+          }
+        }
+      } catch {
+        // ignore invalid images_json
+      }
+
+      entries.push({
+        loc: `${baseUrl}/?product=${prod.id}`,
+        lastmod: toSitemapDate(prod.updated_at),
+        changefreq: 'daily',
+        priority: '0.85',
+        imageLoc,
+        imageTitle: prod.name,
+      });
+    }
+
+    const xmlBody = entries
+      .map((item) => {
+        const imageBlock = item.imageLoc
+          ? `\n    <image:image>\n      <image:loc>${escapeXml(item.imageLoc)}</image:loc>${
+              item.imageTitle ? `\n      <image:title>${escapeXml(item.imageTitle)}</image:title>` : ''
+            }\n    </image:image>`
+          : '';
+        return (
+          `  <url>\n` +
+          `    <loc>${escapeXml(item.loc)}</loc>\n` +
+          `    <lastmod>${escapeXml(item.lastmod)}</lastmod>\n` +
+          `    <changefreq>${item.changefreq}</changefreq>\n` +
+          `    <priority>${item.priority}</priority>${imageBlock}\n` +
+          `  </url>`
+        );
+      })
+      .join('\n');
+
+    const fullXml =
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n` +
+      `        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n` +
+      `${xmlBody}\n` +
+      `</urlset>\n`;
+    cachedSitemap = buildCachedPayload(fullXml);
+    setBoundedCacheEntry(sitemapCache, baseUrl, cachedSitemap, 20);
   }
 
-  const xmlBody = entries
-    .map((item) => {
-      const imageBlock = item.imageLoc
-        ? `\n    <image:image>\n      <image:loc>${escapeXml(item.imageLoc)}</image:loc>${
-            item.imageTitle ? `\n      <image:title>${escapeXml(item.imageTitle)}</image:title>` : ''
-          }\n    </image:image>`
-        : '';
-      return (
-        `  <url>\n` +
-        `    <loc>${escapeXml(item.loc)}</loc>\n` +
-        `    <lastmod>${escapeXml(item.lastmod)}</lastmod>\n` +
-        `    <changefreq>${item.changefreq}</changefreq>\n` +
-        `    <priority>${item.priority}</priority>${imageBlock}\n` +
-        `  </url>`
-      );
-    })
-    .join('\n');
-
-  res
-    .status(200)
-    .set('Cache-Control', 'no-cache, no-store, must-revalidate')
-    .type('application/xml; charset=utf-8')
-    .send(
-      `<?xml version="1.0" encoding="UTF-8"?>\n` +
-        `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n` +
-        `        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n` +
-        `${xmlBody}\n` +
-        `</urlset>\n`
-    );
+  sendCachedPayload(
+    req,
+    res,
+    cachedSitemap,
+    'application/xml; charset=utf-8',
+    'public, max-age=60, stale-while-revalidate=300'
+  );
 });
 
 // ---------- SERVER STARTUP (Vite dev middleware or static dist) ----------
@@ -4625,7 +5036,25 @@ async function startServer(): Promise<void> {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 
-    app.use(express.static(distDir, { index: false }));
+    const cachedIndexPayload = cachedIndexHtml ? buildCachedPayload(cachedIndexHtml) : null;
+
+    app.use(
+      express.static(distDir, {
+        index: false,
+        etag: true,
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (base === 'sw.js' || base === 'manifest.webmanifest' || base === 'index.html') {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+          }
+        },
+      })
+    );
+
     app.get('*', (req, res) => {
       if (!req.path.startsWith('/admin')) {
         res.set('X-Robots-Tag', 'index, follow, max-image-preview:large');
@@ -4641,81 +5070,106 @@ async function startServer(): Promise<void> {
           : 0;
 
       if (pid > 0 && cachedIndexHtml) {
-        const prod = getProductById(pid);
-        if (prod && prod.status !== 'draft') {
-          const baseUrl = resolvePublicBaseUrl(req);
-          const productUrl = `${baseUrl}/?product=${prod.id}`;
-          const titleText = `${prod.name} — SHOPNEXA ROBI HUB`;
-          const descSource = (prod.short_description || prod.full_description || '').replace(/\s+/g, ' ').trim();
-          const descText =
-            descSource.slice(0, 180) ||
-            'Shop curated products and explore the full SHOPNEXA ROBI HUB collection.';
+        const baseUrl = resolvePublicBaseUrl(req);
+        const cacheKey = `${pid}:${baseUrl}`;
+        let cachedSeoPayload = productSeoHtmlCache.get(cacheKey);
+        if (!cachedSeoPayload) {
+          const prod = getProductById(pid);
+          if (prod && prod.status !== 'draft') {
+            const productUrl = `${baseUrl}/?product=${prod.id}`;
+            const titleText = `${prod.name} — SHOPNEXA ROBI HUB`;
+            const descSource = (prod.short_description || prod.full_description || '').replace(/\s+/g, ' ').trim();
+            const descText =
+              descSource.slice(0, 180) ||
+              'Shop curated products and explore the full SHOPNEXA ROBI HUB collection.';
 
-          const firstImage = Array.isArray(prod.images)
-            ? prod.images.find(
-                (img): img is string =>
-                  typeof img === 'string' &&
-                  img.trim().length > 0 &&
-                  !img.trim().toLowerCase().startsWith('data:')
-              )
-            : undefined;
-          let imageUrl = `${baseUrl}/pwa-512x512.png`;
-          if (firstImage) {
-            const trimmed = firstImage.trim();
-            if (/^https?:\/\//i.test(trimmed)) {
-              imageUrl = trimmed;
-            } else if (trimmed.startsWith('/')) {
-              imageUrl = `${baseUrl}${trimmed}`;
+            const firstImage = Array.isArray(prod.images)
+              ? prod.images.find(
+                  (img): img is string =>
+                    typeof img === 'string' &&
+                    img.trim().length > 0 &&
+                    !img.trim().toLowerCase().startsWith('data:')
+                )
+              : undefined;
+            let imageUrl = `${baseUrl}/pwa-512x512.png`;
+            if (firstImage) {
+              const trimmed = firstImage.trim();
+              if (/^https?:\/\//i.test(trimmed)) {
+                imageUrl = trimmed;
+              } else if (trimmed.startsWith('/')) {
+                imageUrl = `${baseUrl}${trimmed}`;
+              }
             }
+
+            const safeTitle = escapeHtmlAttr(titleText);
+            const safeDesc = escapeHtmlAttr(descText);
+            const safeUrl = escapeHtmlAttr(productUrl);
+            const safeImg = escapeHtmlAttr(imageUrl);
+
+            const html = cachedIndexHtml
+              .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${safeTitle}</title>`)
+              .replace(
+                /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+                () => `<link rel="canonical" href="${safeUrl}" />`
+              )
+              .replace(
+                /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+                () => `<meta name="description" content="${safeDesc}" />`
+              )
+              .replace(
+                /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+                () => `<meta property="og:title" content="${safeTitle}" />`
+              )
+              .replace(
+                /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+                () => `<meta property="og:description" content="${safeDesc}" />`
+              )
+              .replace(
+                /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+                () => `<meta property="og:url" content="${safeUrl}" />`
+              )
+              .replace(
+                /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+                () => `<meta property="og:image" content="${safeImg}" />`
+              )
+              .replace(
+                /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+                () => `<meta name="twitter:title" content="${safeTitle}" />`
+              )
+              .replace(
+                /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+                () => `<meta name="twitter:description" content="${safeDesc}" />`
+              )
+              .replace(
+                /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+                () => `<meta name="twitter:image" content="${safeImg}" />`
+              );
+
+            cachedSeoPayload = buildCachedPayload(html);
+            setBoundedCacheEntry(productSeoHtmlCache, cacheKey, cachedSeoPayload, 2000);
           }
-
-          const safeTitle = escapeHtmlAttr(titleText);
-          const safeDesc = escapeHtmlAttr(descText);
-          const safeUrl = escapeHtmlAttr(productUrl);
-          const safeImg = escapeHtmlAttr(imageUrl);
-
-          const html = cachedIndexHtml
-            .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${safeTitle}</title>`)
-            .replace(
-              /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
-              () => `<link rel="canonical" href="${safeUrl}" />`
-            )
-            .replace(
-              /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-              () => `<meta name="description" content="${safeDesc}" />`
-            )
-            .replace(
-              /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
-              () => `<meta property="og:title" content="${safeTitle}" />`
-            )
-            .replace(
-              /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-              () => `<meta property="og:description" content="${safeDesc}" />`
-            )
-            .replace(
-              /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
-              () => `<meta property="og:url" content="${safeUrl}" />`
-            )
-            .replace(
-              /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
-              () => `<meta property="og:image" content="${safeImg}" />`
-            )
-            .replace(
-              /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
-              () => `<meta name="twitter:title" content="${safeTitle}" />`
-            )
-            .replace(
-              /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
-              () => `<meta name="twitter:description" content="${safeDesc}" />`
-            )
-            .replace(
-              /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
-              () => `<meta name="twitter:image" content="${safeImg}" />`
-            );
-
-          res.type('text/html; charset=utf-8').send(html);
+        }
+        if (cachedSeoPayload) {
+          sendCachedPayload(
+            req,
+            res,
+            cachedSeoPayload,
+            'text/html; charset=utf-8',
+            'public, max-age=15, stale-while-revalidate=60'
+          );
           return;
         }
+      }
+
+      if (cachedIndexPayload) {
+        sendCachedPayload(
+          req,
+          res,
+          cachedIndexPayload,
+          'text/html; charset=utf-8',
+          'public, max-age=15, stale-while-revalidate=60'
+        );
+        return;
       }
 
       res.sendFile(indexHtmlPath);
@@ -4749,8 +5203,15 @@ async function startServer(): Promise<void> {
     keepAliveTimer.unref();
   }
 
+  purgeExpiredProducts(true);
+  const expiryTimer = setInterval(() => {
+    purgeExpiredProducts(true);
+  }, 60_000);
+  expiryTimer.unref();
+
   const gracefulShutdown = async () => {
     if (keepAliveTimer) clearInterval(keepAliveTimer);
+    clearInterval(expiryTimer);
     checkpointDatabase('TRUNCATE');
     await syncDatabaseToCloudNow(db, DB_PATH).catch(() => false);
     await closeCloudSync().catch(() => null);

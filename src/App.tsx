@@ -1,20 +1,33 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { StoreProvider, useStore } from './context/StoreContext.tsx';
-import { t, translateSiteDefault, translateApiMessage } from './i18n.ts';
+import { t, tr, translateSiteDefault, translateApiMessage } from './i18n.ts';
 import { Header } from './components/Header.tsx';
 import { HomeView } from './components/HomeView.tsx';
-import { ShopCatalogView } from './components/ShopCatalogView.tsx';
 import { ProductDetailView } from './components/ProductDetailView.tsx';
-import { CheckoutView } from './components/CheckoutView.tsx';
-import { CustomerAccountView } from './components/CustomerAccountView.tsx';
-import { OrderTrackingView } from './components/OrderTrackingView.tsx';
-import { PolicyView } from './components/PolicyView.tsx';
-import { AdminDashboard } from './components/AdminDashboard.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
 import { FloatingTelegramSupport } from './components/FloatingTelegramSupport.tsx';
 import { Footer } from './components/Footer.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { BrandWordmark } from './components/BrandWordmark.tsx';
+
+const ShopCatalogView = React.lazy(() =>
+  import('./components/ShopCatalogView.tsx').then((m) => ({ default: m.ShopCatalogView }))
+);
+const CheckoutView = React.lazy(() =>
+  import('./components/CheckoutView.tsx').then((m) => ({ default: m.CheckoutView }))
+);
+const CustomerAccountView = React.lazy(() =>
+  import('./components/CustomerAccountView.tsx').then((m) => ({ default: m.CustomerAccountView }))
+);
+const OrderTrackingView = React.lazy(() =>
+  import('./components/OrderTrackingView.tsx').then((m) => ({ default: m.OrderTrackingView }))
+);
+const PolicyView = React.lazy(() =>
+  import('./components/PolicyView.tsx').then((m) => ({ default: m.PolicyView }))
+);
+const AdminDashboard = React.lazy(() =>
+  import('./components/AdminDashboard.tsx').then((m) => ({ default: m.AdminDashboard }))
+);
 
 function StorefrontShell() {
   const { loading, route, settings, language, toast, isBuyerAppMode } = useStore();
@@ -25,12 +38,36 @@ function StorefrontShell() {
   }, [language]);
 
   useEffect(() => {
-    document.title = translateSiteDefault(
+    const title = translateSiteDefault(
       settings?.seo_title,
       'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
       'SHOPNEXA ROBI HUB – কেনাকাটার ভবিষ্যৎ',
       language
     );
+    document.title = title;
+
+    const desc = translateSiteDefault(
+      settings?.seo_description,
+      'Shop direct luxury goods and verified international affiliate discoveries on SHOPNEXA ROBI HUB.',
+      'SHOPNEXA ROBI HUB-এ সরাসরি প্রিমিয়াম পণ্য এবং ভেরিফায়েড আন্তর্জাতিক পার্টনার কালেকশন কেনাকাটা করুন।',
+      language
+    );
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) metaDesc.setAttribute('content', desc);
+    const ogDesc = document.querySelector('meta[property="og:description"]');
+    if (ogDesc) ogDesc.setAttribute('content', desc);
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    if (ogTitle) ogTitle.setAttribute('content', title);
+
+    if (settings?.seo_keywords) {
+      let metaKeywords = document.querySelector('meta[name="keywords"]');
+      if (!metaKeywords) {
+        metaKeywords = document.createElement('meta');
+        metaKeywords.setAttribute('name', 'keywords');
+        document.head.appendChild(metaKeywords);
+      }
+      metaKeywords.setAttribute('content', settings.seo_keywords);
+    }
   }, [settings, language]);
 
   if (loading) {
@@ -49,20 +86,28 @@ function StorefrontShell() {
       <Header />
 
       <main className="flex-1 min-w-0">
-        {route.page === 'home' && <HomeView initialSection={route.section} />}
-        {route.page === 'shop' && (
-          <ShopCatalogView
-            initialFilter={route.filter}
-            initialCategoryId={route.categoryId}
-            initialSearch={route.search}
-          />
-        )}
-        {route.page === 'product' && <ProductDetailView productId={route.productId} />}
-        {route.page === 'checkout' && <CheckoutView />}
-        {route.page === 'account' && <CustomerAccountView initialTab={route.tab} />}
-        {route.page === 'track' && <OrderTrackingView initialOrderNumber={route.orderNumber} />}
-        {route.page === 'policy' && <PolicyView policyKey={route.policyKey} />}
-        {route.page === 'admin' && (isBuyerAppMode ? <HomeView /> : <AdminDashboard />)}
+        <Suspense
+          fallback={
+            <div className="min-h-[45vh] flex items-center justify-center text-xs tracking-[0.2em] text-zinc-400">
+              {tr(language, 'Loading...', 'লোড হচ্ছে...')}
+            </div>
+          }
+        >
+          {route.page === 'home' && <HomeView initialSection={route.section} />}
+          {route.page === 'shop' && (
+            <ShopCatalogView
+              initialFilter={route.filter}
+              initialCategoryId={route.categoryId}
+              initialSearch={route.search}
+            />
+          )}
+          {route.page === 'product' && <ProductDetailView productId={route.productId} />}
+          {route.page === 'checkout' && <CheckoutView />}
+          {route.page === 'account' && <CustomerAccountView initialTab={route.tab} />}
+          {route.page === 'track' && <OrderTrackingView initialOrderNumber={route.orderNumber} />}
+          {route.page === 'policy' && <PolicyView policyKey={route.policyKey} />}
+          {route.page === 'admin' && (isBuyerAppMode ? <HomeView /> : <AdminDashboard />)}
+        </Suspense>
       </main>
 
       <Footer />

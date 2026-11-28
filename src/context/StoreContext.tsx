@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import type {
   Category,
   Product,
@@ -76,7 +76,7 @@ interface StoreContextValue {
   canShowCustomerDownload: boolean;
   isBuyerAppMode: boolean;
 
-  refreshStore: () => Promise<void>;
+  refreshStore: (bypassCache?: boolean) => Promise<void>;
   toast: { message: string; type: 'success' | 'error' | 'info' } | null;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -275,12 +275,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const refreshStore = useCallback(async () => {
+  const refreshStore = useCallback(async (bypassCache = false) => {
+    const reqInit: RequestInit = bypassCache ? { cache: 'no-store' } : { cache: 'no-cache' };
+    // Non-blocking exchange rates fetch so slow FX upstream never stalls initial page render
+    fetch('/api/exchange-rates', reqInit)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rateData) => {
+        if (rateData?.rates) setExchangeRates(rateData.rates);
+      })
+      .catch(() => {});
+
     try {
-      const [bootRes, ratesRes] = await Promise.all([
-        fetch('/api/store/bootstrap', { cache: 'no-store' }),
-        fetch('/api/exchange-rates', { cache: 'no-store' }),
-      ]);
+      const bootRes = await fetch('/api/store/bootstrap', reqInit);
       if (bootRes.ok) {
         const data = await bootRes.json();
         setSettings(data.settings);
@@ -289,10 +295,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setPaymentSettings(data.paymentSettings);
         setShippingZones(data.shippingZones);
         setReviews(data.reviews);
-      }
-      if (ratesRes.ok) {
-        const rateData = await ratesRes.json();
-        if (rateData.rates) setExchangeRates(rateData.rates);
       }
     } finally {
       setLoading(false);
@@ -628,57 +630,98 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     settings && (settings.customer_download_buyers_only === false || hasPurchasedProduct)
   );
 
-  return (
-    <StoreContext.Provider
-      value={{
-        loading,
-        settings,
-        categories,
-        products,
-        paymentSettings,
-        shippingZones,
-        reviews,
-        exchangeRates,
-        currency,
-        setCurrency,
-        language,
-        setLanguage,
-        formatPrice,
-        toBaseUsd,
-        route,
-        navigate,
-        authToken,
-        adminToken,
-        user,
-        setCustomerSession,
-        setAdminSession,
-        logoutCustomer,
-        logoutAdmin,
-        cart,
-        cartOpen,
-        setCartOpen,
-        addToCart,
-        updateCartQuantity,
-        removeFromCart,
-        clearCart,
-        wishlistIds,
-        toggleWishlist,
-        notifications,
-        refreshNotifications,
-        lastCompletedOrder,
-        setLastCompletedOrder,
-        hasPurchasedProduct,
-        markBuyerVerified,
-        canShowCustomerDownload,
-        isBuyerAppMode,
-        refreshStore,
-        toast,
-        showToast,
-      }}
-    >
-      {children}
-    </StoreContext.Provider>
+  const contextValue = useMemo<StoreContextValue>(
+    () => ({
+      loading,
+      settings,
+      categories,
+      products,
+      paymentSettings,
+      shippingZones,
+      reviews,
+      exchangeRates,
+      currency,
+      setCurrency,
+      language,
+      setLanguage,
+      formatPrice,
+      toBaseUsd,
+      route,
+      navigate,
+      authToken,
+      adminToken,
+      user,
+      setCustomerSession,
+      setAdminSession,
+      logoutCustomer,
+      logoutAdmin,
+      cart,
+      cartOpen,
+      setCartOpen,
+      addToCart,
+      updateCartQuantity,
+      removeFromCart,
+      clearCart,
+      wishlistIds,
+      toggleWishlist,
+      notifications,
+      refreshNotifications,
+      lastCompletedOrder,
+      setLastCompletedOrder,
+      hasPurchasedProduct,
+      markBuyerVerified,
+      canShowCustomerDownload,
+      isBuyerAppMode,
+      refreshStore,
+      toast,
+      showToast,
+    }),
+    [
+      loading,
+      settings,
+      categories,
+      products,
+      paymentSettings,
+      shippingZones,
+      reviews,
+      exchangeRates,
+      currency,
+      setCurrency,
+      language,
+      setLanguage,
+      formatPrice,
+      toBaseUsd,
+      route,
+      navigate,
+      authToken,
+      adminToken,
+      user,
+      setCustomerSession,
+      setAdminSession,
+      logoutCustomer,
+      logoutAdmin,
+      cart,
+      cartOpen,
+      addToCart,
+      updateCartQuantity,
+      removeFromCart,
+      clearCart,
+      wishlistIds,
+      toggleWishlist,
+      notifications,
+      refreshNotifications,
+      lastCompletedOrder,
+      hasPurchasedProduct,
+      markBuyerVerified,
+      canShowCustomerDownload,
+      isBuyerAppMode,
+      refreshStore,
+      toast,
+      showToast,
+    ]
   );
+
+  return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
 
 export function useStore() {

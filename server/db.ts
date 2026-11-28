@@ -77,6 +77,8 @@ db.pragma('synchronous = NORMAL');
 db.pragma('wal_autocheckpoint = 100');
 db.pragma('cache_size = -32000');
 db.pragma('temp_store = MEMORY');
+db.pragma('busy_timeout = 5000');
+db.pragma('mmap_size = 268435456');
 db.pragma('foreign_keys = ON');
 
 export function checkpointDatabase(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): void {
@@ -248,6 +250,9 @@ export function initDatabase(): void {
 
       rating_avg REAL NOT NULL DEFAULT 0,
       review_count INTEGER NOT NULL DEFAULT 0,
+      validity_value INTEGER NOT NULL DEFAULT 0,
+      validity_unit TEXT NOT NULL DEFAULT 'none',
+      expires_at TEXT DEFAULT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -404,7 +409,7 @@ export function initDatabase(): void {
     CREATE TABLE IF NOT EXISTS order_items (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+      product_id INTEGER DEFAULT NULL REFERENCES products(id) ON DELETE SET NULL,
       product_name TEXT NOT NULL,
       product_image TEXT DEFAULT '',
       sku TEXT DEFAULT '',
@@ -566,6 +571,15 @@ export function initDatabase(): void {
   if (!prodCols.some((c) => c.name === 'request_id')) {
     db.exec(`ALTER TABLE products ADD COLUMN request_id TEXT DEFAULT ''`);
   }
+  if (!prodCols.some((c) => c.name === 'validity_value')) {
+    db.exec(`ALTER TABLE products ADD COLUMN validity_value INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!prodCols.some((c) => c.name === 'validity_unit')) {
+    db.exec(`ALTER TABLE products ADD COLUMN validity_unit TEXT NOT NULL DEFAULT 'none'`);
+  }
+  if (!prodCols.some((c) => c.name === 'expires_at')) {
+    db.exec(`ALTER TABLE products ADD COLUMN expires_at TEXT DEFAULT NULL`);
+  }
 
   // Safely migrate legacy products table where product_code had inline UNIQUE constraint so blank product_code works
   const prodSchemaRow = db
@@ -632,6 +646,9 @@ export function initDatabase(): void {
             return_policy TEXT DEFAULT '',
             rating_avg REAL NOT NULL DEFAULT 0,
             review_count INTEGER NOT NULL DEFAULT 0,
+            validity_value INTEGER NOT NULL DEFAULT 0,
+            validity_unit TEXT NOT NULL DEFAULT 'none',
+            expires_at TEXT DEFAULT NULL,
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             updated_at TEXT NOT NULL DEFAULT (datetime('now')),
             request_id TEXT DEFAULT ''
@@ -643,7 +660,7 @@ export function initDatabase(): void {
             original_price, selling_price, discount_amount, discount_percentage, sale_price, currency, wholesale_price, shipping_cost, tax_rate, tax_info,
             package_contents, number_of_pieces, package_quantity, package_length, package_width, package_height, package_weight, shipping_weight, included_accessories,
             specs_json, size_chart_json, total_stock, low_stock_threshold, total_colors, total_sizes, total_variations,
-            affiliate_url, estimated_delivery, shipping_info, return_policy, rating_avg, review_count, created_at, updated_at, request_id
+            affiliate_url, estimated_delivery, shipping_info, return_policy, rating_avg, review_count, validity_value, validity_unit, expires_at, created_at, updated_at, request_id
           )
           SELECT
             id, COALESCE(product_code, ''), COALESCE(sku, ''), name, brand, manufacturer, product_type, category_id, subcategory,
@@ -652,10 +669,48 @@ export function initDatabase(): void {
             original_price, selling_price, discount_amount, discount_percentage, sale_price, currency, wholesale_price, shipping_cost, tax_rate, tax_info,
             package_contents, number_of_pieces, package_quantity, package_length, package_width, package_height, package_weight, shipping_weight, included_accessories,
             specs_json, size_chart_json, total_stock, low_stock_threshold, total_colors, total_sizes, total_variations,
-            affiliate_url, estimated_delivery, shipping_info, return_policy, rating_avg, review_count, created_at, updated_at, COALESCE(request_id, '')
+            affiliate_url, estimated_delivery, shipping_info, return_policy, rating_avg, review_count, COALESCE(validity_value, 0), COALESCE(validity_unit, 'none'), expires_at, created_at, updated_at, COALESCE(request_id, '')
           FROM products;
           DROP TABLE products;
           ALTER TABLE products_v2 RENAME TO products;
+        `);
+      })();
+    } finally {
+      db.pragma('foreign_keys = ON');
+    }
+  }
+
+  // Safely migrate legacy order_items table so expired/deleted products preserve order history via ON DELETE SET NULL
+  const orderItemSchemaRow = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'order_items'`)
+    .get() as { sql?: string } | undefined;
+  if (orderItemSchemaRow?.sql && /ON\s+DELETE\s+RESTRICT/i.test(orderItemSchemaRow.sql)) {
+    db.pragma('foreign_keys = OFF');
+    try {
+      db.transaction(() => {
+        db.exec(`
+          CREATE TABLE order_items_v2 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+            product_id INTEGER DEFAULT NULL REFERENCES products(id) ON DELETE SET NULL,
+            product_name TEXT NOT NULL,
+            product_image TEXT DEFAULT '',
+            sku TEXT DEFAULT '',
+            color_name TEXT DEFAULT '',
+            size_label TEXT DEFAULT '',
+            model_name TEXT DEFAULT '',
+            quantity INTEGER NOT NULL,
+            unit_price REAL NOT NULL,
+            line_total REAL NOT NULL
+          );
+          INSERT INTO order_items_v2 (
+            id, order_id, product_id, product_name, product_image, sku, color_name, size_label, model_name, quantity, unit_price, line_total
+          )
+          SELECT
+            id, order_id, product_id, product_name, product_image, sku, color_name, size_label, model_name, quantity, unit_price, line_total
+          FROM order_items;
+          DROP TABLE order_items;
+          ALTER TABLE order_items_v2 RENAME TO order_items;
         `);
       })();
     } finally {
@@ -669,6 +724,7 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_products_status_id ON products(status, id DESC);
     CREATE INDEX IF NOT EXISTS idx_products_type_status ON products(product_type, status);
     CREATE INDEX IF NOT EXISTS idx_products_category_status ON products(category_id, status);
+    CREATE INDEX IF NOT EXISTS idx_products_expires_at ON products(expires_at) WHERE expires_at IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_product_colors_pid ON product_colors(product_id);
     CREATE INDEX IF NOT EXISTS idx_product_sizes_pid ON product_sizes(product_id);
     CREATE INDEX IF NOT EXISTS idx_product_variations_pid ON product_variations(product_id);
@@ -1055,8 +1111,52 @@ export function getSiteSettings(): SiteSettings {
   }
 }
 
+const ALLOWED_SITE_SETTING_KEYS: Array<keyof SiteSettings> = [
+  'brand_name',
+  'tagline',
+  'logo_slogan',
+  'logo_url',
+  'hero_title',
+  'hero_subtitle',
+  'hero_cta_text',
+  'hero_image',
+  'promo_banner_text',
+  'promo_banner_enabled',
+  'contact_email',
+  'business_address',
+  'facebook_url',
+  'youtube_url',
+  'telegram_channel_url',
+  'instagram_url',
+  'telegram_support_username',
+  'telegram_support_url',
+  'telegram_support_instructions',
+  'telegram_alerts',
+  'seo_title',
+  'seo_description',
+  'seo_keywords',
+  'about_story',
+  'shipping_policy',
+  'return_policy',
+  'refund_policy',
+  'privacy_policy',
+  'terms_conditions',
+  'affiliate_disclosure',
+  'email_notifications_enabled',
+  'customer_download_buyers_only',
+  'android_apk_url',
+];
+
 export function saveSiteSettings(settings: Partial<SiteSettings>): SiteSettings {
-  const merged = { ...getSiteSettings(), ...settings };
+  const current = getSiteSettings();
+  const sanitizedPatch: Partial<SiteSettings> = {};
+  for (const key of ALLOWED_SITE_SETTING_KEYS) {
+    if (settings[key] !== undefined) {
+      (sanitizedPatch as Record<string, unknown>)[key] = settings[key];
+    }
+  }
+  const merged: SiteSettings = { ...current, ...sanitizedPatch };
+  delete merged.telegram_configured;
   db.prepare(
     `INSERT INTO site_settings (key, value_json, updated_at)
      VALUES ('main', ?, datetime('now'))
@@ -1177,6 +1277,9 @@ function mapProductRow(
     return_policy: row.return_policy,
     rating_avg: row.rating_avg,
     review_count: row.review_count,
+    validity_value: Number(row.validity_value) || 0,
+    validity_unit: row.validity_unit === 'months' || row.validity_unit === 'years' ? row.validity_unit : 'none',
+    expires_at: row.expires_at || null,
     created_at: row.created_at,
     updated_at: row.updated_at,
     colors,

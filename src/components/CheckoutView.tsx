@@ -117,6 +117,7 @@ export function CheckoutView() {
       body: JSON.stringify({
         country: address.country,
         district: address.district,
+        area: address.area,
         subtotal,
       }),
     })
@@ -125,7 +126,7 @@ export function CheckoutView() {
         if (data) setShippingQuote(data);
       })
       .catch(() => {});
-  }, [address.country, address.district, subtotal]);
+  }, [address.country, address.district, address.area, subtotal]);
 
   const isBangladesh = address.country.toLowerCase() === 'bangladesh';
 
@@ -224,7 +225,7 @@ export function CheckoutView() {
 
       setLastCompletedOrder(data.order);
       clearCart();
-      await refreshStore();
+      await refreshStore(true);
       showToast(
         tr(
           language,

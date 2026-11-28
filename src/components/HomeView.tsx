@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search,
   ArrowRight,
@@ -49,20 +49,24 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
     }
   }, [initialSection]);
 
-  const featuredCats = categories.filter((c) => c.is_featured === 1).slice(0, 8);
-  const ownProducts = products.filter((p) => p.product_type === 'own').slice(0, 12);
-  const affiliateProducts = products.filter((p) => p.product_type === 'affiliate').slice(0, 12);
-  const recommendedProducts = products.filter((p) => p.is_recommended).slice(0, 6);
+  const featuredCats = useMemo(() => categories.filter((c) => c.is_featured === 1).slice(0, 8), [categories]);
+  const ownProducts = useMemo(() => products.filter((p) => p.product_type === 'own').slice(0, 12), [products]);
+  const affiliateProducts = useMemo(() => products.filter((p) => p.product_type === 'affiliate').slice(0, 12), [products]);
+  const recommendedProducts = useMemo(() => products.filter((p) => p.is_recommended).slice(0, 6), [products]);
 
-  const tabProducts = products.filter((p) => {
-    if (activeTab === 'all') return true;
-    if (activeTab === 'featured') return p.is_featured;
-    if (activeTab === 'new-arrivals') return p.is_new_arrival;
-    if (activeTab === 'trending') return p.is_trending;
-    if (activeTab === 'best-sellers') return p.is_best_seller;
-    if (activeTab === 'special-offers') return p.is_special_offer || p.discount_percentage > 0;
-    return true;
-  });
+  const tabProducts = useMemo(
+    () =>
+      products.filter((p) => {
+        if (activeTab === 'all') return true;
+        if (activeTab === 'featured') return p.is_featured;
+        if (activeTab === 'new-arrivals') return p.is_new_arrival;
+        if (activeTab === 'trending') return p.is_trending;
+        if (activeTab === 'best-sellers') return p.is_best_seller;
+        if (activeTab === 'special-offers') return p.is_special_offer || p.discount_percentage > 0;
+        return true;
+      }),
+    [products, activeTab]
+  );
 
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -201,7 +205,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
                 settings?.hero_image && !settings.hero_image.includes('hero_shopnexa_luxury_')
                   ? settings.hero_image
                   : '';
-              const displayHeroImg = latestProductImg || customHeroImg;
+              const displayHeroImg = customHeroImg || latestProductImg;
               if (displayHeroImg) {
                 return (
                   <SmartImage

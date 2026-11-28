@@ -75,7 +75,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
     }
     let cancelled = false;
     setLoadingFallback(true);
-    fetch(`/api/products/${productId}`, { cache: 'no-store' })
+    fetch(`/api/products/${productId}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!cancelled) {
