@@ -136,16 +136,16 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6 min-w-0">
             <div className="space-y-3">
-              <p className="text-xs font-semibold tracking-[0.22em] text-[#C9A227]">
+              <p className="text-xs sm:text-sm font-semibold tracking-[0.18em] text-[#E4C76B]">
                 <BrandWordmark text={settings?.brand_name || 'SHOPNEXA ROBI HUB'} /> – {taglineText}
               </p>
-              <p className="text-[11px] font-medium tracking-[0.26em] text-zinc-400">
+              <p className="text-xs font-semibold tracking-[0.24em] text-zinc-200">
                 <BrandWordmark text={sloganText} />
               </p>
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-semibold leading-[1.06] text-balance text-white">
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold leading-[1.08] text-balance text-white">
                 {heroTitleText}
               </h1>
-              <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-xl">
+              <p className="text-sm sm:text-base text-zinc-200 leading-relaxed max-w-xl">
                 <BrandWordmark text={heroSubtitleText} />
               </p>
             </div>
@@ -157,7 +157,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t(language, 'searchPlaceholder')}
-                className="flex-1 min-w-0 bg-transparent px-4 py-3 text-sm text-white placeholder:text-zinc-500 focus:outline-none"
+                className="flex-1 min-w-0 bg-transparent px-4 py-3 text-sm text-white placeholder:text-zinc-400 focus:outline-none"
               />
               <button
                 type="submit"
@@ -223,10 +223,10 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
                     alt="SHOPNEXA ROBI HUB"
                     className="w-20 h-20 rounded-2xl border border-[#C9A227]/40 object-cover mb-4 shadow-xl"
                   />
-                  <p className="font-display text-2xl sm:text-3xl font-semibold text-white tracking-[0.14em]">
+                  <p className="font-sans text-2xl sm:text-3xl font-extrabold text-white tracking-[0.1em]">
                     <BrandWordmark text={settings?.brand_name || 'SHOPNEXA ROBI HUB'} />
                   </p>
-                  <p className="text-xs text-zinc-400 mt-2 max-w-sm">
+                  <p className="text-xs sm:text-sm text-zinc-200 mt-2 max-w-sm leading-relaxed">
                     {tr(
                       language,
                       'Ready for your products — every product you upload appears directly here on your storefront.',
@@ -305,8 +305,8 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
                   </div>
                 )}
                 <div className="p-2.5">
-                  <p className="text-xs font-semibold text-white truncate">{translateCategory(cat.name, language)}</p>
-                  <p className="text-[11px] font-mono tabular-nums text-zinc-400 mt-0.5">
+                  <p className="text-xs sm:text-[13px] font-semibold text-white truncate">{translateCategory(cat.name, language)}</p>
+                  <p className="text-xs font-mono tabular-nums text-zinc-300 mt-0.5">
                     {cat.product_count ?? 0} {tr(language, 'items', 'টি পণ্য')}
                   </p>
                 </div>
@@ -358,7 +358,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
             <p className="text-sm sm:text-base font-semibold text-white">
               {tr(language, 'No products uploaded yet', 'এখনো কোনো পণ্য আপলোড করা হয়নি')}
             </p>
-            <p className="text-xs text-zinc-400 max-w-xl mx-auto">
+            <p className="text-sm text-zinc-200 max-w-xl mx-auto leading-relaxed">
               {tr(
                 language,
                 'This store is ready for your own inventory. Upload a product from the Administrator Dashboard and it will appear here immediately.',
@@ -367,7 +367,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
             {(tabProducts.length > 0 ? tabProducts : products).slice(0, 12).map((prod) => (
               <ProductCard key={prod.id} product={prod} />
             ))}
@@ -380,13 +380,13 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 border-b border-zinc-800">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
-              <p className="text-xs font-semibold tracking-[0.18em] text-[#C9A227]">
+              <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
                 {tr(language, 'DIRECT FULFILLMENT', 'সরাসরি নিজস্ব ডেলিভারি')}
               </p>
-              <h2 className="font-display text-3xl sm:text-4xl font-semibold text-white mt-1">
+              <h2 className="font-display text-3xl sm:text-4xl font-bold text-white mt-1">
                 {t(language, 'ownProducts')}
               </h2>
-              <p className="text-sm text-zinc-400 mt-1">
+              <p className="text-sm text-zinc-200 mt-1.5 leading-relaxed">
                 <BrandWordmark
                   text={tr(
                     language,
@@ -406,7 +406,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
           </div>
 
           {ownProducts.length === 0 ? (
-            <div className="border border-zinc-800 bg-zinc-900 p-6 text-center text-xs text-zinc-400">
+            <div className="border border-zinc-800 bg-zinc-900 p-6 text-center text-xs sm:text-sm text-zinc-200">
               {tr(
                 language,
                 'Your uploaded direct-checkout products will appear here automatically.',
@@ -414,7 +414,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
               {ownProducts.map((prod) => (
                 <ProductCard key={prod.id} product={prod} />
               ))}
@@ -428,13 +428,13 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 border-b border-zinc-800">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
-              <p className="text-xs font-semibold tracking-[0.18em] text-[#C9A227]">
+              <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
                 {tr(language, 'GLOBAL PARTNER FINDS', 'গ্লোবাল পার্টনার কালেকশন')}
               </p>
-              <h2 className="font-display text-3xl sm:text-4xl font-semibold text-white mt-1">
+              <h2 className="font-display text-3xl sm:text-4xl font-bold text-white mt-1">
                 {t(language, 'affiliateProducts')}
               </h2>
-              <p className="text-sm text-zinc-400 mt-1">
+              <p className="text-sm text-zinc-200 mt-1.5 leading-relaxed">
                 {tr(
                   language,
                   'Curated global partner products — click Buy Now to complete your purchase securely.',
@@ -451,7 +451,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
             {affiliateProducts.map((prod) => (
               <ProductCard key={prod.id} product={prod} />
             ))}
@@ -475,7 +475,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-14">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 mb-14">
               {recommendedProducts.map((prod) => (
                 <ProductCard key={prod.id} product={prod} />
               ))}
@@ -485,11 +485,11 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 pt-10 border-t border-zinc-800">
           <div className="space-y-2">
-            <Globe className="w-5 h-5 text-[#C9A227]" />
-            <h3 className="text-sm font-semibold text-white">
+            <Globe className="w-5 h-5 text-[#E4C76B]" />
+            <h3 className="text-sm sm:text-[15px] font-semibold text-white">
               {tr(language, 'Worldwide & Bangladesh Delivery', 'সারা বাংলাদেশ ও বিশ্বে ডেলিভারি')}
             </h3>
-            <p className="text-xs text-zinc-400 leading-relaxed">
+            <p className="text-xs sm:text-[13px] text-zinc-200 leading-relaxed">
               {tr(
                 language,
                 'Dynamic division, district, upazila, thana, post office & village support across Bangladesh plus global express shipping.',
@@ -498,11 +498,11 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
             </p>
           </div>
           <div className="space-y-2">
-            <ShieldCheck className="w-5 h-5 text-[#C9A227]" />
-            <h3 className="text-sm font-semibold text-white">
+            <ShieldCheck className="w-5 h-5 text-[#E4C76B]" />
+            <h3 className="text-sm sm:text-[15px] font-semibold text-white">
               {tr(language, 'Verified Payment Options', 'নিরাপদ ও যাচাইকৃত পেমেন্ট')}
             </h3>
-            <p className="text-xs text-zinc-400 leading-relaxed">
+            <p className="text-xs sm:text-[13px] text-zinc-200 leading-relaxed">
               {tr(
                 language,
                 'Authorized bKash, Nagad, and Cash on Delivery for Bangladesh orders. Zero PIN or OTP collection.',
@@ -511,11 +511,11 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
             </p>
           </div>
           <div className="space-y-2">
-            <Truck className="w-5 h-5 text-[#C9A227]" />
-            <h3 className="text-sm font-semibold text-white">
+            <Truck className="w-5 h-5 text-[#E4C76B]" />
+            <h3 className="text-sm sm:text-[15px] font-semibold text-white">
               {tr(language, 'Real-Time Stock & Tracking', 'রিয়েল-টাইম স্টক ও অর্ডার ট্র্যাকিং')}
             </h3>
-            <p className="text-xs text-zinc-400 leading-relaxed">
+            <p className="text-xs sm:text-[13px] text-zinc-200 leading-relaxed">
               {tr(
                 language,
                 'Exact color, size, and model stock validation with instant order tracking and printable invoices.',
@@ -524,11 +524,11 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
             </p>
           </div>
           <div className="space-y-2">
-            <Headphones className="w-5 h-5 text-[#C9A227]" />
-            <h3 className="text-sm font-semibold text-white">
+            <Headphones className="w-5 h-5 text-[#E4C76B]" />
+            <h3 className="text-sm sm:text-[15px] font-semibold text-white">
               {tr(language, 'Direct Telegram Support', 'সরাসরি টেলিগ্রাম সাপোর্ট')}
             </h3>
-            <p className="text-xs text-zinc-400 leading-relaxed">
+            <p className="text-xs sm:text-[13px] text-zinc-200 leading-relaxed">
               {tr(
                 language,
                 `Connect directly with ${settings?.telegram_support_username || '@ShoponexaMarketplaceSuport'} anytime.`,
@@ -543,10 +543,10 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 border-b border-zinc-800">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-[#C9A227]">
+            <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
               {tr(language, 'AUTHENTIC FEEDBACK', 'ক্রেতাদের প্রকৃত মতামত')}
             </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-semibold text-white mt-1">
+            <h2 className="font-display text-3xl sm:text-4xl font-bold text-white mt-1">
               {t(language, 'customerReviews')}
             </h2>
           </div>
@@ -554,11 +554,11 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
 
         {reviews.filter((r) => r.rating > 0).length === 0 ? (
           <div className="border border-zinc-800 bg-zinc-900 p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-white">
+            <div className="space-y-1.5">
+              <p className="text-sm sm:text-base font-semibold text-white">
                 {tr(language, 'No customer reviews submitted yet', 'এখনো কোনো ক্রেতার রিভিউ জমা পড়েনি')}
               </p>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs sm:text-[13px] text-zinc-200 leading-relaxed">
                 <BrandWordmark
                   text={tr(
                     language,
@@ -601,9 +601,9 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
                     )}
                   </div>
                   {rev.title && <h3 className="text-sm font-semibold text-white">{rev.title}</h3>}
-                  <p className="text-xs text-zinc-300 leading-relaxed">{rev.comment}</p>
-                  <div className="pt-2 border-t border-zinc-800 text-xs text-zinc-500 flex justify-between">
-                    <span className="font-medium text-zinc-200">{rev.author_name}</span>
+                  <p className="text-xs sm:text-[13px] text-zinc-200 leading-relaxed">{rev.comment}</p>
+                  <div className="pt-2 border-t border-zinc-800 text-xs text-zinc-300 flex justify-between">
+                    <span className="font-semibold text-white">{rev.author_name}</span>
                     {rev.product_name && <span className="truncate max-w-[140px]">{rev.product_name}</span>}
                   </div>
                 </div>
@@ -617,13 +617,13 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
           {/* Official Social Media Buttons */}
           <div className="space-y-4">
-            <p className="text-xs font-semibold tracking-[0.18em] text-[#C9A227]">
+            <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
               <BrandWordmark text={tr(language, 'CONNECT WITH SHOPNEXA ROBI HUB', 'SHOPNEXA ROBI HUB-এর সাথে যুক্ত থাকুন')} />
             </p>
-            <h2 className="font-display text-3xl font-semibold text-white">
+            <h2 className="font-display text-3xl font-bold text-white">
               {tr(language, 'Follow Our Official Global Channels', 'আমাদের অফিসিয়াল চ্যানেলগুলো ফলো করুন')}
             </h2>
-            <p className="text-sm text-zinc-400">
+            <p className="text-sm text-zinc-200 leading-relaxed">
               {tr(
                 language,
                 'Stay updated on new vault drops, product reviews, and direct customer support.',
@@ -681,10 +681,10 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
 
           {/* Newsletter Subscription */}
           <div className="bg-zinc-900 border border-zinc-800 p-6 sm:p-8 space-y-4">
-            <h3 className="font-display text-2xl font-semibold text-white">
-              {t(language, 'newsletterTitle')}
+            <h3 className="font-display text-2xl font-bold text-white">
+              <BrandWordmark text={t(language, 'newsletterTitle')} />
             </h3>
-            <p className="text-xs text-zinc-400">{t(language, 'newsletterSubtitle')}</p>
+            <p className="text-xs sm:text-[13px] text-zinc-200 leading-relaxed">{t(language, 'newsletterSubtitle')}</p>
             <form onSubmit={handleNewsletter} className="flex flex-col sm:flex-row gap-2">
               <input
                 type="email"
@@ -692,7 +692,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
                 value={newsletterEmail}
                 onChange={(e) => setNewsletterEmail(e.target.value)}
                 placeholder={tr(language, 'Enter your email address', 'আপনার ইমেইল ঠিকানা লিখুন')}
-                className="flex-1 bg-zinc-950 border border-zinc-700 px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
+                className="flex-1 bg-zinc-950 border border-zinc-700 px-4 py-2.5 text-sm text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none"
               />
               <button
                 type="submit"

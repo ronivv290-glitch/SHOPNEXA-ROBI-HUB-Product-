@@ -1060,7 +1060,7 @@ export function AdminProductEditor({
       if (!cleanAff || !/^https?:\/\/.+/i.test(cleanAff)) {
         reportError(
           'affiliate_url',
-          tr(language, 'Valid Affiliate Partner URL is required.', 'অ্যাফিলিয়েট পণ্যের জন্য সঠিক আলিএক্সপ্রেস / পার্টনার লিংক প্রয়োজন।'),
+          tr(language, 'Valid Trusted Partner URL is required.', 'বিশ্বস্ত পার্টনার পণ্যের জন্য সঠিক পার্টনার লিংক প্রয়োজন।'),
           tr(language, 'Enter a full URL starting with https://.', 'সঠিক সম্পূর্ণ ওয়েব লিংক দিন।')
         );
         return;

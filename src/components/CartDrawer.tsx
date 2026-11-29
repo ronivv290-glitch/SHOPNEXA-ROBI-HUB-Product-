@@ -122,13 +122,13 @@ export function CartDrawer() {
                         type="button"
                         onClick={() => removeFromCart(item.id)}
                         aria-label={tr(language, 'Remove item', 'আইটেম সরান')}
-                        className="text-zinc-500 hover:text-red-400 shrink-0"
+                        className="text-zinc-300 hover:text-red-400 shrink-0"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
 
-                    <div className="mt-1 text-xs text-zinc-400 space-x-2">
+                    <div className="mt-1 text-xs text-zinc-200 space-x-2">
                       {item.selected_color && (
                         <span>{tr(language, 'Color', 'রঙ')}: {item.selected_color.name}</span>
                       )}
@@ -173,13 +173,13 @@ export function CartDrawer() {
           <div className="p-6 bg-zinc-900 border-t border-zinc-800 space-y-4">
             <form onSubmit={handleApplyCoupon} className="flex gap-2">
               <div className="relative flex-1">
-                <Tag className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Tag className="w-3.5 h-3.5 text-zinc-300 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
                   placeholder={tr(language, 'Promo / Coupon code', 'প্রোমো / কুপন কোড')}
-                  className="w-full bg-zinc-950 border border-zinc-700 text-white placeholder:text-zinc-500 pl-8 pr-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                  className="w-full bg-zinc-950 border border-zinc-700 text-white placeholder:text-zinc-400 pl-8 pr-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
                 />
               </div>
               <button
@@ -211,7 +211,7 @@ export function CartDrawer() {
                 <span>{tr(language, 'Estimated Total', 'আনুমানিক মোট')}</span>
                 <span className="font-mono tabular-nums text-[#E4C76B]">{formatPrice(estimatedTotal)}</span>
               </div>
-              <p className="text-[11px] text-zinc-400">
+              <p className="text-xs text-zinc-200">
                 {tr(language, 'Shipping calculated by country & district at checkout.', 'চেকআউটে দেশ ও জেলা অনুযায়ী ডেলিভারি চার্জ যুক্ত হবে।')}
               </p>
             </div>

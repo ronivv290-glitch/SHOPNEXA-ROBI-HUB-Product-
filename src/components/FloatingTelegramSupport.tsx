@@ -26,18 +26,18 @@ export function FloatingTelegramSupport() {
               <p className="text-xs font-semibold text-[#E4C76B]">
                 <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB Customer Support', 'SHOPNEXA ROBI HUB কাস্টমার সাপোর্ট')} />
               </p>
-              <p className="text-xs font-mono text-zinc-400 mt-0.5">{supportUser}</p>
+              <p className="text-xs font-mono text-zinc-200 mt-0.5">{supportUser}</p>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
               aria-label={tr(language, 'Close support card', 'সাপোর্ট কার্ড বন্ধ করুন')}
-              className="text-zinc-400 hover:text-white"
+              className="text-zinc-300 hover:text-white"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <p className="text-xs text-zinc-300 leading-relaxed">{instructions}</p>
+          <p className="text-xs text-zinc-200 leading-relaxed">{instructions}</p>
           <a
             href={supportUrl}
             target="_blank"

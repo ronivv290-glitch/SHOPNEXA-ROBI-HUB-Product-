@@ -101,13 +101,13 @@ export function ShopCatalogView({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 text-zinc-100">
       <div className="border-b border-zinc-800 pb-6 mb-8 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold tracking-[0.18em] text-[#C9A227]">
+          <p className="text-xs sm:text-sm font-semibold tracking-[0.18em] text-[#E4C76B]">
             <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB CATALOG', 'SHOPNEXA ROBI HUB পণ্যের ক্যাটালগ')} />
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white mt-1">
+          <h1 className="font-display text-3xl sm:text-4xl font-bold text-white mt-1">
             {activeCategoryName}
           </h1>
-          <p className="text-xs text-zinc-400 mt-1 font-mono tabular-nums">
+          <p className="text-xs sm:text-[13px] text-zinc-200 mt-1 font-mono tabular-nums">
             {filtered.length === 0
               ? tr(language, 'Showing 0 products', '০টি পণ্য পাওয়া গেছে')
               : tr(
@@ -120,13 +120,13 @@ export function ShopCatalogView({
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
-            <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-zinc-300 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={tr(language, 'Filter by keyword, brand, SKU...', 'নাম, ব্র্যান্ড বা পণ্য কোড দিয়ে খুঁজুন...')}
-              className="bg-zinc-900 border border-zinc-700 text-white placeholder:text-zinc-500 pl-9 pr-3 py-2 text-xs w-60 focus:border-[#C9A227] focus:outline-none"
+              className="bg-zinc-900 border border-zinc-700 text-white placeholder:text-zinc-400 pl-9 pr-3 py-2 text-xs w-60 focus:border-[#C9A227] focus:outline-none"
             />
           </div>
 
@@ -204,16 +204,16 @@ export function ShopCatalogView({
 
       {filtered.length === 0 ? (
         <div className="border border-zinc-800 bg-zinc-900 p-12 text-center space-y-3">
-          <p className="text-sm font-semibold text-white">
+          <p className="text-sm sm:text-base font-semibold text-white">
             {tr(language, 'No matching products found', 'কোনো মিল থাকা পণ্য পাওয়া যায়নি')}
           </p>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs sm:text-sm text-zinc-200">
             {tr(language, 'Try clearing your search query or switching to All Categories.', 'সার্চ বক্স খালি করুন বা সকল ক্যাটাগরি নির্বাচন করুন।')}
           </p>
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
             {paginated.map((prod) => (
               <ProductCard key={prod.id} product={prod} />
             ))}

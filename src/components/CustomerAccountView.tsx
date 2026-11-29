@@ -59,6 +59,7 @@ const EMPTY_SAVED_ADDR: Partial<CustomerAddress> = {
 export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: string }) {
   const {
     language,
+    detectedCountry,
     user,
     authToken,
     setCustomerSession,
@@ -72,6 +73,10 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
     showToast,
     markBuyerVerified,
   } = useStore();
+
+  const defaultCountry = DELIVERY_COUNTRIES.some((c) => c.value === detectedCountry)
+    ? detectedCountry
+    : 'International';
 
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot' | 'reset'>('login');
   const [name, setName] = useState('');
@@ -90,7 +95,12 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
 
-  const [newAddr, setNewAddr] = useState<Partial<CustomerAddress>>({ ...EMPTY_SAVED_ADDR });
+  const [newAddr, setNewAddr] = useState<Partial<CustomerAddress>>({
+    ...EMPTY_SAVED_ADDR,
+    country: defaultCountry,
+    division: defaultCountry === 'Bangladesh' ? 'Rangpur' : '',
+    district: defaultCountry === 'Bangladesh' ? 'Rangpur' : '',
+  });
 
   useEffect(() => {
     setTab(initialTab);
@@ -289,9 +299,9 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
   };
 
   const wishlistProducts = products.filter((p) => wishlistIds.includes(p.id));
-  const isNewAddrBD = (newAddr.country || 'Bangladesh').toLowerCase() === 'bangladesh';
+  const isNewAddrBD = (newAddr.country || defaultCountry).toLowerCase() === 'bangladesh';
   const addrInputCls =
-    'bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none';
+    'bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none';
 
   if (!user || !authToken) {
     return (
@@ -301,7 +311,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
             <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
               {tr(language, 'CUSTOMER PORTAL', 'ক্রেতা পোর্টাল')}
             </p>
-            <h1 className="font-display text-3xl font-semibold text-white mt-1">
+            <h1 className="font-display text-3xl font-bold text-white mt-1">
               {authMode === 'login' && (
                 <BrandWordmark text={tr(language, 'Sign In to SHOPNEXA ROBI HUB', 'অ্যাকাউন্টে লগইন করুন')} />
               )}
@@ -422,11 +432,11 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
         </div>
 
         {wishlistProducts.length > 0 && (
-          <div className="border border-zinc-800 bg-zinc-900 p-6 space-y-4">
+          <div className="border border-zinc-800 bg-zinc-900 p-4 sm:p-6 space-y-4">
             <h2 className="text-sm font-semibold text-white">
               {tr(language, 'Saved Wishlist', 'পছন্দের তালিকা')} ({wishlistProducts.length})
             </h2>
-            <div className="grid grid-cols-1 gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
               {wishlistProducts.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}
@@ -536,7 +546,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                       value={profileAvatar}
                       onChange={(e) => setProfileAvatar(e.target.value)}
                       placeholder={tr(language, 'Image URL or upload', 'ছবির লিংক বা আপলোড করুন')}
-                      className="flex-1 bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
+                      className="flex-1 bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none"
                     />
                     <label className="px-3 py-2 bg-zinc-950 border border-zinc-700 text-white cursor-pointer flex items-center gap-1 hover:border-[#C9A227]">
                       <Upload className="w-3.5 h-3.5" />
@@ -594,7 +604,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     <p className="font-semibold text-[#E4C76B] tracking-wider">
                       {tr(language, 'BUYER APP DOWNLOAD', 'ক্রেতা অ্যাপ ডাউনলোড')}
                     </p>
-                    <p className="text-zinc-400 mt-0.5">
+                    <p className="text-zinc-200 mt-0.5">
                       {tr(
                         language,
                         'Available for verified buyers — browse products and track your orders directly.',
@@ -676,7 +686,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                         <button
                           type="button"
                           onClick={() => addr.id && void handleDeleteAddress(addr.id)}
-                          className="text-zinc-500 hover:text-red-400"
+                          className="text-zinc-300 hover:text-red-400"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -696,7 +706,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     {tr(language, 'Add New Detailed Address', 'নতুন বিস্তারিত ঠিকানা যোগ করুন')}
                   </h3>
                   <select
-                    value={newAddr.country || 'Bangladesh'}
+                    value={newAddr.country || defaultCountry}
                     onChange={(e) => setNewAddr({ ...newAddr, country: e.target.value })}
                     className="border border-[#C9A227]/40 px-3 py-1.5 bg-zinc-950 text-white font-semibold focus:outline-none focus:border-[#C9A227]"
                   >
@@ -930,7 +940,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   {tr(language, 'Your wishlist is empty.', 'আপনার পছন্দের তালিকায় এখনো কোনো পণ্য নেই।')}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
                   {wishlistProducts.map((p) => (
                     <ProductCard key={p.id} product={p} />
                   ))}
@@ -970,9 +980,9 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   >
                     <div className="flex justify-between font-semibold text-white">
                       <span>{translateApiMessage(n.title, language)}</span>
-                      <span className="text-zinc-500 font-mono">{n.created_at.slice(0, 10)}</span>
+                      <span className="text-zinc-300 font-mono">{n.created_at.slice(0, 10)}</span>
                     </div>
-                    <p className="text-zinc-400 mt-1">{translateApiMessage(n.message, language)}</p>
+                    <p className="text-zinc-300 mt-1">{translateApiMessage(n.message, language)}</p>
                   </div>
                 ))
               )}

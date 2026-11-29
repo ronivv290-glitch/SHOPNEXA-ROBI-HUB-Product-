@@ -59,6 +59,7 @@ import {
   encryptSmtpSecret,
   decryptSmtpSecret,
 } from './server/mailer.ts';
+import { resolveLocaleFromCountryCode, parseAcceptLanguageHeader } from './src/localeDetection.ts';
 import { sendTelegramAlert, isTelegramConfigured } from './server/telegram.ts';
 import { isGatewayEnvConfigured, verifyGatewayTransaction } from './server/payments.ts';
 import type { OrderStatus, PaymentMethod, PaymentStatus } from './src/types.ts';
@@ -69,7 +70,13 @@ if (getCloudStatus().configured && !getCloudStatus().restoredOnBoot) {
 }
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
+const PORT =
+  process.env.NODE_ENV !== 'production' &&
+  process.env.PORT &&
+  process.env.NGINX_PORT &&
+  process.env.PORT === process.env.NGINX_PORT
+    ? Number(process.env.DEFAULT_APP_PORT) || 3000
+    : Number(process.env.PORT) || 3000;
 
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '20mb' }));
@@ -335,6 +342,8 @@ let cachedRates: { base: string; rates: Record<string, number>; fetchedAt: numbe
     EUR: 0.92,
     GBP: 0.79,
     AED: 3.67,
+    SAR: 3.75,
+    MYR: 4.45,
     SGD: 1.34,
     CAD: 1.39,
     AUD: 1.52,
@@ -366,6 +375,8 @@ function triggerExchangeRatesRefresh(): void {
             EUR: Number((data.rates.EUR || 0.92).toFixed(4)),
             GBP: Number((data.rates.GBP || 0.79).toFixed(4)),
             AED: Number((data.rates.AED || 3.67).toFixed(4)),
+            SAR: Number((data.rates.SAR || 3.75).toFixed(4)),
+            MYR: Number((data.rates.MYR || 4.45).toFixed(4)),
             SGD: Number((data.rates.SGD || 1.34).toFixed(4)),
             CAD: Number((data.rates.CAD || 1.39).toFixed(4)),
             AUD: Number((data.rates.AUD || 1.52).toFixed(4)),
@@ -384,6 +395,43 @@ function triggerExchangeRatesRefresh(): void {
       exchangeRatesRefreshPromise = null;
     });
 }
+
+app.get('/api/visitor/locale', (req, res) => {
+  const headerKeys = [
+    'cf-ipcountry',
+    'x-appengine-country',
+    'x-vercel-ip-country',
+    'cloudfront-viewer-country',
+    'x-country-code',
+    'x-geo-country',
+  ] as const;
+
+  let detectedHeaderCountry = '';
+  for (const key of headerKeys) {
+    const raw = req.headers[key];
+    const val = Array.isArray(raw) ? raw[0] : raw;
+    const clean = (val || '').trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(clean) && clean !== 'XX' && clean !== 'ZZ' && clean !== 'T1') {
+      detectedHeaderCountry = clean;
+      break;
+    }
+  }
+
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  if (detectedHeaderCountry) {
+    const profile = resolveLocaleFromCountryCode(detectedHeaderCountry);
+    res.json({ ...profile, source: 'geo-header' });
+    return;
+  }
+
+  const acceptLangRaw = req.headers['accept-language'];
+  const acceptLang = Array.isArray(acceptLangRaw) ? acceptLangRaw[0] : acceptLangRaw;
+  const parsed = parseAcceptLanguageHeader(acceptLang);
+  res.json({
+    ...parsed.profile,
+    source: parsed.detected ? 'accept-language' : 'default',
+  });
+});
 
 app.get('/api/exchange-rates', (req, res) => {
   triggerExchangeRatesRefresh();
@@ -2212,7 +2260,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
           throw new Error(`Product #${reqItem.product_id} does not exist.`);
         }
         if (prod.product_type !== 'own') {
-          throw new Error(`${prod.name} is an affiliate partner product and cannot be ordered via SHOPNEXA ROBI HUB checkout.`);
+          throw new Error(`${prod.name} is a trusted partner product and cannot be ordered via SHOPNEXA ROBI HUB checkout.`);
         }
         const qty = Math.max(1, Number(reqItem.quantity || 1));
 

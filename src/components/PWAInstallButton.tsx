@@ -99,13 +99,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   className="w-14 h-14 rounded-2xl border border-[#C9A227]/40 shadow-lg shrink-0 object-cover"
                 />
                 <div>
-                  <p className="text-[11px] font-semibold tracking-[0.18em] text-[#C9A227]">
+                  <p className="text-[11px] font-semibold tracking-[0.18em] text-[#E4C76B]">
                     <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB APP', 'SHOPNEXA ROBI HUB অ্যাপ')} />
                   </p>
-                  <h3 id="pwa-install-title" className="font-display text-2xl font-semibold text-white leading-tight">
+                  <h3 id="pwa-install-title" className="font-display text-2xl font-bold text-white leading-tight">
                     {tr(language, 'Save to Home Screen', 'হোম স্ক্রিনে অ্যাপ সেভ করুন')}
                   </h3>
-                  <p className="text-xs text-zinc-400 mt-0.5">
+                  <p className="text-xs text-zinc-200 mt-0.5">
                     {tr(language, 'Fast mobile shopping, offline support & instant launch', 'দ্রুত মোবাইল শপিং, অফলাইন সাপোর্ট এবং ইনস্ট্যান্ট লঞ্চ')}
                   </p>
                 </div>
@@ -146,7 +146,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     type="button"
                     onClick={() => setActiveTab(item.id)}
                     className={`flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      active ? 'bg-[#C9A227] text-black' : 'text-zinc-400 hover:text-white'
+                      active ? 'bg-[#C9A227] text-black' : 'text-zinc-300 hover:text-white'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -174,7 +174,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   <div className="border border-[#C9A227]/30 bg-zinc-900 p-3.5 flex flex-wrap items-center justify-between gap-3">
                     <div className="text-xs">
                       <p className="font-semibold text-[#E4C76B]">{tr(language, 'Android APK Package Available', 'অ্যান্ড্রয়েড অ্যাপ ফাইল পাওয়া যাচ্ছে')}</p>
-                      <p className="text-zinc-400 mt-0.5">{tr(language, 'Download the standalone Android installer directly.', 'সরাসরি অ্যান্ড্রয়েড ইনস্টলার ডাউনলোড করুন।')}</p>
+                      <p className="text-zinc-200 mt-0.5">{tr(language, 'Download the standalone Android installer directly.', 'সরাসরি অ্যান্ড্রয়েড ইনস্টলার ডাউনলোড করুন।')}</p>
                     </div>
                     <a
                       href={apkUrl}
@@ -186,7 +186,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     </a>
                   </div>
                 ) : (
-                  <p className="text-[11px] text-zinc-400 border-t border-zinc-800 pt-3">
+                  <p className="text-xs text-zinc-200 border-t border-zinc-800 pt-3 leading-relaxed">
                     <BrandWordmark
                       text={tr(
                         language,

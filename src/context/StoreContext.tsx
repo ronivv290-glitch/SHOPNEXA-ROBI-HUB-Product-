@@ -13,6 +13,7 @@ import type {
 } from '../types.ts';
 import type { LanguageCode } from '../i18n.ts';
 import { formatCurrency, convertCurrency, tr } from '../i18n.ts';
+import { detectClientLocale, SUPPORTED_CURRENCY_CODES, type VisitorLocaleProfile } from '../localeDetection.ts';
 
 export type ActiveRoute =
   | { page: 'home'; section?: string }
@@ -37,6 +38,7 @@ interface StoreContextValue {
   setCurrency: (c: string) => void;
   language: LanguageCode;
   setLanguage: (l: LanguageCode) => void;
+  detectedCountry: string;
   formatPrice: (amount: number, fromCurrency?: string) => string;
   toBaseUsd: (amount: number, fromCurrency?: string) => number;
 
@@ -137,39 +139,54 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     EUR: 0.92,
     GBP: 0.79,
     AED: 3.67,
+    SAR: 3.75,
+    MYR: 4.45,
     SGD: 1.34,
     CAD: 1.39,
     AUD: 1.52,
     INR: 84.4,
   });
 
+  const initialLocale = useMemo<VisitorLocaleProfile>(() => detectClientLocale(), []);
+  const [detectedCountry, setDetectedCountry] = useState<string>(() => initialLocale.countryName);
+
   const [currency, setCurrencyState] = useState<string>(() => {
     try {
-      return localStorage.getItem('shopnexa_currency') || 'USD';
+      const manual = localStorage.getItem('shopnexa_currency_manual') === '1';
+      const saved = (localStorage.getItem('shopnexa_currency') || '').toUpperCase();
+      if (manual && SUPPORTED_CURRENCY_CODES.has(saved)) return saved;
     } catch {
-      return 'USD';
+      // ignore
     }
+    return initialLocale.currency;
   });
   const setCurrency = useCallback((next: string) => {
-    setCurrencyState(next);
+    const normalized = (next || 'USD').toUpperCase();
+    setCurrencyState(normalized);
     try {
-      localStorage.setItem('shopnexa_currency', next);
+      localStorage.setItem('shopnexa_currency', normalized);
+      localStorage.setItem('shopnexa_currency_manual', '1');
     } catch {
       // ignore
     }
   }, []);
   const [language, setLanguageState] = useState<LanguageCode>(() => {
     try {
+      const manual = localStorage.getItem('shopnexa_language_manual') === '1';
       const saved = localStorage.getItem('shopnexa_language') as LanguageCode | null;
-      return saved === 'en' || saved === 'bn' || saved === 'ar' || saved === 'es' ? saved : 'en';
+      if (manual && (saved === 'en' || saved === 'bn' || saved === 'ar' || saved === 'es')) {
+        return saved;
+      }
     } catch {
-      return 'en';
+      // ignore
     }
+    return initialLocale.language;
   });
   const setLanguage = useCallback((next: LanguageCode) => {
     setLanguageState(next);
     try {
       localStorage.setItem('shopnexa_language', next);
+      localStorage.setItem('shopnexa_language_manual', '1');
     } catch {
       // ignore
     }
@@ -303,6 +320,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     void refreshStore();
+    fetch('/api/visitor/locale', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((loc: (VisitorLocaleProfile & { source?: string }) | null) => {
+        if (!loc || loc.source !== 'geo-header') return;
+        if (loc.countryName) {
+          setDetectedCountry(loc.countryName);
+        }
+        try {
+          if (localStorage.getItem('shopnexa_currency_manual') !== '1' && SUPPORTED_CURRENCY_CODES.has(loc.currency)) {
+            setCurrencyState(loc.currency);
+          }
+          if (
+            localStorage.getItem('shopnexa_language_manual') !== '1' &&
+            (loc.language === 'en' || loc.language === 'bn' || loc.language === 'ar' || loc.language === 'es')
+          ) {
+            setLanguageState(loc.language);
+          }
+        } catch {
+          if (SUPPORTED_CURRENCY_CODES.has(loc.currency)) setCurrencyState(loc.currency);
+          setLanguageState(loc.language);
+        }
+      })
+      .catch(() => {});
     fetch('/api/admin/auth/session', { credentials: 'include', cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -644,6 +684,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setCurrency,
       language,
       setLanguage,
+      detectedCountry,
       formatPrice,
       toBaseUsd,
       route,
@@ -689,6 +730,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setCurrency,
       language,
       setLanguage,
+      detectedCountry,
       formatPrice,
       toBaseUsd,
       route,

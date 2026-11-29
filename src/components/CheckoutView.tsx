@@ -53,6 +53,7 @@ const EMPTY_ADDRESS: CustomerAddress = {
 export function CheckoutView() {
   const {
     language,
+    detectedCountry,
     cart,
     user,
     authToken,
@@ -67,9 +68,16 @@ export function CheckoutView() {
     showToast,
   } = useStore();
 
+  const defaultCountry = DELIVERY_COUNTRIES.some((c) => c.value === detectedCountry)
+    ? detectedCountry
+    : 'International';
+
   const [savedAddresses, setSavedAddresses] = useState<CustomerAddress[]>([]);
   const [address, setAddress] = useState<CustomerAddress>({
     ...EMPTY_ADDRESS,
+    country: defaultCountry,
+    division: defaultCountry === 'Bangladesh' ? 'Rangpur' : '',
+    district: defaultCountry === 'Bangladesh' ? 'Rangpur' : '',
     full_name: user?.name || '',
     mobile: user?.phone || '',
     email: user?.email || '',
@@ -410,7 +418,7 @@ export function CheckoutView() {
 
   const selectedGatewayMeta = availableGateways.find((g) => g.gateway === paymentMethod);
   const inputCls =
-    'w-full bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none';
+    'w-full bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none';
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 text-zinc-100">
@@ -418,7 +426,7 @@ export function CheckoutView() {
         <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
           {tr(language, 'DIRECT CHECKOUT', 'সরাসরি অর্ডার ও চেকআউট')}
         </p>
-        <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white mt-1">
+        <h1 className="font-display text-3xl sm:text-4xl font-bold text-white mt-1">
           {tr(language, 'Delivery Address & Payment', 'বিস্তারিত ডেলিভারি ঠিকানা ও পেমেন্ট')}
         </h1>
       </div>
@@ -964,7 +972,7 @@ export function CheckoutView() {
                           ? tr(language, 'Enter Nagad Transaction ID (never enter PIN/OTP)', 'নগদ ট্রানজেকশন আইডি লিখুন (কখনো পিন/ওটিপি দেবেন না)')
                           : tr(language, 'Enter Gateway Reference ID', 'পেমেন্ট রেফারেন্স আইডি লিখুন')
                       }
-                      className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2.5 font-mono text-xs focus:border-[#C9A227] focus:outline-none"
+                      className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-400 px-3 py-2.5 font-mono text-xs focus:border-[#C9A227] focus:outline-none"
                     />
                   </div>
                 )}
@@ -972,7 +980,7 @@ export function CheckoutView() {
             )}
 
             <div className="text-xs">
-              <label className="block font-medium text-zinc-300 mb-1">
+              <label className="block font-medium text-zinc-200 mb-1">
                 {tr(language, 'Order Notes (Optional)', 'অর্ডার নোট (ঐচ্ছিক)')}
               </label>
               <input
@@ -989,7 +997,7 @@ export function CheckoutView() {
         {/* Right 5 cols: Complete Order Summary */}
         <div className="lg:col-span-5">
           <div className="border border-zinc-800 bg-zinc-900 p-6 space-y-5 sticky top-24">
-            <h2 className="font-display text-2xl font-semibold text-white">
+            <h2 className="font-display text-2xl font-bold text-white">
               {tr(language, 'Order Summary', 'অর্ডার সারাংশ')}
             </h2>
 
@@ -1031,13 +1039,13 @@ export function CheckoutView() {
             {/* Coupon */}
             <div className="flex gap-2">
               <div className="relative flex-1">
-                <Tag className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Tag className="w-3.5 h-3.5 text-zinc-300 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value)}
                   placeholder={tr(language, 'Coupon code', 'কুপন কোড লিখুন')}
-                  className="w-full bg-zinc-950 border border-zinc-700 text-white placeholder:text-zinc-500 pl-8 pr-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                  className="w-full bg-zinc-950 border border-zinc-700 text-white placeholder:text-zinc-400 pl-8 pr-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
                 />
               </div>
               <button

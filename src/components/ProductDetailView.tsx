@@ -37,6 +37,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
     authToken,
     language,
     currency,
+    detectedCountry,
     settings,
     showToast,
   } = useStore();
@@ -163,13 +164,16 @@ export function ProductDetailView({ productId }: { productId: number }) {
       <div className="max-w-7xl mx-auto px-4 py-20 text-center space-y-4 text-zinc-100">
         <p className="text-lg font-semibold text-white">{tr(language, 'Product not found', 'পণ্যটি পাওয়া যায়নি')}</p>
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate({ page: 'shop', filter: 'all' })}
-            className="px-5 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors"
-          >
-            {tr(language, 'Browse All SHOPNEXA ROBI HUB Products', 'SHOPNEXA ROBI HUB-এর সব পণ্য দেখুন')}
-          </button>
+            <button
+              type="button"
+              onClick={() => navigate({ page: 'shop', filter: 'all' })}
+              className="px-5 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-bold transition-colors"
+            >
+              <BrandWordmark
+                surface="gold"
+                text={tr(language, 'Browse All SHOPNEXA ROBI HUB Products', 'SHOPNEXA ROBI HUB-এর সব পণ্য দেখুন')}
+              />
+            </button>
           <button
             type="button"
             onClick={() => navigate({ page: 'home' })}
@@ -315,7 +319,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
           <button
             type="button"
             onClick={() => navigate({ page: 'shop', filter: 'all' })}
-            className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#C9A227]/50 bg-zinc-900 hover:bg-[#C9A227] hover:text-black text-xs font-semibold text-[#E4C76B] transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#C9A227]/60 bg-zinc-900 hover:border-[#E4C76B] hover:bg-zinc-800 text-xs font-semibold text-[#E4C76B] transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             <Store className="w-3.5 h-3.5" />
@@ -397,7 +401,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
         {/* Right: Contiguous Purchase Module */}
         <div className="lg:col-span-5 space-y-6">
           <div className="space-y-2 border-b border-zinc-800 pb-5">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
               {product.brand && (
                 <>
                   <span className="font-semibold uppercase tracking-wider text-[#E4C76B]">
@@ -406,16 +410,16 @@ export function ProductDetailView({ productId }: { productId: number }) {
                   <span aria-hidden="true">·</span>
                 </>
               )}
-              <span className="text-zinc-300">{translateCategory(product.category_name, language)}</span>
+              <span className="text-zinc-200">{translateCategory(product.category_name, language)}</span>
               {product.product_code && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono text-zinc-400">{product.product_code}</span>
+                  <span className="font-mono text-zinc-300">{product.product_code}</span>
                 </>
               )}
             </div>
 
-            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white leading-tight">
+            <h1 className="font-display text-3xl sm:text-4xl font-bold text-white leading-tight">
               {product.name}
             </h1>
 
@@ -449,14 +453,14 @@ export function ProductDetailView({ productId }: { productId: number }) {
               <span className="text-2xl sm:text-3xl font-semibold font-mono tabular-nums text-white">
                 {formatPrice(activePrice, product.currency || 'USD')}
               </span>
-              {(product.currency || 'USD') === 'BDT' && currency !== 'BDT' && (
-                <span className="text-sm font-mono tabular-nums text-zinc-400">
+              {(product.currency || 'USD') === 'BDT' && currency !== 'BDT' && (language === 'bn' || detectedCountry === 'Bangladesh') && (
+                <span className="text-sm font-mono tabular-nums text-zinc-300">
                   (৳{Math.round(activePrice).toLocaleString()})
                 </span>
               )}
               {product.original_price > activePrice && (
                 <>
-                  <span className="text-base font-mono tabular-nums text-zinc-500 line-through">
+                  <span className="text-base font-mono tabular-nums text-zinc-400 line-through">
                     {formatPrice(product.original_price, product.currency || 'USD')}
                   </span>
                   <span className="text-xs font-semibold text-[#E4C76B]">
@@ -466,10 +470,10 @@ export function ProductDetailView({ productId }: { productId: number }) {
               )}
             </div>
 
-            {activeSku && <p className="text-xs font-mono text-zinc-500">{tr(language, 'SKU:', 'পণ্য কোড:')} {activeSku}</p>}
+            {activeSku && <p className="text-xs font-mono text-zinc-300">{tr(language, 'SKU:', 'পণ্য কোড:')} {activeSku}</p>}
           </div>
 
-          <p className="text-sm text-zinc-300 leading-relaxed">{product.short_description}</p>
+          <p className="text-sm text-zinc-200 leading-relaxed">{product.short_description}</p>
 
           {/* Colors Selection */}
           {product.colors.length > 0 && (
@@ -630,7 +634,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                       quantity,
                     })
                   }
-                  className="flex-1 py-3.5 px-5 bg-white hover:bg-[#E4C76B] disabled:bg-zinc-800 disabled:text-zinc-500 text-black text-xs font-semibold tracking-wide flex items-center justify-center gap-2 transition-colors"
+                  className="flex-1 py-3.5 px-5 bg-white hover:bg-[#E4C76B] disabled:bg-zinc-800 disabled:text-zinc-400 text-black text-xs font-semibold tracking-wide flex items-center justify-center gap-2 transition-colors"
                 >
                   <ShoppingBag className="w-4 h-4" />
                   <span>{t(language, 'addToCart')}</span>
@@ -656,7 +660,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                   });
                   if (res.ok) navigate({ page: 'checkout' });
                 }}
-                className="w-full py-3.5 px-5 bg-[#C9A227] hover:bg-[#E4C76B] disabled:bg-zinc-800 disabled:text-zinc-500 text-black text-xs font-semibold tracking-wide transition-colors"
+                className="w-full py-3.5 px-5 bg-[#C9A227] hover:bg-[#E4C76B] disabled:bg-zinc-800 disabled:text-zinc-400 text-black text-xs font-semibold tracking-wide transition-colors"
               >
                 {t(language, 'buyNowDirect')}
               </button>
@@ -937,7 +941,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
       <div className="mt-16 pt-12 border-t border-zinc-800 grid grid-cols-1 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-5 space-y-6">
           <div className="border border-zinc-800 bg-zinc-900 p-6 space-y-4">
-            <h3 className="font-display text-2xl font-semibold text-white">
+            <h3 className="font-display text-2xl font-bold text-white">
               {tr(language, 'Write a Review', 'রিভিউ লিখুন')}
             </h3>
             <form onSubmit={(e) => void handleSubmitReview(e, false)} className="space-y-3 text-xs">
@@ -947,10 +951,10 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 value={reviewAuthor}
                 onChange={(e) => setReviewAuthor(e.target.value)}
                 placeholder={tr(language, 'Your Name', 'আপনার নাম')}
-                className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
+                className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none"
               />
               <div className="flex items-center gap-2">
-                <span className="font-medium text-zinc-300">{tr(language, 'Rating:', 'রেটিং:')}</span>
+                <span className="font-medium text-zinc-200">{tr(language, 'Rating:', 'রেটিং:')}</span>
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
                     key={n}
@@ -959,7 +963,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                     className="p-1"
                   >
                     <Star
-                      className={`w-4 h-4 ${n <= reviewRating ? 'fill-[#C9A227] text-[#C9A227]' : 'text-zinc-700'}`}
+                      className={`w-4 h-4 ${n <= reviewRating ? 'fill-[#C9A227] text-[#C9A227]' : 'text-zinc-600'}`}
                     />
                   </button>
                 ))}
@@ -969,7 +973,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 value={reviewTitle}
                 onChange={(e) => setReviewTitle(e.target.value)}
                 placeholder={tr(language, 'Review headline', 'রিভিউ শিরোনাম')}
-                className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
+                className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none"
               />
               <textarea
                 required
@@ -977,9 +981,9 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 value={reviewComment}
                 onChange={(e) => setReviewComment(e.target.value)}
                 placeholder={tr(language, 'Share your authentic experience with this product...', 'পণ্যটি সম্পর্কে আপনার বাস্তব অভিজ্ঞতা লিখুন...')}
-                className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
+                className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none"
               />
-              <label className="flex items-center gap-2 text-zinc-400 cursor-pointer hover:text-[#E4C76B]">
+              <label className="flex items-center gap-2 text-zinc-300 cursor-pointer hover:text-[#E4C76B]">
                 <Upload className="w-4 h-4" />
                 <span>{tr(language, 'Attach Photo (signed-in customers)', 'ছবি যুক্ত করুন (লগইন করা ক্রেতাদের জন্য)')}</span>
                 <input type="file" accept="image/*" onChange={(e) => void handleReviewImageUpload(e)} className="hidden" />
@@ -1010,7 +1014,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 value={reviewAuthor}
                 onChange={(e) => setReviewAuthor(e.target.value)}
                 placeholder={tr(language, 'Your Name', 'আপনার নাম')}
-                className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
+                className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none"
               />
               <textarea
                 required
@@ -1018,7 +1022,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 value={questionText}
                 onChange={(e) => setQuestionText(e.target.value)}
                 placeholder={tr(language, 'Ask about sizing, compatibility, or delivery...', 'সাইজ, মান বা ডেলিভারি সম্পর্কে প্রশ্ন করুন...')}
-                className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-500 focus:border-[#C9A227] focus:outline-none"
+                className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none"
               />
               <button
                 type="submit"
@@ -1032,11 +1036,11 @@ export function ProductDetailView({ productId }: { productId: number }) {
         </div>
 
         <div className="lg:col-span-7 space-y-4">
-          <h3 className="font-display text-2xl font-semibold text-white">
+          <h3 className="font-display text-2xl font-bold text-white">
             {tr(language, `Customer Reviews & Questions (${productReviews.length})`, `ক্রেতাদের রিভিউ ও প্রশ্নোত্তর (${productReviews.length})`)}
           </h3>
           {productReviews.length === 0 ? (
-            <div className="border border-zinc-800 bg-zinc-900 p-8 text-xs text-zinc-400">
+            <div className="border border-zinc-800 bg-zinc-900 p-8 text-xs text-zinc-300">
               {tr(
                 language,
                 'No reviews or questions yet for this product. Be the first to share your thoughts.',
@@ -1049,7 +1053,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 <div key={rev.id} className="border border-zinc-800 p-5 space-y-2 bg-zinc-900 text-zinc-100">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-white">{rev.author_name}</span>
-                    <span className="text-zinc-500 font-mono">{rev.created_at.slice(0, 10)}</span>
+                    <span className="text-zinc-300 font-mono">{rev.created_at.slice(0, 10)}</span>
                   </div>
                   {rev.rating > 0 && (
                     <div className="flex items-center gap-2">
@@ -1103,7 +1107,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
       <div className="mt-16 pt-12 border-t border-zinc-800 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="font-display text-3xl font-semibold text-white">
+            <h2 className="font-display text-3xl font-bold text-white">
               <BrandWordmark
                 text={tr(
                   language,
@@ -1112,7 +1116,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 )}
               />
             </h2>
-            <p className="text-xs text-zinc-400 mt-1">
+            <p className="text-xs sm:text-sm text-zinc-200 mt-1">
               <BrandWordmark
                 text={tr(
                   language,
@@ -1126,9 +1130,10 @@ export function ProductDetailView({ productId }: { productId: number }) {
             <button
               type="button"
               onClick={() => navigate({ page: 'shop', filter: 'all' })}
-              className="px-4 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="px-4 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               <BrandWordmark
+                surface="gold"
                 text={tr(language, 'View All SHOPNEXA ROBI HUB Products', 'SHOPNEXA ROBI HUB-এর সব পণ্য দেখুন')}
               />
               <ArrowRight className="w-3.5 h-3.5" />
@@ -1145,7 +1150,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
         </div>
 
         {relatedProducts.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
             {relatedProducts.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}

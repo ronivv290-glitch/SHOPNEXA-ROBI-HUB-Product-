@@ -155,17 +155,23 @@ export async function restoreCloudBeforeDbOpen(dbPath: string, uploadsDir: strin
       !fs.existsSync(dbPath) || fs.statSync(dbPath).size < 4096;
 
     let localHasZeroRecords = false;
+    let localDbCorrupt = false;
     if (!localDbMissingOrEmpty) {
       let roDb: SqliteDb | null = null;
       try {
         roDb = new Database(dbPath, { readonly: true, fileMustExist: true });
-        const pRow = roDb.prepare(`SELECT COUNT(*) AS cnt FROM products`).get() as { cnt: number } | undefined;
-        const oRow = roDb.prepare(`SELECT COUNT(*) AS cnt FROM orders`).get() as { cnt: number } | undefined;
-        if (Number(pRow?.cnt || 0) === 0 && Number(oRow?.cnt || 0) === 0) {
-          localHasZeroRecords = true;
+        const qCheck = roDb.pragma('quick_check(1)') as Array<{ quick_check?: string }>;
+        if (qCheck?.[0]?.quick_check !== 'ok') {
+          localDbCorrupt = true;
+        } else {
+          const pRow = roDb.prepare(`SELECT COUNT(*) AS cnt FROM products`).get() as { cnt: number } | undefined;
+          const oRow = roDb.prepare(`SELECT COUNT(*) AS cnt FROM orders`).get() as { cnt: number } | undefined;
+          if (Number(pRow?.cnt || 0) === 0 && Number(oRow?.cnt || 0) === 0) {
+            localHasZeroRecords = true;
+          }
         }
       } catch {
-        localHasZeroRecords = false;
+        localDbCorrupt = true;
       } finally {
         try {
           roDb?.close();
@@ -175,7 +181,7 @@ export async function restoreCloudBeforeDbOpen(dbPath: string, uploadsDir: strin
       }
     }
 
-    if (localDbMissingOrEmpty || localHasZeroRecords) {
+    if (localDbMissingOrEmpty || localHasZeroRecords || localDbCorrupt) {
       const snapRes = await activePool.query<{
         db_bytes: Buffer;
         product_count: number;
@@ -189,26 +195,60 @@ export async function restoreCloudBeforeDbOpen(dbPath: string, uploadsDir: strin
 
       const snap = snapRes.rows[0];
       const cloudHasRecords = Boolean(snap && (Number(snap.product_count || 0) > 0 || Number(snap.order_count || 0) > 0));
-      if (snap && snap.db_bytes && snap.db_bytes.length >= 4096 && (localDbMissingOrEmpty || cloudHasRecords)) {
+      if (snap && snap.db_bytes && snap.db_bytes.length >= 4096 && (localDbMissingOrEmpty || localDbCorrupt || cloudHasRecords)) {
         const dir = path.dirname(dbPath);
         if (!fs.existsSync(dir)) {
           fs.mkdirSync(dir, { recursive: true });
         }
-        for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
-          try {
-            if (fs.existsSync(sidecar)) fs.unlinkSync(sidecar);
-          } catch {
-            // ignore sidecar cleanup error
-          }
-        }
         const tmpFile = `${dbPath}.cloud-restore.tmp`;
         fs.writeFileSync(tmpFile, snap.db_bytes);
-        fs.renameSync(tmpFile, dbPath);
-        cloudState.restoredOnBoot = true;
-        cloudState.lastSyncAt = snap.updated_at ? new Date(snap.updated_at).toISOString() : new Date().toISOString();
-        console.log(
-          `[CloudSync] Restored database from ${cloudState.provider} (${snap.product_count} products, ${snap.order_count} orders)`
-        );
+
+        let snapHealthy = false;
+        let checkDb: SqliteDb | null = null;
+        try {
+          checkDb = new Database(tmpFile, { readonly: true, fileMustExist: true });
+          const qCheck = checkDb.pragma('quick_check(1)') as Array<{ quick_check?: string }>;
+          snapHealthy = qCheck?.[0]?.quick_check === 'ok';
+        } catch {
+          snapHealthy = false;
+        } finally {
+          try {
+            checkDb?.close();
+          } catch {
+            // ignore close failure
+          }
+        }
+
+        if (snapHealthy) {
+          if (localDbCorrupt && fs.existsSync(dbPath)) {
+            const stamp = Date.now();
+            try {
+              fs.renameSync(dbPath, `${dbPath}.corrupt-${stamp}`);
+            } catch {
+              // ignore backup rename failure
+            }
+          }
+          for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
+            try {
+              if (fs.existsSync(sidecar)) fs.unlinkSync(sidecar);
+            } catch {
+              // ignore sidecar cleanup error
+            }
+          }
+          fs.renameSync(tmpFile, dbPath);
+          cloudState.restoredOnBoot = true;
+          cloudState.lastSyncAt = snap.updated_at ? new Date(snap.updated_at).toISOString() : new Date().toISOString();
+          console.log(
+            `[CloudSync] Restored database from ${cloudState.provider} (${snap.product_count} products, ${snap.order_count} orders)`
+          );
+        } else {
+          try {
+            if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+          } catch {
+            // ignore temp cleanup
+          }
+          console.error('[CloudSync] Cloud snapshot failed integrity check; skipping cloud restore.');
+        }
       }
     }
 

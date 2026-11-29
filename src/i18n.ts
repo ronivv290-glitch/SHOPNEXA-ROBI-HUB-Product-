@@ -8,6 +8,8 @@ export const CURRENCIES = [
   { code: 'EUR', symbol: '€', label: 'EUR (€)' },
   { code: 'GBP', symbol: '£', label: 'GBP (£)' },
   { code: 'AED', symbol: 'د.إ', label: 'AED' },
+  { code: 'SAR', symbol: 'ر.س', label: 'SAR' },
+  { code: 'MYR', symbol: 'RM', label: 'MYR (RM)' },
   { code: 'SGD', symbol: 'S$', label: 'SGD' },
   { code: 'CAD', symbol: 'C$', label: 'CAD' },
   { code: 'AUD', symbol: 'A$', label: 'AUD' },
@@ -20,6 +22,8 @@ const CURRENCY_LABELS_BN: Record<string, string> = {
   EUR: 'ইউরো (€)',
   GBP: 'পাউন্ড (£)',
   AED: 'দিরহাম (د.إ)',
+  SAR: 'সৌদি রিয়াল (ر.س)',
+  MYR: 'মালয়েশিয়ান রিঙ্গিত (RM)',
   SGD: 'সিঙ্গাপুর ডলার (S$)',
   CAD: 'কানাডিয়ান ডলার (C$)',
   AUD: 'অস্ট্রেলিয়ান ডলার (A$)',
@@ -190,6 +194,7 @@ export const DELIVERY_COUNTRIES: Array<{ value: string; en: string; bn: string }
   { value: 'Australia', en: 'Australia', bn: 'অস্ট্রেলিয়া' },
   { value: 'Germany', en: 'Germany', bn: 'জার্মানি' },
   { value: 'France', en: 'France', bn: 'ফ্রান্স' },
+  { value: 'International', en: 'Other / International', bn: 'অন্যান্য দেশ (আন্তর্জাতিক)' },
 ];
 
 const CATEGORY_TRANSLATIONS_BN: Record<string, string> = {
@@ -466,7 +471,7 @@ const KNOWN_SITE_DEFAULTS: Array<{ en: string; bn: string }> = [
     bn: 'অর্ডার আইডি বা পণ্য বিষয়ক যেকোনো প্রশ্নে দ্রুত সহায়তার জন্য টেলিগ্রামে @ShoponexaMarketplaceSuport-এ মেসেজ করুন।',
   },
   {
-    en: 'SHOPNEXA ROBI HUB bridges curated direct-selling craftsmanship with global marketplace discovery. Direct items ship from verified inventory with localized checkout, while affiliate partner items connect you directly to official merchant checkout.',
+    en: 'SHOPNEXA ROBI HUB bridges curated direct-selling craftsmanship with global marketplace discovery. Direct items ship from verified inventory with localized checkout, while trusted partner items connect you directly to official merchant checkout.',
     bn: 'SHOPNEXA ROBI HUB সরাসরি বিক্রয়ের মানসম্মত পণ্য এবং গ্লোবাল মার্কেটপ্লেসের বিশ্বস্ত পণ্যকে একত্রে যুক্ত করেছে। নিজস্ব পণ্য স্থানীয় চেকআউট ও দ্রুত ডেলিভারিতে পাঠানো হয়, আর পার্টনার পণ্য সরাসরি অফিসিয়াল মার্চেন্ট চেকআউটে নিয়ে যায়।',
   },
   {
@@ -490,8 +495,12 @@ const KNOWN_SITE_DEFAULTS: Array<{ en: string; bn: string }> = [
     bn: 'SHOPNEXA ROBI HUB-এর সরাসরি পণ্য SHOPNEXA ROBI HUB ওয়ারেন্টির আওতায় ডেলিভারি হয়। পার্টনার পণ্যগুলো অফিসিয়াল মার্চেন্ট চেকআউটে পাঠায় এবং তাদের নিজস্ব নীতিমালা ও ক্রেতা সুরক্ষা দ্বারা পরিচালিত হয়।',
   },
   {
+    en: 'Partner Checkout Notice: Items marked Trusted Partner redirect via verified partner links. SHOPNEXA ROBI HUB may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
+    bn: 'পার্টনার চেকআউট বিজ্ঞপ্তি: বিশ্বস্ত পার্টনার চিহ্নিত পণ্যগুলো যাচাইকৃত পার্টনার লিংকে নিয়ে যায়। আপনার অতিরিক্ত কোনো খরচ ছাড়াই SHOPNEXA ROBI HUB কমিশন পেতে পারে, এবং পেমেন্ট, ডেলিভারি ও ক্রেতা সুরক্ষা অফিসিয়াল পার্টনার মার্চেন্ট পরিচালনা করে।',
+  },
+  {
     en: 'Partner Checkout Notice: Items marked Affiliate Partner redirect via verified partner links. SHOPNEXA ROBI HUB may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
-    bn: 'পার্টনার চেকআউট বিজ্ঞপ্তি: অ্যাফিলিয়েট পার্টনার চিহ্নিত পণ্যগুলো যাচাইকৃত পার্টনার লিংকে নিয়ে যায়। আপনার অতিরিক্ত কোনো খরচ ছাড়াই SHOPNEXA ROBI HUB কমিশন পেতে পারে, এবং পেমেন্ট, ডেলিভারি ও ক্রেতা সুরক্ষা অফিসিয়াল পার্টনার মার্চেন্ট পরিচালনা করে।',
+    bn: 'পার্টনার চেকআউট বিজ্ঞপ্তি: বিশ্বস্ত পার্টনার চিহ্নিত পণ্যগুলো যাচাইকৃত পার্টনার লিংকে নিয়ে যায়। আপনার অতিরিক্ত কোনো খরচ ছাড়াই SHOPNEXA ROBI HUB কমিশন পেতে পারে, এবং পেমেন্ট, ডেলিভারি ও ক্রেতা সুরক্ষা অফিসিয়াল পার্টনার মার্চেন্ট পরিচালনা করে।',
   },
 ];
 
@@ -561,6 +570,8 @@ export function translateProductVerifyDetail(key: string, detail: string, lang: 
       .replace(/\bGBP\b/g, 'পাউন্ড')
       .replace(/\bINR\b/g, 'রুপি')
       .replace(/\bAED\b/g, 'দিরহাম')
+      .replace(/\bSAR\b/g, 'সৌদি রিয়াল')
+      .replace(/\bMYR\b/g, 'মালয়েশিয়ান রিঙ্গিত')
       .replace(/\bSGD\b/g, 'সিঙ্গাপুর ডলার')
       .replace(/\bCAD\b/g, 'কানাডিয়ান ডলার')
       .replace(/\bAUD\b/g, 'অস্ট্রেলিয়ান ডলার')
@@ -786,9 +797,9 @@ export function translateApiMessage(raw: string | undefined | null, lang: Langua
     if (stockMatch) {
       return `${stockMatch[1]} পণ্যের পর্যাপ্ত স্টক নেই। বর্তমানে আছে: ${stockMatch[2]}টি।`;
     }
-    const affiliateCheckoutMatch = clean.match(/^(.+) is an affiliate partner product/);
+    const affiliateCheckoutMatch = clean.match(/^(.+) is (?:an affiliate|a trusted) partner product/);
     if (affiliateCheckoutMatch) {
-      return `${affiliateCheckoutMatch[1]} একটি অ্যাফিলিয়েট পার্টনার পণ্য; এটি SHOPNEXA ROBI HUB সরাসরি চেকআউটে অর্ডার করা যাবে না।`;
+      return `${affiliateCheckoutMatch[1]} একটি বিশ্বস্ত পার্টনার পণ্য; এটি SHOPNEXA ROBI HUB সরাসরি চেকআউটে অর্ডার করা যাবে না।`;
     }
     const invalidUrlMatch = clean.match(/^Invalid URL provided for (.+)$/);
     if (invalidUrlMatch) {
@@ -886,7 +897,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     buyNowDirect: 'Buy Now — Direct Checkout',
     buyOnAliExpress: 'BUY NOW',
     ownProductLabel: 'SHOPNEXA ROBI HUB Direct',
-    affiliateProductLabel: 'Affiliate Partner',
+    affiliateProductLabel: 'Trusted Partner',
     featuredProducts: 'Featured Products',
     newArrivals: 'New Arrivals',
     trendingProducts: 'Trending Products',
@@ -924,7 +935,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     buyNowDirect: 'এখনই কিনুন — সরাসরি চেকআউট',
     buyOnAliExpress: 'এখনই কিনুন',
     ownProductLabel: 'SHOPNEXA ROBI HUB সরাসরি পণ্য',
-    affiliateProductLabel: 'অ্যাফিলিয়েট পার্টনার',
+    affiliateProductLabel: 'বিশ্বস্ত পার্টনার',
     featuredProducts: 'ফিচার্ড পণ্য',
     newArrivals: 'নতুন আগমন',
     trendingProducts: 'ট্রেন্ডিং পণ্য',
@@ -962,7 +973,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     buyNowDirect: 'اشترِ الآن — الدفع المباشر',
     buyOnAliExpress: 'اشترِ الآن',
     ownProductLabel: 'SHOPNEXA ROBI HUB مباشر',
-    affiliateProductLabel: 'شريك تسويق',
+    affiliateProductLabel: 'شريك موثوق',
     featuredProducts: 'منتجات مميزة',
     newArrivals: 'وصل حديثاً',
     trendingProducts: 'الأكثر رواجاً',
@@ -1000,7 +1011,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     buyNowDirect: 'Comprar Ahora — Pago Directo',
     buyOnAliExpress: 'COMPRAR AHORA',
     ownProductLabel: 'SHOPNEXA ROBI HUB Directo',
-    affiliateProductLabel: 'Aliado Afiliado',
+    affiliateProductLabel: 'Socio de Confianza',
     featuredProducts: 'Productos Destacados',
     newArrivals: 'Novedades',
     trendingProducts: 'Tendencias',

@@ -73,10 +73,10 @@ function StorefrontShell() {
   if (loading) {
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center gap-3">
-        <span className="font-display text-3xl sm:text-4xl font-semibold tracking-[0.2em] text-[#C9A227] text-center px-4">
+        <span className="font-sans text-3xl sm:text-4xl font-extrabold tracking-[0.14em] text-white text-center px-4">
           <BrandWordmark text="SHOPNEXA ROBI HUB" />
         </span>
-        <p className="text-xs tracking-[0.25em] text-zinc-400">{t(language, 'tagline')}</p>
+        <p className="text-xs sm:text-sm font-medium tracking-[0.22em] text-zinc-200">{t(language, 'tagline')}</p>
       </div>
     );
   }
@@ -88,7 +88,7 @@ function StorefrontShell() {
       <main className="flex-1 min-w-0">
         <Suspense
           fallback={
-            <div className="min-h-[45vh] flex items-center justify-center text-xs tracking-[0.2em] text-zinc-400">
+            <div className="min-h-[45vh] flex items-center justify-center text-sm font-medium tracking-[0.18em] text-zinc-200">
               {tr(language, 'Loading...', 'লোড হচ্ছে...')}
             </div>
           }

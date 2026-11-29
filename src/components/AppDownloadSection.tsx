@@ -51,16 +51,16 @@ export function AppDownloadSection() {
         {/* Left Column: Copy, Highlights & Download Actions */}
         <div className="lg:col-span-7 space-y-6">
           <div className="space-y-3">
-            <p className="text-xs font-semibold tracking-[0.22em] text-[#C9A227]">
+            <p className="text-xs font-semibold tracking-[0.22em] text-[#E4C76B]">
               {tr(language, 'MOBILE & DESKTOP APPLICATION', 'মোবাইল ও ডেস্কটপ অ্যাপ্লিকেশন')}
             </p>
             <h2
               id="app-download-heading"
-              className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold leading-[1.08] text-balance text-white max-w-2xl"
+              className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold leading-[1.08] text-balance text-white max-w-2xl"
             >
               <BrandWordmark text={tr(language, `Shop Faster With the ${brandName} App`, `${brandName} অ্যাপে আরও দ্রুত কেনাকাটা করুন`)} />
             </h2>
-            <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-xl">
+            <p className="text-sm sm:text-base text-zinc-200 leading-relaxed max-w-xl">
               <BrandWordmark
                 text={tr(
                   language,
@@ -74,29 +74,29 @@ export function AppDownloadSection() {
           {/* Clean Unboxed Feature Highlights */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-2 border-t border-zinc-800">
             <div className="pt-3 space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#E4C76B]">
+              <div className="flex items-center gap-2 text-xs sm:text-[13px] font-semibold text-[#E4C76B]">
                 <Zap className="w-3.5 h-3.5 shrink-0" />
                 <span>{tr(language, '01. One-Tap Launch', '০১. এক-ট্যাপে চালু')}</span>
               </div>
-              <p className="text-xs text-zinc-400 leading-relaxed">
+              <p className="text-xs text-zinc-200 leading-relaxed">
                 {tr(language, 'Opens full-screen right from your phone home screen.', 'সরাসরি ফোনের হোম স্ক্রিন থেকে ফুল-স্ক্রিনে ওপেন হয়।')}
               </p>
             </div>
             <div className="pt-3 space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#E4C76B]">
+              <div className="flex items-center gap-2 text-xs sm:text-[13px] font-semibold text-[#E4C76B]">
                 <Smartphone className="w-3.5 h-3.5 shrink-0" />
                 <span>{tr(language, '02. Android APK & PWA', '০২. অ্যান্ড্রয়েড অ্যাপ ও ওয়েব অ্যাপ')}</span>
               </div>
-              <p className="text-xs text-zinc-400 leading-relaxed">
+              <p className="text-xs text-zinc-200 leading-relaxed">
                 {tr(language, 'Supports Android WebAPK/APK, Safari iOS & desktop install.', 'অ্যান্ড্রয়েড অ্যাপ, আইফোন সাফারি ও ডেস্কটপ ব্রাউজারে সাপোর্ট করে।')}
               </p>
             </div>
             <div className="pt-3 space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#E4C76B]">
+              <div className="flex items-center gap-2 text-xs sm:text-[13px] font-semibold text-[#E4C76B]">
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>{tr(language, '03. Live Order Access', '০৩. লাইভ অর্ডার ট্র্যাকিং')}</span>
               </div>
-              <p className="text-xs text-zinc-400 leading-relaxed">
+              <p className="text-xs text-zinc-200 leading-relaxed">
                 {tr(language, 'Instant wishlist sync, checkout & courier tracking.', 'উইশলিস্ট, দ্রুত চেকআউট ও কুরিয়ার ট্র্যাকিং সুবিধা।')}
               </p>
             </div>
@@ -136,19 +136,19 @@ export function AppDownloadSection() {
           </div>
 
           {/* Subtle Quick Navigation & Platform Compatibility */}
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-zinc-800 text-xs text-zinc-400">
-            <p className="font-medium text-zinc-400">
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-zinc-800 text-xs text-zinc-200">
+            <p className="font-medium text-zinc-200">
               {tr(language, 'Android Chrome (PWA / APK)', 'অ্যান্ড্রয়েড ক্রোম (অ্যাপ / ওয়েব অ্যাপ)')}{' '}
-              <span aria-hidden="true" className="mx-1.5 text-zinc-600">·</span>{' '}
+              <span aria-hidden="true" className="mx-1.5 text-zinc-500">·</span>{' '}
               {tr(language, 'iPhone Safari', 'আইফোন সাফারি')}{' '}
-              <span aria-hidden="true" className="mx-1.5 text-zinc-600">·</span>{' '}
+              <span aria-hidden="true" className="mx-1.5 text-zinc-500">·</span>{' '}
               {tr(language, 'Desktop', 'ডেস্কটপ')}
             </p>
             <div className="flex items-center gap-4">
               <button
                 type="button"
                 onClick={() => navigate({ page: 'shop', filter: 'discount' })}
-                className="text-zinc-300 hover:text-[#E4C76B] font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                className="text-zinc-200 hover:text-[#E4C76B] font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
               >
                 <span>{tr(language, 'View Special Offers', 'বিশেষ অফার দেখুন')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -156,7 +156,7 @@ export function AppDownloadSection() {
               <button
                 type="button"
                 onClick={() => navigate({ page: 'track' })}
-                className="text-zinc-300 hover:text-[#E4C76B] font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                className="text-zinc-200 hover:text-[#E4C76B] font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
               >
                 <span>{tr(language, 'Track Existing Order', 'অর্ডার ট্র্যাক করুন')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -182,31 +182,31 @@ export function AppDownloadSection() {
                 />
               </div>
 
-              <div className="space-y-1">
-                <p className="font-display text-2xl font-semibold tracking-[0.08em] text-white">
+              <div className="space-y-1.5">
+                <p className="font-sans text-xl font-extrabold tracking-[0.06em] text-white">
                   <BrandWordmark text={brandName} />
                 </p>
-                <p className="text-[10px] font-semibold tracking-[0.22em] text-[#C9A227]">
+                <p className="text-[11px] font-semibold tracking-[0.2em] text-[#E4C76B]">
                   <BrandWordmark text={sloganText} />
                 </p>
-                <p className="text-xs text-zinc-400 pt-1">
+                <p className="text-xs text-zinc-200 pt-1">
                   {taglineText}
                 </p>
               </div>
 
               {/* Clean Preview Metrics */}
-              <div className="w-full grid grid-cols-3 border-y border-zinc-800 py-3 text-[11px] text-zinc-300">
+              <div className="w-full grid grid-cols-3 border-y border-zinc-800 py-3 text-xs text-zinc-200">
                 <div className="px-1">
                   <p className="font-semibold text-white">{tr(language, 'Direct', 'সরাসরি')}</p>
-                  <p className="text-zinc-500">{tr(language, 'Catalog', 'ক্যাটালগ')}</p>
+                  <p className="text-zinc-300">{tr(language, 'Catalog', 'ক্যাটালগ')}</p>
                 </div>
                 <div className="px-1 border-x border-zinc-800">
                   <p className="font-semibold text-white">{tr(language, 'Instant', 'দ্রুত')}</p>
-                  <p className="text-zinc-500">{tr(language, 'Checkout', 'চেকআউট')}</p>
+                  <p className="text-zinc-300">{tr(language, 'Checkout', 'চেকআউট')}</p>
                 </div>
                 <div className="px-1">
                   <p className="font-semibold text-white">{tr(language, 'Offline', 'অফলাইন')}</p>
-                  <p className="text-zinc-500">{tr(language, 'Ready', 'প্রস্তুত')}</p>
+                  <p className="text-zinc-300">{tr(language, 'Ready', 'প্রস্তুত')}</p>
                 </div>
               </div>
 

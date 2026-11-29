@@ -11,7 +11,7 @@ export function PolicyView({ policyKey }: { policyKey: string }) {
       title: tr(language, 'About SHOPNEXA ROBI HUB', 'SHOPNEXA ROBI HUB সম্পর্কে'),
       body: translateSiteDefault(
         settings?.about_story && !/aliexpress/i.test(settings.about_story) ? settings.about_story : '',
-        'SHOPNEXA ROBI HUB bridges curated direct-selling craftsmanship with global marketplace discovery. Direct items ship from verified inventory with localized checkout, while affiliate partner items connect you directly to official merchant checkout.',
+        'SHOPNEXA ROBI HUB bridges curated direct-selling craftsmanship with global marketplace discovery. Direct items ship from verified inventory with localized checkout, while trusted partner items connect you directly to official merchant checkout.',
         'SHOPNEXA ROBI HUB সরাসরি বিক্রয়ের মানসম্মত পণ্য এবং গ্লোবাল মার্কেটপ্লেসের বিশ্বস্ত পণ্যকে একত্রে যুক্ত করেছে। নিজস্ব পণ্য স্থানীয় চেকআউট ও দ্রুত ডেলিভারিতে পাঠানো হয়, আর পার্টনার পণ্য সরাসরি অফিসিয়াল মার্চেন্ট চেকআউটে নিয়ে যায়।',
         language
       ),
@@ -67,8 +67,8 @@ export function PolicyView({ policyKey }: { policyKey: string }) {
         settings?.affiliate_disclosure && !/aliexpress/i.test(settings.affiliate_disclosure)
           ? settings.affiliate_disclosure
           : '',
-        'Partner Checkout Notice: Items marked Affiliate Partner redirect via verified partner links. SHOPNEXA ROBI HUB may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
-        'পার্টনার চেকআউট বিজ্ঞপ্তি: অ্যাফিলিয়েট পার্টনার চিহ্নিত পণ্যগুলো যাচাইকৃত পার্টনার লিংকে নিয়ে যায়। আপনার অতিরিক্ত কোনো খরচ ছাড়াই SHOPNEXA ROBI HUB কমিশন পেতে পারে, এবং পেমেন্ট, ডেলিভারি ও ক্রেতা সুরক্ষা অফিসিয়াল পার্টনার মার্চেন্ট পরিচালনা করে।',
+        'Partner Checkout Notice: Items marked Trusted Partner redirect via verified partner links. SHOPNEXA ROBI HUB may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
+        'পার্টনার চেকআউট বিজ্ঞপ্তি: বিশ্বস্ত পার্টনার চিহ্নিত পণ্যগুলো যাচাইকৃত পার্টনার লিংকে নিয়ে যায়। আপনার অতিরিক্ত কোনো খরচ ছাড়াই SHOPNEXA ROBI HUB কমিশন পেতে পারে, এবং পেমেন্ট, ডেলিভারি ও ক্রেতা সুরক্ষা অফিসিয়াল পার্টনার মার্চেন্ট পরিচালনা করে।',
         language
       ),
     },
@@ -100,18 +100,18 @@ export function PolicyView({ policyKey }: { policyKey: string }) {
       <button
         type="button"
         onClick={() => navigate({ page: 'home' })}
-        className="text-xs font-semibold text-zinc-400 hover:text-[#E4C76B] transition-colors"
+        className="text-xs font-semibold text-zinc-300 hover:text-[#E4C76B] transition-colors"
       >
         ← {tr(language, 'Back to Homepage', 'হোমপেজে ফিরে যান')}
       </button>
       <div className="border border-zinc-800 p-8 bg-zinc-900 space-y-4 shadow-xl">
-        <p className="text-xs font-semibold tracking-[0.18em] text-[#C9A227]">
+        <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
           <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB POLICY', 'SHOPNEXA ROBI HUB নীতিমালা')} />
         </p>
-        <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white">
+        <h1 className="font-display text-3xl sm:text-4xl font-bold text-white">
           <BrandWordmark text={entry.title} />
         </h1>
-        <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-line">
+        <p className="text-sm sm:text-[15px] text-zinc-200 leading-relaxed whitespace-pre-line">
           <BrandWordmark text={entry.body} />
         </p>
       </div>

@@ -25,9 +25,9 @@ export function Footer() {
     <footer className="bg-zinc-950 text-zinc-300 border-t border-[#C9A227]/30">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-10">
         {/* Customer Service */}
-        <div className="space-y-3 text-xs">
+        <div className="space-y-3 text-xs sm:text-[13px]">
           <h3 className="font-semibold text-[#E4C76B] tracking-wider">{tr(language, 'CUSTOMER SERVICE', 'কাস্টমার সার্ভিস')}</h3>
-          <ul className="space-y-2 text-zinc-400">
+          <ul className="space-y-2.5 text-zinc-200">
             <li>
               <a
                 href={settings?.telegram_support_url || 'https://t.me/ShoponexaMarketplaceSuport'}
@@ -67,11 +67,11 @@ export function Footer() {
         </div>
 
         {/* Shopping & Company */}
-        <div className="space-y-3 text-xs">
+        <div className="space-y-3 text-xs sm:text-[13px]">
           <h3 className="font-semibold text-[#E4C76B] tracking-wider">
             <BrandWordmark text={tr(language, 'SHOPPING & COMPANY', 'শপিং ও প্রতিষ্ঠান')} />
           </h3>
-          <ul className="space-y-2 text-zinc-400">
+          <ul className="space-y-2.5 text-zinc-200">
             <li>
               <button type="button" onClick={() => navigate({ page: 'shop', filter: 'all' })} className="hover:text-[#E4C76B]">
                 {tr(language, 'All Products', 'সকল পণ্য')}
@@ -111,9 +111,9 @@ export function Footer() {
         </div>
 
         {/* Contact Information */}
-        <div className="space-y-3 text-xs">
+        <div className="space-y-3 text-xs sm:text-[13px]">
           <h3 className="font-semibold text-[#E4C76B] tracking-wider">{tr(language, 'CONTACT', 'যোগাযোগ')}</h3>
-          <div className="space-y-2.5 text-zinc-400">
+          <div className="space-y-2.5 text-zinc-200">
             <div className="flex items-start gap-2">
               <Mail className="w-4 h-4 text-[#C9A227] shrink-0 mt-0.5" />
               <a
@@ -150,12 +150,12 @@ export function Footer() {
       </div>
 
       <div className="border-t border-zinc-800 py-5 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-400">
-          <p className="text-zinc-300">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-200">
+          <p className="text-zinc-100 font-medium">
             © {new Date().getFullYear()} <BrandWordmark text={settings?.brand_name || 'SHOPNEXA ROBI HUB'} />.{' '}
             {tr(language, 'All rights reserved.', 'সর্বস্বত্ব সংরক্ষিত।')}
           </p>
-          <p className="text-center sm:text-right">
+          <p className="text-center sm:text-right text-zinc-300">
             <BrandWordmark text={sloganText} /> — {tr(language, 'Global Direct Marketplace · Rangpur, Bangladesh', 'গ্লোবাল ডাইরেক্ট মার্কেটপ্লেস · রংপুর, বাংলাদেশ')}
           </p>
         </div>

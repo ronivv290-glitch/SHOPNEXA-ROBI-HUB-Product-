@@ -71,15 +71,49 @@ export const DB_PATH = path.join(DATA_DIR, 'shopnexa.db');
 // Restore permanent cloud database & media from external PostgreSQL (Neon / Supabase) before opening SQLite
 await restoreCloudBeforeDbOpen(DB_PATH, UPLOADS_DIR);
 
-export const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
-db.pragma('synchronous = NORMAL');
-db.pragma('wal_autocheckpoint = 100');
-db.pragma('cache_size = -32000');
-db.pragma('temp_store = MEMORY');
-db.pragma('busy_timeout = 5000');
-db.pragma('mmap_size = 268435456');
-db.pragma('foreign_keys = ON');
+function configureSqliteConnection(conn: InstanceType<typeof Database>): void {
+  conn.pragma('journal_mode = WAL');
+  conn.pragma('synchronous = NORMAL');
+  conn.pragma('wal_autocheckpoint = 100');
+  conn.pragma('cache_size = -32000');
+  conn.pragma('temp_store = MEMORY');
+  conn.pragma('busy_timeout = 5000');
+  conn.pragma('mmap_size = 268435456');
+  conn.pragma('foreign_keys = ON');
+}
+
+function openHealthyDatabase(dbPath: string): InstanceType<typeof Database> {
+  try {
+    const conn = new Database(dbPath);
+    configureSqliteConnection(conn);
+    const qCheck = conn.pragma('quick_check(1)') as Array<{ quick_check?: string }>;
+    if (qCheck?.[0]?.quick_check !== 'ok') {
+      throw new Error('SQLite quick_check failed');
+    }
+    return conn;
+  } catch (err) {
+    console.error('[DB] Corrupted SQLite database detected at startup; quarantining and recreating clean DB:', err);
+    const stamp = Date.now();
+    for (const file of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) {
+      try {
+        if (fs.existsSync(file)) {
+          fs.renameSync(file, `${file}.corrupt-${stamp}`);
+        }
+      } catch {
+        try {
+          fs.unlinkSync(file);
+        } catch {
+          // ignore cleanup failure
+        }
+      }
+    }
+    const freshConn = new Database(dbPath);
+    configureSqliteConnection(freshConn);
+    return freshConn;
+  }
+}
+
+export const db = openHealthyDatabase(DB_PATH);
 
 export function checkpointDatabase(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): void {
   try {
@@ -1070,7 +1104,7 @@ const DEFAULT_SITE_SETTINGS: SiteSettings = {
     'Shop direct luxury goods and verified international affiliate discoveries on SHOPNEXA ROBI HUB.',
   seo_keywords: 'SHOPNEXA ROBI HUB, luxury e-commerce, Bangladesh online shopping, bKash, Nagad, global marketplace',
   about_story:
-    'SHOPNEXA ROBI HUB bridges curated direct-selling craftsmanship with global marketplace discovery. Direct items ship from verified inventory with localized checkout, while affiliate partner items connect you directly to official merchant checkout.',
+    'SHOPNEXA ROBI HUB bridges curated direct-selling craftsmanship with global marketplace discovery. Direct items ship from verified inventory with localized checkout, while trusted partner items connect you directly to official merchant checkout.',
   shipping_policy:
     'Orders inside Dhaka arrive within 24–48 hours; nationwide Bangladesh deliveries arrive in 2–5 business days. International express delivery spans 5–12 business days depending on destination.',
   return_policy:
@@ -1082,7 +1116,7 @@ const DEFAULT_SITE_SETTINGS: SiteSettings = {
   terms_conditions:
     'Direct SHOPNEXA ROBI HUB purchases are fulfilled under SHOPNEXA ROBI HUB warranty. Partner items redirect to official merchant checkout and are governed by verified partner terms and buyer protection.',
   affiliate_disclosure:
-    'Partner Checkout Notice: Items marked Affiliate Partner redirect via verified partner links. SHOPNEXA ROBI HUB may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
+    'Partner Checkout Notice: Items marked Trusted Partner redirect via verified partner links. SHOPNEXA ROBI HUB may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
   email_notifications_enabled: true,
   customer_download_buyers_only: true,
   android_apk_url: '',
@@ -1102,8 +1136,15 @@ export function getSiteSettings(): SiteSettings {
     if (typeof merged.terms_conditions === 'string' && /aliexpress/i.test(merged.terms_conditions)) {
       merged.terms_conditions = DEFAULT_SITE_SETTINGS.terms_conditions;
     }
-    if (typeof merged.affiliate_disclosure === 'string' && /aliexpress/i.test(merged.affiliate_disclosure)) {
-      merged.affiliate_disclosure = DEFAULT_SITE_SETTINGS.affiliate_disclosure;
+    if (typeof merged.about_story === 'string') {
+      merged.about_story = merged.about_story.replace(/affiliate partner/gi, 'trusted partner');
+    }
+    if (typeof merged.affiliate_disclosure === 'string') {
+      if (/aliexpress/i.test(merged.affiliate_disclosure)) {
+        merged.affiliate_disclosure = DEFAULT_SITE_SETTINGS.affiliate_disclosure;
+      } else {
+        merged.affiliate_disclosure = merged.affiliate_disclosure.replace(/Affiliate Partner/g, 'Trusted Partner').replace(/affiliate partner/gi, 'trusted partner');
+      }
     }
     return merged;
   } catch {
@@ -1436,8 +1477,10 @@ function seedInitialData(): void {
       if (typeof parsed.seo_keywords === 'string' && parsed.seo_keywords.startsWith('SHOPNEXA,')) {
         patch.seo_keywords = DEFAULT_SITE_SETTINGS.seo_keywords;
       }
-      if (typeof parsed.about_story === 'string' && parsed.about_story.startsWith('SHOPNEXA bridges')) {
-        patch.about_story = DEFAULT_SITE_SETTINGS.about_story;
+      if (typeof parsed.about_story === 'string' && (parsed.about_story.startsWith('SHOPNEXA bridges') || /affiliate partner/i.test(parsed.about_story))) {
+        patch.about_story = parsed.about_story.startsWith('SHOPNEXA bridges')
+          ? DEFAULT_SITE_SETTINGS.about_story
+          : parsed.about_story.replace(/affiliate partner/gi, 'trusted partner');
       }
       if (typeof parsed.return_policy === 'string' && parsed.return_policy.includes('direct SHOPNEXA items')) {
         patch.return_policy = DEFAULT_SITE_SETTINGS.return_policy;
@@ -1448,8 +1491,10 @@ function seedInitialData(): void {
       if (typeof parsed.terms_conditions === 'string' && parsed.terms_conditions.includes('Direct SHOPNEXA purchases')) {
         patch.terms_conditions = DEFAULT_SITE_SETTINGS.terms_conditions;
       }
-      if (typeof parsed.affiliate_disclosure === 'string' && parsed.affiliate_disclosure.includes('SHOPNEXA may earn')) {
-        patch.affiliate_disclosure = DEFAULT_SITE_SETTINGS.affiliate_disclosure;
+      if (typeof parsed.affiliate_disclosure === 'string' && (parsed.affiliate_disclosure.includes('SHOPNEXA may earn') || /affiliate partner/i.test(parsed.affiliate_disclosure))) {
+        patch.affiliate_disclosure = parsed.affiliate_disclosure.includes('SHOPNEXA may earn')
+          ? DEFAULT_SITE_SETTINGS.affiliate_disclosure
+          : parsed.affiliate_disclosure.replace(/Affiliate Partner/g, 'Trusted Partner').replace(/affiliate partner/gi, 'trusted partner');
       }
       if (parsed.promo_banner_text === 'Worldwide Express Delivery · Direct bKash, Nagad & COD in Bangladesh') {
         patch.promo_banner_text = '';

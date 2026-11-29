@@ -64,13 +64,13 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
   return (
     <div className="max-w-3xl mx-auto px-4 py-14 space-y-8 text-zinc-100">
       <div className="space-y-2 text-center">
-        <p className="text-xs font-semibold tracking-[0.2em] text-[#C9A227]">
+        <p className="text-xs font-semibold tracking-[0.2em] text-[#E4C76B]">
           {tr(language, 'LOGISTICS & FULFILLMENT', 'ডেলিভারি ও অর্ডার ট্র্যাকিং')}
         </p>
-        <h1 className="font-display text-4xl font-semibold text-white">
+        <h1 className="font-display text-3xl sm:text-4xl font-bold text-white">
           <BrandWordmark text={tr(language, 'Track Your SHOPNEXA ROBI HUB Order', 'আপনার অর্ডার লাইভ ট্র্যাক করুন')} />
         </h1>
-        <p className="text-xs text-zinc-400">
+        <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
           {tr(
             language,
             'Enter your unique Order ID (e.g., SNX-...) to view live fulfillment, delivery destination, and courier status.',
@@ -113,7 +113,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={tr(language, 'Enter Order ID (SNX-...)', 'অর্ডার নম্বর লিখুন...')}
-          className="flex-1 bg-transparent px-4 py-3 text-sm font-mono text-white placeholder:text-zinc-500 focus:outline-none"
+          className="flex-1 bg-transparent px-4 py-3 text-sm font-mono text-white placeholder:text-zinc-400 focus:outline-none"
         />
         <button
           type="submit"
@@ -131,21 +131,21 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
         <div className="border border-zinc-800 p-6 space-y-6 bg-zinc-900 shadow-xl">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
             <div>
-              <p className="text-xs text-zinc-400">{tr(language, 'Order ID', 'অর্ডার আইডি')}</p>
+              <p className="text-xs text-zinc-300">{tr(language, 'Order ID', 'অর্ডার আইডি')}</p>
               <p className="font-mono text-lg font-semibold text-white">{result.order_number}</p>
               {result.created_at && (
-                <p className="text-[11px] text-zinc-400 font-mono mt-0.5">
+                <p className="text-[11px] text-zinc-300 font-mono mt-0.5">
                   {tr(language, 'Placed:', 'তারিখ:')} {String(result.created_at).slice(0, 16)}
                 </p>
               )}
             </div>
             <div className="text-right">
-              <p className="text-xs text-zinc-400">{tr(language, 'Current Status', 'বর্তমান অবস্থা')}</p>
+              <p className="text-xs text-zinc-300">{tr(language, 'Current Status', 'বর্তমান অবস্থা')}</p>
               <p className={`text-sm font-semibold ${isTerminalIssue ? 'text-red-400' : 'text-[#E4C76B]'}`}>
                 {translateOrderStatus(result.order_status, language)}
               </p>
               {result.estimated_delivery && !isTerminalIssue && (
-                <p className="text-[11px] text-zinc-400 mt-0.5">
+                <p className="text-[11px] text-zinc-300 mt-0.5">
                   {tr(language, 'Est. Delivery:', 'সম্ভাব্য ডেলিভারি:')} {translateEstimatedDelivery(result.estimated_delivery, language)}
                 </p>
               )}
@@ -177,7 +177,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
                   <div
                     key={st}
                     className={`p-2 border text-center font-medium ${
-                      active ? 'border-[#C9A227] bg-[#C9A227]/15 text-[#E4C76B]' : 'border-zinc-800 bg-zinc-950 text-zinc-500'
+                      active ? 'border-[#C9A227] bg-[#C9A227]/15 text-[#E4C76B]' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
                     }`}
                   >
                     {translateOrderStatus(st, language)}
@@ -189,14 +189,14 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs bg-zinc-950 p-4 border border-zinc-800">
             <div>
-              <p className="text-zinc-400">{tr(language, 'Courier Service', 'কুরিয়ার সার্ভিস')}</p>
+              <p className="text-zinc-300">{tr(language, 'Courier Service', 'কুরিয়ার সার্ভিস')}</p>
               <p className="font-semibold text-white flex items-center gap-1 mt-0.5">
                 <Truck className="w-3.5 h-3.5 text-[#C9A227]" />
                 <span>{translateCourierName(result.courier_name, language) || tr(language, 'Awaiting Dispatch', 'পাঠানোর অপেক্ষায়')}</span>
               </p>
             </div>
             <div>
-              <p className="text-zinc-400">{tr(language, 'Tracking Number', 'ট্র্যাকিং নম্বর')}</p>
+              <p className="text-zinc-300">{tr(language, 'Tracking Number', 'ট্র্যাকিং নম্বর')}</p>
               <p className="font-mono font-semibold text-white mt-0.5">
                 {result.tracking_number || tr(language, 'Not assigned yet', 'এখনো যুক্ত হয়নি')}
               </p>
@@ -213,7 +213,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
               )}
             </div>
             <div>
-              <p className="text-zinc-400">{tr(language, 'Payment', 'পেমেন্ট')}</p>
+              <p className="text-zinc-300">{tr(language, 'Payment', 'পেমেন্ট')}</p>
               <p className="font-semibold text-white mt-0.5">
                 {translatePaymentGatewayName(result.payment_method, result.payment_method, language)} ({translatePaymentStatus(result.payment_status, language)})
               </p>
@@ -245,7 +245,7 @@ export function OrderTrackingView({ initialOrderNumber = '' }: { initialOrderNum
                       {it.quantity} × {it.product_name}
                     </p>
                     {(it.color_name || it.size_label || it.model_name) && (
-                      <p className="text-[11px] text-zinc-400">
+                      <p className="text-[11px] text-zinc-300">
                         {[it.color_name, it.size_label, it.model_name].filter(Boolean).join(' · ')}
                       </p>
                     )}

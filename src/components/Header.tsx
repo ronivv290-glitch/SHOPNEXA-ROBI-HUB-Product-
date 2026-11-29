@@ -111,10 +111,10 @@ export function Header() {
               />
             )}
             <div className="flex flex-col leading-none min-w-0">
-              <span className="font-display text-[clamp(11px,3.6vw,15px)] sm:text-xl font-semibold tracking-[0.03em] sm:tracking-[0.12em] text-white leading-none truncate">
+              <span className="font-sans text-[clamp(12px,3.6vw,16px)] sm:text-xl font-extrabold tracking-[0.04em] sm:tracking-[0.08em] text-white leading-none truncate">
                 <BrandWordmark text={settings?.brand_name || 'SHOPNEXA ROBI HUB'} />
               </span>
-              <span className="text-[clamp(7px,2.1vw,9px)] sm:text-[9px] font-semibold tracking-[0.04em] sm:tracking-[0.2em] text-[#C9A227] mt-0.5 sm:mt-1 truncate">
+              <span className="text-[9px] sm:text-[10px] font-semibold tracking-[0.08em] sm:tracking-[0.2em] text-[#E4C76B] mt-0.5 sm:mt-1 truncate">
                 <BrandWordmark text={sloganText} />
               </span>
             </div>
@@ -216,7 +216,7 @@ export function Header() {
                     className="flex items-center justify-between px-3 py-2 text-xs font-medium tracking-normal text-zinc-300 hover:bg-zinc-900 hover:text-[#E4C76B] transition-colors text-left"
                   >
                     <span className="truncate">{translateCategory(cat.name, language)}</span>
-                    <span className="text-[11px] font-mono tabular-nums text-zinc-500">
+                    <span className="text-xs font-mono tabular-nums text-zinc-300">
                       {cat.product_count ?? 0}
                     </span>
                   </button>
@@ -233,12 +233,12 @@ export function Header() {
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder={t(language, 'searchPlaceholder')}
-            className="w-full bg-zinc-900 border border-zinc-800 focus:border-[#C9A227] rounded-none pl-3 pr-9 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none transition-colors"
+            className="w-full bg-zinc-900 border border-zinc-700 focus:border-[#C9A227] rounded-none pl-3 pr-9 py-1.5 text-xs text-white placeholder:text-zinc-400 focus:outline-none transition-colors"
           />
           <button
             type="submit"
             aria-label={tr(language, 'Search products', 'পণ্য খুঁজুন')}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#E4C76B]"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-300 hover:text-[#E4C76B]"
           >
             <Search className="w-4 h-4" />
           </button>
@@ -247,7 +247,7 @@ export function Header() {
         {/* Actions: Quick EN/বাংলা Toggle, Currency, Language, Track, Admin, Cart, App */}
         <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
           {/* Quick 1-click EN <-> বাংলা toggle visible on all screen sizes */}
-          <div className="flex items-center border border-[#C9A227]/40 bg-zinc-900 text-[9px] sm:text-[11px] font-semibold">
+          <div className="flex items-center border border-[#C9A227]/50 bg-zinc-900 text-[10px] sm:text-xs font-semibold">
             <button
               type="button"
               onClick={() => setLanguage('en')}
