@@ -119,6 +119,9 @@ function parseInitialRoute(): ActiveRoute {
     if (pageParam === 'track' || pathname === '/track') {
       return { page: 'track', orderNumber: params.get('order') || undefined };
     }
+    if (pageParam === 'admin' || pathname === '/admin') {
+      return { page: 'admin' };
+    }
   } catch {
     // ignore malformed URL params
   }
@@ -213,8 +216,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const isBuyerAppMode =
     typeof window !== 'undefined' &&
-    (new URLSearchParams(window.location.search).get('buyer_app') === '1' ||
-      Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches));
+    new URLSearchParams(window.location.search).get('buyer_app') === '1';
 
   const markBuyerVerified = useCallback(() => {
     setHasPurchasedProduct(true);
@@ -267,6 +269,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (next.orderNumber) nextParams.set('order', next.orderNumber);
         } else if (next.page === 'policy') {
           nextParams.set('policy', next.policyKey);
+        } else if (next.page === 'admin') {
+          nextParams.set('page', 'admin');
         }
         const qs = nextParams.toString();
         const targetUrl = qs ? `/?${qs}` : '/';

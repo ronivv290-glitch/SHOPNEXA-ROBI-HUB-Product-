@@ -16,13 +16,38 @@ export default defineConfig(() => {
         manifest: {
           id: '/',
           name: 'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
-          short_name: 'SHOPNEXA ROBI HUB',
+          short_name: 'SHOPNEXA HUB',
           description: 'SHOP • DISCOVER • ENJOY — Direct luxury shopping & global marketplace.',
           theme_color: '#09090b',
           background_color: '#09090b',
           display: 'standalone',
-          start_url: '/?buyer_app=1',
+          orientation: 'portrait-primary',
+          categories: ['shopping', 'business'],
+          start_url: '/',
           scope: '/',
+          shortcuts: [
+            {
+              name: 'Admin Dashboard',
+              short_name: 'Admin',
+              description: 'Open SHOPNEXA ROBI HUB Admin Console',
+              url: '/?page=admin',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Shop All Products',
+              short_name: 'Shop',
+              description: 'Browse full SHOPNEXA ROBI HUB catalog',
+              url: '/?page=shop',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Track Order',
+              short_name: 'Track',
+              description: 'Track customer orders live',
+              url: '/?page=track',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: '/icon.svg',
@@ -89,7 +114,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: false,
+          enabled: true,
           type: 'module',
         },
       }),

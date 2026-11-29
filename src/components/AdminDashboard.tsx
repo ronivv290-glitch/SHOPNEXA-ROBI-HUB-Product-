@@ -246,6 +246,7 @@ export function AdminDashboard() {
   const [errorLogs, setErrorLogs] = useState<any[]>([]);
   const [blockedGmails, setBlockedGmails] = useState<any[]>([]);
   const [blockedNotice, setBlockedNotice] = useState('');
+  const [apkUploading, setApkUploading] = useState(false);
 
   const [editingProduct, setEditingProduct] = useState<{
     open: boolean;
@@ -1581,9 +1582,57 @@ export function AdminDashboard() {
         'success'
       );
     } catch {
-      showToast(tr(language, 'Failed to upload and restore database backup', 'ডাটাবেজ ব্যাকআপ আপলোড ও রিস্টোর করা যায়নি'), 'error');
+      showToast(tr(language, 'Backup restore failed', 'ব্যাকআপ রিস্টোর ব্যর্থ হয়েছে'), 'error');
     } finally {
       setRestoreBusy(false);
+    }
+  };
+
+  const handleUploadApkFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || apkUploading) return;
+    if (!file.name.toLowerCase().endsWith('.apk')) {
+      showToast(tr(language, 'Please select a valid .apk file.', 'অনুগ্রহ করে সঠিক .apk ফাইল বেছে নিন।'), 'error');
+      return;
+    }
+    setApkUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('apk', file);
+      const res = await fetch('/api/admin/upload-apk', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: formData,
+      });
+      if (res.status === 401 || res.status === 403) {
+        logoutAdmin();
+        showToast(tr(language, 'Admin session expired. Please sign in again.', 'অ্যাডমিন সেশন শেষ হয়েছে। অনুগ্রহ করে আবার সাইন ইন করুন।'), 'error');
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) {
+        showToast(
+          translateApiMessage(data?.error, language) ||
+            tr(language, 'APK upload failed', '.APK ফাইল আপলোড ব্যর্থ হয়েছে'),
+          'error'
+        );
+        return;
+      }
+      setSiteForm((prev) => (prev ? { ...prev, android_apk_url: data.url } : prev));
+      await refreshStore(true);
+      showToast(
+        tr(
+          language,
+          'Android .APK uploaded! Everyone can now download and install it directly.',
+          'অ্যান্ড্রয়েড .APK আপলোড সম্পন্ন! এখন ডাউনলোড বাটনে চাপলেই সরাসরি অ্যাপ ফাইল ডাউনলোড হয়ে ইনস্টল করা যাবে।'
+        ),
+        'success'
+      );
+    } catch {
+      showToast(tr(language, 'APK upload failed', '.APK ফাইল আপলোড ব্যর্থ হয়েছে'), 'error');
+    } finally {
+      setApkUploading(false);
     }
   };
 
@@ -1647,7 +1696,7 @@ export function AdminDashboard() {
             <ExternalLink className="w-3.5 h-3.5" />
             <span>{tr(language, 'Sign In GitHub & Push', 'গিটহাবে সাইন ইন ও পুশ')}</span>
           </button>
-          <PWAInstallButton variant="header" label={tr(language, 'Download App', 'অ্যাপ ডাউনলোড')} />
+          <PWAInstallButton variant="header" alwaysVisible includeAdminInLink label={tr(language, 'Download App', 'অ্যাপ ডাউনলোড')} />
           <button
             type="button"
             disabled={zipBusy}
@@ -4077,19 +4126,36 @@ export function AdminDashboard() {
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block font-medium text-zinc-300 mb-1">
-                      {tr(language, 'Android APK Download URL (Optional)', 'অ্যান্ড্রয়েড অ্যাপ ফাইল লিংক (ঐচ্ছিক)')}
+                      {tr(language, 'Android .APK Installer (Direct Download & Install)', 'অ্যান্ড্রয়েড .APK ইনস্টলার ফাইল (ডাউনলোড করে ইনস্টল)')}
                     </label>
-                    <input
-                      type="text"
-                      value={siteForm.android_apk_url || ''}
-                      onChange={(e) => setSiteForm({ ...siteForm, android_apk_url: e.target.value })}
-                      placeholder={tr(
-                        language,
-                        'https://... or /shopnexa-robi-hub.apk (leave blank to use Chrome PWA / WebAPK install)',
-                        'সরাসরি অ্যাপ লিংক দিন (খালি রাখলে ব্রাউজার থেকে সরাসরি ইনস্টল সুবিধা ব্যবহার হবে)'
-                      )}
-                      className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
-                    />
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={siteForm.android_apk_url || ''}
+                        onChange={(e) => setSiteForm({ ...siteForm, android_apk_url: e.target.value })}
+                        placeholder={tr(
+                          language,
+                          'https://... or upload your signed .apk file directly using the button →',
+                          'ডানপাশের বাটন দিয়ে সরাসরি .apk ফাইল আপলোড করুন অথবা লিংক দিন'
+                        )}
+                        className="flex-1 border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
+                      />
+                      <label className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>
+                          {apkUploading
+                            ? tr(language, 'Uploading .APK...', 'আপলোড হচ্ছে...')
+                            : tr(language, 'Upload .APK File', '.APK ফাইল আপলোড')}
+                        </span>
+                        <input
+                          type="file"
+                          accept=".apk,application/vnd.android.package-archive"
+                          disabled={apkUploading}
+                          onChange={(e) => void handleUploadApkFile(e)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
                   </div>
                   <div>
                     <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'SEO Page Title', 'এসইও শিরোনাম')}</label>
@@ -4477,33 +4543,86 @@ export function AdminDashboard() {
                 </form>
               </div>
 
-              <div className="bg-zinc-900 text-white border border-[#C9A227]/35 p-6 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <img
-                    src="/pwa-192x192.png"
-                    alt="SHOPNEXA ROBI HUB App Icon"
-                    className="w-14 h-14 rounded-2xl border border-[#C9A227]/40 shadow-lg shrink-0 object-cover"
-                  />
-                  <div>
-                    <p className="text-[11px] font-semibold tracking-[0.2em] text-[#E4C76B]">
-                      {tr(language, 'INSTALLABLE MOBILE & DESKTOP APP', 'ইনস্টলযোগ্য মোবাইল ও ডেস্কটপ অ্যাপ')}
-                    </p>
-                    <h3 className="font-display text-xl font-semibold text-white mt-0.5">
-                      <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB App', 'SHOPNEXA ROBI HUB অ্যাপ')} />
-                    </h3>
-                    <p className="text-zinc-300 mt-0.5">
-                      <BrandWordmark
-                        text={tr(
-                          language,
-                          'Install SHOPNEXA ROBI HUB with its custom metallic gold app icon directly on your phone or desktop.',
-                          'কাস্টম সোনালি অ্যাপ আইকনসহ SHOPNEXA ROBI HUB সরাসরি আপনার ফোন বা কম্পিউটারে ইনস্টল করুন।'
-                        )}
-                      />
-                    </p>
+              <div className="bg-zinc-900 text-white border border-[#C9A227]/35 p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <img
+                      src="/pwa-192x192.png"
+                      alt="SHOPNEXA ROBI HUB App Icon"
+                      className="w-14 h-14 rounded-2xl border border-[#C9A227]/40 shadow-lg shrink-0 object-cover"
+                    />
+                    <div>
+                      <p className="text-[11px] font-semibold tracking-[0.2em] text-[#E4C76B]">
+                        {tr(language, 'COMPLETE MOBILE & DESKTOP APP (WITH ADMIN)', 'পরিপূর্ণ মোবাইল ও ডেস্কটপ অ্যাপ (অ্যাডমিনসহ)')}
+                      </p>
+                      <h3 className="font-display text-xl font-semibold text-white mt-0.5">
+                        <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB Full App', 'SHOPNEXA ROBI HUB পরিপূর্ণ অ্যাপ')} />
+                      </h3>
+                      <p className="text-zinc-200 mt-0.5 leading-relaxed">
+                        <BrandWordmark
+                          text={tr(
+                            language,
+                            'Install SHOPNEXA ROBI HUB as a standalone full-screen app on Android, iPhone, or Desktop. Includes full Storefront + Admin Dashboard menu & app-icon Admin shortcut.',
+                            'কাস্টম সোনালি অ্যাপ আইকনসহ SHOPNEXA ROBI HUB সরাসরি আপনার ফোন বা কম্পিউটারে পরিপূর্ণ অ্যাপ হিসেবে ইনস্টল করুন — এতে স্টোরফ্রন্টের পাশাপাশি অ্যাডমিন ড্যাশবোর্ড অপশনটিও সক্রিয় থাকবে।'
+                          )}
+                        />
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <PWAInstallButton variant="banner" label={tr(language, 'Download SHOPNEXA ROBI HUB App', 'SHOPNEXA ROBI HUB অ্যাপ ডাউনলোড করুন')} />
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <PWAInstallButton
+                      variant="banner"
+                      alwaysVisible
+                      includeAdminInLink
+                      label={tr(language, 'Install Full App (With Admin)', 'অ্যাডমিনসহ পরিপূর্ণ অ্যাপ ইনস্টল করুন')}
+                    />
+                    <a
+                      href="/?page=admin"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-4 py-3 border border-[#C9A227]/60 bg-zinc-950 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>{tr(language, 'Open in Chrome/Safari Tab', 'ক্রোম/সাফারিতে খুলুন')}</span>
+                    </a>
+                    {siteForm.android_apk_url?.trim() ? (
+                      <a
+                        href={siteForm.android_apk_url.trim()}
+                        download="SHOPNEXA-ROBI-HUB.apk"
+                        className="px-4 py-3 border border-emerald-600/60 bg-emerald-950/40 hover:bg-emerald-700 text-emerald-200 hover:text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{tr(language, 'Download Android .APK', 'অ্যান্ড্রয়েড .APK ডাউনলোড')}</span>
+                      </a>
+                    ) : (
+                      typeof window !== 'undefined' && (
+                        <a
+                          href={`https://www.pwabuilder.com/reportcard?site=${encodeURIComponent(window.location.origin)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-3 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-[#E4C76B] text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>{tr(language, '1. Create Signed .APK (PWABuilder)', '১. অফিসিয়াল .APK তৈরি করুন')}</span>
+                        </a>
+                      )
+                    )}
+                    <label className="px-4 py-3 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-[#E4C76B] text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {apkUploading
+                          ? tr(language, 'Uploading .APK...', 'আপলোড হচ্ছে...')
+                          : tr(language, 'Upload .APK File', '.APK ফাইল আপলোড করুন')}
+                      </span>
+                      <input
+                        type="file"
+                        accept=".apk,application/vnd.android.package-archive"
+                        disabled={apkUploading}
+                        onChange={(e) => void handleUploadApkFile(e)}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
 

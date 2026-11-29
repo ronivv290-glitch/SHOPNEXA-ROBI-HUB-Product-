@@ -128,7 +128,17 @@ app.use('/api', (req, res, next) => {
 });
 
 // Serve uploaded media with aggressive immutable browser caching (unique random filenames)
-const staticUploadOpts = { maxAge: '30d', immutable: true, etag: true } as const;
+const staticUploadOpts = {
+  maxAge: '30d',
+  immutable: true,
+  etag: true,
+  setHeaders: (res: express.Response, filePath: string) => {
+    if (filePath.toLowerCase().endsWith('.apk')) {
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader('Content-Disposition', 'attachment; filename="SHOPNEXA-ROBI-HUB.apk"');
+    }
+  },
+} as const;
 app.use('/uploads', express.static(UPLOADS_DIR, staticUploadOpts));
 if (UPLOADS_DIR !== LEGACY_UPLOADS_DIR && fs.existsSync(LEGACY_UPLOADS_DIR)) {
   app.use('/uploads', express.static(LEGACY_UPLOADS_DIR, staticUploadOpts));
@@ -144,11 +154,15 @@ app.get('/uploads/:filename', async (req, res, next) => {
     res.status(404).end();
     return;
   }
+  const isApk = filename.toLowerCase().endsWith('.apk');
   res
     .status(200)
-    .set('Content-Type', cloudFile.mimeType)
-    .set('Cache-Control', 'public, max-age=2592000, immutable')
-    .send(cloudFile.data);
+    .set('Content-Type', isApk ? 'application/vnd.android.package-archive' : cloudFile.mimeType)
+    .set('Cache-Control', 'public, max-age=2592000, immutable');
+  if (isApk) {
+    res.set('Content-Disposition', 'attachment; filename="SHOPNEXA-ROBI-HUB.apk"');
+  }
+  res.send(cloudFile.data);
 });
 
 const ALLOWED_MIME = new Set([
@@ -176,6 +190,23 @@ const upload = multer({
       cb(null, true);
     } else {
       cb(new Error('Unsupported media format'));
+    }
+  },
+});
+
+const apkUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
+    filename: (_req, _file, cb) => {
+      cb(null, `shopnexa-robi-hub-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.apk`);
+    },
+  }),
+  limits: { fileSize: 80 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (file.originalname.toLowerCase().endsWith('.apk')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only .apk Android package files are allowed.'));
     }
   },
 });
@@ -4467,6 +4498,57 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
   checkpointDatabase('PASSIVE');
   invalidateStoreCache();
   res.json({ ...saved, telegram_configured: isTelegramConfigured() });
+});
+
+app.post('/api/admin/upload-apk', requireAdmin, (req, res) => {
+  apkUpload.single('apk')(req, res, async (uploadErr: unknown) => {
+    if (uploadErr) {
+      const msg = uploadErr instanceof Error ? uploadErr.message : 'APK upload failed';
+      res.status(400).json({ error: msg });
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ error: 'Please select a valid .apk file.' });
+      return;
+    }
+
+    const savedPath = path.resolve(req.file.path);
+    try {
+      const fd = fs.openSync(savedPath, 'r');
+      const header = Buffer.alloc(4);
+      fs.readSync(fd, header, 0, 4, 0);
+      fs.closeSync(fd);
+      if (header[0] !== 0x50 || header[1] !== 0x4b || header[2] !== 0x03 || header[3] !== 0x04) {
+        fs.unlinkSync(savedPath);
+        res.status(400).json({ error: 'Invalid .apk package signature. Please upload a valid Android .apk file.' });
+        return;
+      }
+    } catch {
+      try {
+        if (fs.existsSync(savedPath)) fs.unlinkSync(savedPath);
+      } catch {
+        // ignore cleanup error
+      }
+      res.status(500).json({ error: 'Could not verify uploaded APK file.' });
+      return;
+    }
+
+    const apkPublicUrl = `/uploads/${req.file.filename}`;
+    const cloudSaved = await saveCloudMedia(req.file.filename, savedPath, 'application/vnd.android.package-archive');
+    const saved = saveSiteSettings({ android_apk_url: apkPublicUrl });
+    checkpointDatabase('PASSIVE');
+    invalidateStoreCache();
+    scheduleCloudSync(db, DB_PATH);
+
+    res.json({
+      ok: true,
+      url: apkPublicUrl,
+      filename: req.file.filename,
+      size: req.file.size,
+      cloud_saved: cloudSaved,
+      settings: { ...saved, telegram_configured: isTelegramConfigured() },
+    });
+  });
 });
 
 app.post('/api/admin/telegram/test', requireAdmin, async (_req, res) => {

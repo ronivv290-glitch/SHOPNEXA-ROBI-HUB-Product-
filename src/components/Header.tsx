@@ -452,9 +452,10 @@ export function Header() {
                     navigate({ page: 'admin' });
                     setMobileOpen(false);
                   }}
-                  className="text-xs font-medium text-zinc-300 hover:text-[#E4C76B]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#C9A227]/60 bg-zinc-900 text-xs font-semibold text-[#E4C76B] hover:bg-[#C9A227] hover:text-black transition-colors"
                 >
-                  {t(language, 'admin')}
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>{t(language, 'admin')}</span>
                 </button>
               )}
               <PWAInstallButton variant="header" label={tr(language, 'Download App', 'অ্যাপ ডাউনলোড')} />
