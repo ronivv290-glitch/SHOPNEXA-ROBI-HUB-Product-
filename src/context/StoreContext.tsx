@@ -17,6 +17,7 @@ import { detectClientLocale, SUPPORTED_CURRENCY_CODES, type VisitorLocaleProfile
 
 export type ActiveRoute =
   | { page: 'home'; section?: string }
+  | { page: 'categories' }
   | { page: 'shop'; filter?: string; categoryId?: number; search?: string }
   | { page: 'product'; productId: number }
   | { page: 'checkout' }
@@ -107,6 +108,9 @@ function parseInitialRoute(): ActiveRoute {
       return { page: 'policy', policyKey: policyParam };
     }
     const pageParam = (params.get('page') || '').trim().toLowerCase();
+    if (pageParam === 'categories' || pathname === '/categories') {
+      return { page: 'categories' };
+    }
     const categoryParam = Number(params.get('category'));
     if (pageParam === 'shop' || pathname === '/shop' || (Number.isInteger(categoryParam) && categoryParam > 0)) {
       return {
@@ -257,7 +261,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (new URLSearchParams(window.location.search).get('buyer_app') === '1') {
           nextParams.set('buyer_app', '1');
         }
-        if (next.page === 'shop') {
+        if (next.page === 'categories') {
+          nextParams.set('page', 'categories');
+        } else if (next.page === 'shop') {
           nextParams.set('page', 'shop');
           if (next.categoryId) nextParams.set('category', String(next.categoryId));
           if (next.filter) nextParams.set('filter', next.filter);

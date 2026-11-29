@@ -197,30 +197,50 @@ export function Header() {
           >
             <button
               type="button"
-              onClick={() => setOpenMenu((m) => (m === 'categories' ? null : 'categories'))}
+              onClick={() => {
+                navigate({ page: 'categories' });
+                setOpenMenu(null);
+              }}
               className="flex items-center gap-1 py-5 text-zinc-200 hover:text-[#E4C76B] transition-colors whitespace-nowrap shrink-0"
             >
               <span>{t(language, 'menuCategories')}</span>
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
             {openMenu === 'categories' && (
-              <div className="absolute left-0 top-full w-[540px] bg-zinc-950 border border-[#C9A227]/30 shadow-2xl p-4 grid grid-cols-2 gap-1 z-50">
-                {categories.map((cat) => (
+              <div className="absolute left-0 top-full w-[540px] bg-zinc-950 border border-[#C9A227]/30 shadow-2xl p-4 z-50 space-y-3">
+                <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+                  <span className="text-xs font-semibold text-[#E4C76B]">
+                    {tr(language, `All ${categories.length} Categories`, `সকল ${categories.length}টি ক্যাটাগরি`)}
+                  </span>
                   <button
-                    key={cat.id}
                     type="button"
                     onClick={() => {
-                      navigate({ page: 'shop', categoryId: cat.id, filter: 'all' });
+                      navigate({ page: 'categories' });
                       setOpenMenu(null);
                     }}
-                    className="flex items-center justify-between px-3 py-2 text-xs font-medium tracking-normal text-zinc-300 hover:bg-zinc-900 hover:text-[#E4C76B] transition-colors text-left"
+                    className="text-xs font-semibold text-white hover:text-[#E4C76B] transition-colors"
                   >
-                    <span className="truncate">{translateCategory(cat.name, language)}</span>
-                    <span className="text-xs font-mono tabular-nums text-zinc-300">
-                      {cat.product_count ?? 0}
-                    </span>
+                    {tr(language, 'Open Full Directory →', 'সবগুলো দেখুন →')}
                   </button>
-                ))}
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {categories.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        navigate({ page: 'shop', categoryId: cat.id, filter: 'all' });
+                        setOpenMenu(null);
+                      }}
+                      className="flex items-center justify-between px-3 py-2 text-xs font-medium tracking-normal text-zinc-300 hover:bg-zinc-900 hover:text-[#E4C76B] transition-colors text-left"
+                    >
+                      <span className="truncate">{translateCategory(cat.name, language)}</span>
+                      <span className="text-xs font-mono tabular-nums text-zinc-300">
+                        {cat.product_count ?? 0}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -416,7 +436,19 @@ export function Header() {
             </div>
 
             <div>
-              <p className="text-xs font-semibold tracking-wider text-[#C9A227] mb-1.5">{t(language, 'menuCategories')}</p>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <p className="text-xs font-semibold tracking-wider text-[#C9A227]">{t(language, 'menuCategories')}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigate({ page: 'categories' });
+                    setMobileOpen(false);
+                  }}
+                  className="text-xs font-semibold text-[#E4C76B] hover:underline"
+                >
+                  {tr(language, `View All ${categories.length} →`, `সকল ${categories.length}টি দেখুন →`)}
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {categories.map((cat) => (
                   <button

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Search, SlidersHorizontal, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, SlidersHorizontal, X, ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { t, tr, translateCategory } from '../i18n.ts';
 import { ProductCard } from './ProductCard.tsx';
@@ -18,7 +18,7 @@ export function ShopCatalogView({
   initialCategoryId,
   initialSearch = '',
 }: ShopCatalogViewProps) {
-  const { products, categories, toBaseUsd, language } = useStore();
+  const { products, categories, toBaseUsd, language, navigate } = useStore();
   const [filter, setFilter] = useState(initialFilter || 'all');
   const [categoryId, setCategoryId] = useState<number | 'all'>(initialCategoryId ?? 'all');
   const [search, setSearch] = useState(initialSearch);
@@ -144,6 +144,15 @@ export function ShopCatalogView({
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={() => navigate({ page: 'categories' })}
+            className="inline-flex items-center gap-1.5 border border-[#C9A227]/60 px-3 py-2 text-xs font-semibold text-[#E4C76B] hover:bg-[#C9A227] hover:text-black transition-colors whitespace-nowrap shrink-0"
+          >
+            <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+            <span>{tr(language, `${categories.length} Categories`, `${categories.length}টি ক্যাটাগরি`)}</span>
+          </button>
 
           <div className="flex items-center gap-1.5 border border-zinc-700 px-3 py-2 bg-zinc-900">
             <SlidersHorizontal className="w-3.5 h-3.5 text-[#C9A227]" />

@@ -13,6 +13,9 @@ import { BrandWordmark } from './components/BrandWordmark.tsx';
 const ShopCatalogView = React.lazy(() =>
   import('./components/ShopCatalogView.tsx').then((m) => ({ default: m.ShopCatalogView }))
 );
+const CategoriesView = React.lazy(() =>
+  import('./components/CategoriesView.tsx').then((m) => ({ default: m.CategoriesView }))
+);
 const CheckoutView = React.lazy(() =>
   import('./components/CheckoutView.tsx').then((m) => ({ default: m.CheckoutView }))
 );
@@ -94,6 +97,7 @@ function StorefrontShell() {
           }
         >
           {route.page === 'home' && <HomeView initialSection={route.section} />}
+          {route.page === 'categories' && <CategoriesView />}
           {route.page === 'shop' && (
             <ShopCatalogView
               initialFilter={route.filter}

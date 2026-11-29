@@ -11,10 +11,10 @@ import {
   Youtube,
   Instagram,
   Facebook,
-  Tag,
+  LayoutGrid,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
-import { t, tr, translateApiMessage, translateCategory, translateSiteDefault } from '../i18n.ts';
+import { t, tr, translateApiMessage, translateSiteDefault } from '../i18n.ts';
 import { ProductCard } from './ProductCard.tsx';
 import { SmartImage } from './SmartImage.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
@@ -49,7 +49,6 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
     }
   }, [initialSection]);
 
-  const featuredCats = useMemo(() => categories.filter((c) => c.is_featured === 1).slice(0, 8), [categories]);
   const ownProducts = useMemo(() => products.filter((p) => p.product_type === 'own').slice(0, 12), [products]);
   const affiliateProducts = useMemo(() => products.filter((p) => p.product_type === 'affiliate').slice(0, 12), [products]);
   const recommendedProducts = useMemo(() => products.filter((p) => p.is_recommended).slice(0, 6), [products]);
@@ -251,68 +250,33 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
         </div>
       </section>
 
-      {/* 2. FEATURED CATEGORIES — Clean Category Tiles (Shows owner's uploaded product image if present; zero demo product photos) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-b border-zinc-800">
-        <div className="flex items-end justify-between gap-4 mb-8">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-[#C9A227]">
-              {tr(language, 'CURATED DEPARTMENTS', 'জনপ্রিয় বিভাগসমূহ')}
+      {/* 2. DEPARTMENTS ENTRY BAR — Clean 1-click portal into all categories without cluttering the homepage */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 border-b border-zinc-800">
+        <div className="bg-zinc-900/70 border border-zinc-800 px-5 py-5 sm:px-7 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-[#C9A227]">
+              {tr(language, 'CURATED DEPARTMENTS', 'বিভাগ ও ক্যাটাগরি')}
             </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-semibold text-white mt-1">
-              {tr(language, 'Featured Categories', 'ফিচার্ড ক্যাটাগরি')}
+            <h2 className="font-display text-xl sm:text-2xl font-semibold text-white text-balance">
+              {tr(language, `Browse All ${categories.length} Categories`, `সকল ${categories.length}টি ক্যাটাগরি দেখুন`)}
             </h2>
+            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              {tr(
+                language,
+                `Open the department directory inside to explore all ${categories.length} categories and pick your products.`,
+                `ভেতরে গিয়ে সকল ${categories.length}টি ক্যাটাগরি থেকে আপনার পছন্দের বিভাগ ও পণ্য বেছে নিন।`
+              )}
+            </p>
           </div>
           <button
             type="button"
-            onClick={() => navigate({ page: 'shop', filter: 'all' })}
-            className="text-xs font-semibold text-zinc-300 hover:text-[#E4C76B] flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            onClick={() => navigate({ page: 'categories' })}
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4C76B]"
           >
-            <span>
-              {tr(language, `View All ${categories.length} Categories`, `সকল ${categories.length}টি ক্যাটাগরি দেখুন`)}
-            </span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <LayoutGrid className="w-4 h-4 shrink-0" />
+            <span>{tr(language, `View All ${categories.length} Categories`, `${categories.length}টি ক্যাটাগরি দেখুন`)}</span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-          {featuredCats.map((cat) => {
-            const uploadedCatImg = products.find((p) => p.category_id === cat.id && p.images?.[0])?.images?.[0];
-            const cleanCustomCatImg =
-              cat.image_url &&
-              !cat.image_url.includes('/src/assets/images/prod_') &&
-              !cat.image_url.includes('/src/assets/images/hero_shopnexa')
-                ? cat.image_url
-                : '';
-            const tileImg = uploadedCatImg || cleanCustomCatImg;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => navigate({ page: 'shop', categoryId: cat.id })}
-                className="group text-left border border-zinc-800 hover:border-[#C9A227] bg-zinc-900 transition-colors flex flex-col"
-              >
-                {tileImg ? (
-                  <div className="aspect-[4/3] bg-white overflow-hidden">
-                    <SmartImage
-                      src={tileImg}
-                      alt={translateCategory(cat.name, language)}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  </div>
-                ) : (
-                  <div className="aspect-[4/3] bg-zinc-950 border-b border-zinc-800 flex items-center justify-center">
-                    <Tag className="w-6 h-6 text-[#C9A227]/70 group-hover:text-[#E4C76B] transition-colors" />
-                  </div>
-                )}
-                <div className="p-2.5">
-                  <p className="text-xs sm:text-[13px] font-semibold text-white truncate">{translateCategory(cat.name, language)}</p>
-                  <p className="text-xs font-mono tabular-nums text-zinc-300 mt-0.5">
-                    {cat.product_count ?? 0} {tr(language, 'items', 'টি পণ্য')}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
         </div>
       </section>
 
