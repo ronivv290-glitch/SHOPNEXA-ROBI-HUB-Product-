@@ -18,12 +18,14 @@ import {
   Home,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
-import type { Product, Review } from '../types.ts';
+import type { Product, ProductBnTranslation, Review } from '../types.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
-import { t, tr, translateApiMessage, translateCategory, translateCountry, translateEstimatedDelivery } from '../i18n.ts';
+import { t, tr, translateApiMessage, translateCategory, translateColorName, translateCountry, translateEstimatedDelivery } from '../i18n.ts';
 import { copyTextToClipboard, getProductDirectUrl } from '../utils/productUrl.ts';
+import { calculateExactDiscount, formatDiscountPercent } from '../utils/pricing.ts';
+import { getLocalizedProductContent } from '../utils/productText.ts';
 
 export function ProductDetailView({ productId }: { productId: number }) {
   const {
@@ -40,10 +42,12 @@ export function ProductDetailView({ productId }: { productId: number }) {
     detectedCountry,
     settings,
     showToast,
+    mergeProductTranslations,
   } = useStore();
 
   const [fallbackProduct, setFallbackProduct] = useState<Product | null>(null);
   const [loadingFallback, setLoadingFallback] = useState(false);
+  const [translatingLang, setTranslatingLang] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
 
   const productFromStore = useMemo(
@@ -51,6 +55,10 @@ export function ProductDetailView({ productId }: { productId: number }) {
     [products, productId]
   );
   const product = productFromStore || (fallbackProduct?.id === productId ? fallbackProduct : null);
+  const localized = useMemo(
+    () => (product ? getLocalizedProductContent(product, language) : null),
+    [product, language]
+  );
 
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -95,17 +103,67 @@ export function ProductDetailView({ productId }: { productId: number }) {
   }, [productId, productFromStore]);
 
   useEffect(() => {
-    if (!product) return;
-    document.title = `${product.name} | SHOPNEXA ROBI HUB`;
-  }, [product]);
+    if (!product || !localized) return;
+    document.title = `${localized.name} | SHOPNEXA ROBI HUB`;
+  }, [product, localized]);
+
+  useEffect(() => {
+    const hasCurrentLang = Boolean(
+      product && (product.translations?.[language] || (language === 'bn' && product.bn_translation))
+    );
+    if (!product || hasCurrentLang) {
+      setTranslatingLang(false);
+      return;
+    }
+    let cancelled = false;
+    setTranslatingLang(true);
+    fetch(`/api/products/${product.id}/translate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lang: language }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        const trData = (data?.translation || data?.bn_translation) as ProductBnTranslation | undefined;
+        if (trData) {
+          setFallbackProduct((prev) =>
+            prev && prev.id === product.id
+              ? {
+                  ...prev,
+                  bn_translation: language === 'bn' ? trData : prev.bn_translation,
+                  translations: { ...(prev.translations || {}), [language]: trData },
+                }
+              : prev
+          );
+          mergeProductTranslations(language, { [product.id]: trData });
+        }
+      })
+      .catch(() => {
+        // graceful fallback to source copy
+      })
+      .finally(() => {
+        if (!cancelled) setTranslatingLang(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [language, product, mergeProductTranslations]);
 
   useEffect(() => {
     if (!product) return;
+    const hasExplicitColor = product.colors.some((c) => c.stock > 0);
+    const hasExplicitSize = product.sizes.some((s) => s.stock > 0);
+    const hasExplicitVar = product.variations.some((v) => v.stock > 0);
     setSelectedImageIdx(0);
-    setSelectedColorId(product.colors.find((c) => c.is_available && c.stock > 0)?.id ?? product.colors[0]?.id ?? null);
-    setSelectedSizeId(product.sizes.find((s) => s.is_available && s.stock > 0)?.id ?? product.sizes[0]?.id ?? null);
+    setSelectedColorId(
+      product.colors.find((c) => c.is_available && (!hasExplicitColor || c.stock > 0))?.id ?? product.colors[0]?.id ?? null
+    );
+    setSelectedSizeId(
+      product.sizes.find((s) => s.is_available && (!hasExplicitSize || s.stock > 0))?.id ?? product.sizes[0]?.id ?? null
+    );
     setSelectedVariationId(
-      product.variations.find((v) => v.is_available && v.stock > 0)?.id ?? product.variations[0]?.id ?? null
+      product.variations.find((v) => v.is_available && (!hasExplicitVar || v.stock > 0))?.id ?? product.variations[0]?.id ?? null
     );
     setQuantity(1);
     setReviewAuthor(user?.name || '');
@@ -188,23 +246,34 @@ export function ProductDetailView({ productId }: { productId: number }) {
 
   const activeImage = galleryImages[selectedImageIdx] || galleryImages[0];
 
+  const baseActivePrice = product.sale_price > 0 ? product.sale_price : product.selling_price;
   const activePrice =
-    selectedVariation?.price ||
-    selectedSize?.price_override ||
-    selectedColor?.price_override ||
-    (product.sale_price > 0 ? product.sale_price : product.selling_price);
+    (selectedVariation && selectedVariation.price > 0 ? selectedVariation.price : 0) ||
+    (selectedSize && selectedSize.price_override && selectedSize.price_override > 0 ? selectedSize.price_override : 0) ||
+    (selectedColor && selectedColor.price_override && selectedColor.price_override > 0 ? selectedColor.price_override : 0) ||
+    baseActivePrice;
+
+  const discountInfo = calculateExactDiscount(
+    product.original_price,
+    product.selling_price,
+    product.sale_price,
+    activePrice
+  );
 
   const activeSku = selectedVariation?.sku || selectedColor?.sku || product.sku;
 
-  const availableStock = selectedVariation
-    ? selectedVariation.stock
-    : selectedColor && selectedSize
-    ? Math.min(selectedColor.stock, selectedSize.stock)
-    : selectedColor
-    ? selectedColor.stock
-    : selectedSize
-    ? selectedSize.stock
-    : product.total_stock;
+  const hasExplicitColorStock = product.colors.some((c) => c.stock > 0);
+  const hasExplicitSizeStock = product.sizes.some((s) => s.stock > 0);
+  const hasExplicitVarStock = product.variations.some((v) => v.stock > 0);
+
+  const explicitStockLimits = [
+    selectedVariation && hasExplicitVarStock ? selectedVariation.stock : null,
+    selectedColor && hasExplicitColorStock ? selectedColor.stock : null,
+    selectedSize && hasExplicitSizeStock ? selectedSize.stock : null,
+  ].filter((val): val is number => val !== null);
+
+  const availableStock =
+    explicitStockLimits.length > 0 ? Math.min(...explicitStockLimits) : product.total_stock;
 
   const isWishlisted = wishlistIds.includes(product.id);
   const directProductUrl = getProductDirectUrl(product.id);
@@ -360,7 +429,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
         {/* Left: White Product Showcase Box + Thumbnails + Video */}
         <div className="lg:col-span-7 space-y-4">
           <div className="relative aspect-[4/3] bg-white border border-zinc-200 overflow-hidden group shadow-xl shadow-black/30">
-            <SmartImage src={activeImage} alt={product.name} className="w-full h-full object-cover" />
+            <SmartImage src={activeImage} alt={localized?.name || product.name} className="w-full h-full object-cover" />
             <button
               type="button"
               onClick={() => setZoomOpen(true)}
@@ -383,7 +452,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                     selectedImageIdx === i ? 'border-[#C9A227] ring-2 ring-[#C9A227]' : 'border-zinc-700 opacity-75 hover:opacity-100'
                   }`}
                 >
-                  <SmartImage src={img} alt={`${product.name} ${i + 1}`} className="w-full h-full object-cover" />
+                  <SmartImage src={img} alt={`${localized?.name || product.name} ${i + 1}`} className="w-full h-full object-cover" />
                 </button>
               ))}
             </div>
@@ -411,6 +480,18 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 </>
               )}
               <span className="text-zinc-200">{translateCategory(product.category_name, language)}</span>
+              {localized?.subcategory && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-zinc-300">{localized.subcategory}</span>
+                </>
+              )}
+              {localized?.collection_tag && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#E4C76B] font-medium">{localized.collection_tag}</span>
+                </>
+              )}
               {product.product_code && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -420,7 +501,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
             </div>
 
             <h1 className="font-display text-3xl sm:text-4xl font-bold text-white leading-tight">
-              {product.name}
+              {localized?.name || product.name}
             </h1>
 
             <div className="flex items-center justify-between pt-1">
@@ -449,7 +530,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
               </span>
             </div>
 
-            <div className="pt-3 flex items-baseline gap-3">
+            <div className="pt-3 flex flex-wrap items-baseline gap-3">
               <span className="text-2xl sm:text-3xl font-semibold font-mono tabular-nums text-white">
                 {formatPrice(activePrice, product.currency || 'USD')}
               </span>
@@ -458,22 +539,47 @@ export function ProductDetailView({ productId }: { productId: number }) {
                   (৳{Math.round(activePrice).toLocaleString()})
                 </span>
               )}
-              {product.original_price > activePrice && (
+              {discountInfo.hasDiscount && (
                 <>
                   <span className="text-base font-mono tabular-nums text-zinc-400 line-through">
-                    {formatPrice(product.original_price, product.currency || 'USD')}
+                    {formatPrice(discountInfo.comparePrice, product.currency || 'USD')}
                   </span>
                   <span className="text-xs font-semibold text-[#E4C76B]">
-                    {tr(language, 'Save', 'ছাড়')} {product.discount_percentage}% ({formatPrice(product.original_price - activePrice, product.currency || 'USD')})
+                    {tr(language, 'Save', 'ছাড়')} {formatDiscountPercent(discountInfo.discountPercent)}% ({formatPrice(discountInfo.discountAmount, product.currency || 'USD')})
                   </span>
                 </>
               )}
             </div>
 
-            {activeSku && <p className="text-xs font-mono text-zinc-300">{tr(language, 'SKU:', 'পণ্য কোড:')} {activeSku}</p>}
+            {(activeSku || localized?.tax_info || product.shipping_cost > 0 || product.wholesale_price > 0) && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-300 pt-1">
+                {activeSku && (
+                  <span className="font-mono">
+                    {tr(language, 'SKU:', 'পণ্য কোড:')} {activeSku}
+                  </span>
+                )}
+                {localized?.tax_info && (
+                  <span>
+                    {tr(language, 'Tax/VAT:', 'ট্যাক্স/ভ্যাট:')} {localized.tax_info}
+                  </span>
+                )}
+                {product.shipping_cost > 0 && (
+                  <span className="font-mono">
+                    {tr(language, 'Shipping:', 'ডেলিভারি ফি:')} {formatPrice(product.shipping_cost, product.currency || 'USD')}
+                  </span>
+                )}
+                {product.wholesale_price > 0 && (
+                  <span className="font-mono">
+                    {tr(language, 'Wholesale:', 'পাইকারি মূল্য:')} {formatPrice(product.wholesale_price, product.currency || 'USD')}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
-          <p className="text-sm text-zinc-200 leading-relaxed">{product.short_description}</p>
+          {localized?.short_description && (
+            <p className="text-sm text-zinc-200 leading-relaxed whitespace-pre-line">{localized.short_description}</p>
+          )}
 
           {/* Colors Selection */}
           {product.colors.length > 0 && (
@@ -481,32 +587,44 @@ export function ProductDetailView({ productId }: { productId: number }) {
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-white">
                   {tr(language, 'Color:', 'রঙ:')}{' '}
-                  <span className="font-normal text-zinc-300">{selectedColor?.name || tr(language, 'Select', 'নির্বাচন করুন')}</span>
+                  <span className="font-normal text-zinc-300">
+                    {selectedColor
+                      ? (() => {
+                          const idx = product.colors.findIndex((c) => c.id === selectedColor.id);
+                          const customColor = idx >= 0 ? localized?.color_names[idx] : '';
+                          return customColor || translateColorName(selectedColor.name, language);
+                        })()
+                      : tr(language, 'Select', 'নির্বাচন করুন')}
+                  </span>
                 </span>
                 <span className="font-mono tabular-nums text-zinc-400">
                   {tr(language, 'Available Colors:', 'উপলব্ধ রঙ:')} {product.total_colors}
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
-                {product.colors.map((c) => (
-                  <button
-                    key={c.id ?? c.name}
-                    type="button"
-                    disabled={!c.is_available || c.stock <= 0}
-                    onClick={() => {
-                      setSelectedColorId(c.id ?? null);
-                      setSelectedImageIdx(0);
-                    }}
-                    className={`px-3 py-1.5 border text-xs flex items-center gap-2 transition-colors ${
-                      selectedColorId === c.id
-                        ? 'border-[#C9A227] bg-[#C9A227] text-black font-semibold'
-                        : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-[#C9A227]'
-                    } ${!c.is_available || c.stock <= 0 ? 'opacity-40 cursor-not-allowed' : ''}`}
-                  >
-                    <span className="w-3.5 h-3.5 border border-zinc-500" style={{ backgroundColor: c.hex_code }} />
-                    <span>{c.name}</span>
-                  </button>
-                ))}
+                {product.colors.map((c, cIdx) => {
+                  const colorDisabled = !c.is_available || (hasExplicitColorStock && c.stock <= 0);
+                  const displayColorName = localized?.color_names[cIdx] || translateColorName(c.name, language);
+                  return (
+                    <button
+                      key={c.id ?? c.name}
+                      type="button"
+                      disabled={colorDisabled}
+                      onClick={() => {
+                        setSelectedColorId(c.id ?? null);
+                        setSelectedImageIdx(0);
+                      }}
+                      className={`px-3 py-1.5 border text-xs flex items-center gap-2 transition-colors ${
+                        selectedColorId === c.id
+                          ? 'border-[#C9A227] bg-[#C9A227] text-black font-semibold'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-[#C9A227]'
+                      } ${colorDisabled ? 'opacity-40 cursor-not-allowed' : ''}`}
+                    >
+                      <span className="w-3.5 h-3.5 border border-zinc-500" style={{ backgroundColor: c.hex_code }} />
+                      <span>{displayColorName}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -520,26 +638,38 @@ export function ProductDetailView({ productId }: { productId: number }) {
                   <span className="font-normal text-zinc-300">{selectedSize?.label || tr(language, 'Select', 'নির্বাচন করুন')}</span>
                 </span>
                 <span className="font-mono tabular-nums text-zinc-400">
-                  {tr(language, 'Available Sizes:', 'উপলব্ধ সাইজ:')} {product.total_sizes}
+                  {tr(language, 'Available Sizes:', 'উপলব্ধ সাইজ:')} {product.total_sizes || product.sizes.length}
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
-                {product.sizes.map((s) => (
-                  <button
-                    key={s.id ?? s.label}
-                    type="button"
-                    disabled={!s.is_available || s.stock <= 0}
-                    onClick={() => setSelectedSizeId(s.id ?? null)}
-                    className={`px-3 py-1.5 border text-xs font-medium transition-colors ${
-                      selectedSizeId === s.id
-                        ? 'border-[#C9A227] bg-[#C9A227] text-black font-semibold'
-                        : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-[#C9A227]'
-                    } ${!s.is_available || s.stock <= 0 ? 'opacity-40 cursor-not-allowed' : ''}`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
+                {product.sizes.map((s) => {
+                  const sizeDisabled = !s.is_available || (hasExplicitSizeStock && s.stock <= 0);
+                  return (
+                    <button
+                      key={s.id ?? s.label}
+                      type="button"
+                      disabled={sizeDisabled}
+                      onClick={() => setSelectedSizeId(s.id ?? null)}
+                      className={`px-3 py-1.5 border text-xs font-medium transition-colors ${
+                        selectedSizeId === s.id
+                          ? 'border-[#C9A227] bg-[#C9A227] text-black font-semibold'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-[#C9A227]'
+                      } ${sizeDisabled ? 'opacity-40 cursor-not-allowed' : ''}`}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
               </div>
+              {selectedSize?.measurements && Object.values(selectedSize.measurements).some((v) => String(v || '').trim()) && (
+                <p className="text-xs text-zinc-300 font-mono">
+                  {tr(language, 'Measurements:', 'মাপ / পরিমাপ:')}{' '}
+                  {Object.entries(selectedSize.measurements)
+                    .filter(([, val]) => String(val || '').trim())
+                    .map(([k, val]) => (Object.keys(selectedSize.measurements).length > 1 ? `${k}: ${val}` : String(val)))
+                    .join(' · ')}
+                </p>
+              )}
             </div>
           )}
 
@@ -549,36 +679,45 @@ export function ProductDetailView({ productId }: { productId: number }) {
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-white">{tr(language, 'Model / Variation', 'মডেল / ভ্যারিয়েশন')}</span>
                 <span className="font-mono tabular-nums text-zinc-400">
-                  {tr(language, 'Valid Variations:', 'উপলব্ধ ভ্যারিয়েশন:')} {product.total_variations}
+                  {tr(language, 'Valid Variations:', 'উপলব্ধ ভ্যারিয়েশন:')} {product.total_variations || product.variations.length}
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-2">
-                {product.variations.map((v) => (
-                  <button
-                    key={v.id ?? v.sku}
-                    type="button"
-                    disabled={!v.is_available || v.stock <= 0}
-                    onClick={() => setSelectedVariationId(v.id ?? null)}
-                    className={`p-3 border text-left text-xs flex items-center justify-between transition-colors ${
-                      selectedVariationId === v.id
-                        ? 'border-[#C9A227] bg-zinc-900 text-white'
-                        : 'border-zinc-800 bg-zinc-900/60 text-zinc-200 hover:border-[#C9A227]/60'
-                    } ${!v.is_available || v.stock <= 0 ? 'opacity-40 cursor-not-allowed' : ''}`}
-                  >
-                    <div>
-                      <p className="font-semibold text-white">{v.variant_name || v.model_name}</p>
-                      <p className="text-zinc-400 mt-0.5">
-                        {[v.model_number, v.style, v.material].filter(Boolean).join(' · ')}
-                      </p>
-                    </div>
-                    <div className="text-right font-mono tabular-nums">
-                      <p className="font-semibold text-[#E4C76B]">{formatPrice(v.price, product.currency || 'USD')}</p>
-                      <p className="text-[11px] text-zinc-400">
-                        {v.stock} {tr(language, 'in stock', 'টি স্টকে')}
-                      </p>
-                    </div>
-                  </button>
-                ))}
+                {product.variations.map((v, vIdx) => {
+                  const varDisabled = !v.is_available || (hasExplicitVarStock && v.stock <= 0);
+                  const displayVarPrice = v.price > 0 ? v.price : activePrice;
+                  const displayVarName = localized?.variation_names[vIdx] || v.variant_name || v.model_name;
+                  return (
+                    <button
+                      key={v.id ?? v.sku ?? v.variant_name}
+                      type="button"
+                      disabled={varDisabled}
+                      onClick={() => setSelectedVariationId(v.id ?? null)}
+                      className={`p-3 border text-left text-xs flex items-center justify-between transition-colors ${
+                        selectedVariationId === v.id
+                          ? 'border-[#C9A227] bg-zinc-900 text-white'
+                          : 'border-zinc-800 bg-zinc-900/60 text-zinc-200 hover:border-[#C9A227]/60'
+                      } ${varDisabled ? 'opacity-40 cursor-not-allowed' : ''}`}
+                    >
+                      <div>
+                        <p className="font-semibold text-white">{displayVarName}</p>
+                        <p className="text-zinc-400 mt-0.5">
+                          {[v.model_number, v.style, v.material].filter(Boolean).join(' · ')}
+                        </p>
+                      </div>
+                      <div className="text-right font-mono tabular-nums">
+                        <p className="font-semibold text-[#E4C76B]">{formatPrice(displayVarPrice, product.currency || 'USD')}</p>
+                        <p className="text-[11px] text-zinc-400">
+                          {hasExplicitVarStock
+                            ? `${v.stock} ${tr(language, 'in stock', 'টি স্টকে')}`
+                            : v.is_available
+                            ? tr(language, 'Available', 'উপলব্ধ')
+                            : tr(language, 'Unavailable', 'অনুপলব্ধ')}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -612,8 +751,24 @@ export function ProductDetailView({ productId }: { productId: number }) {
               </span>
             )}
 
-            <span className={`font-mono tabular-nums font-medium ${availableStock > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-              {availableStock > 0
+            <span
+              className={`font-mono tabular-nums font-medium ${
+                product.product_type === 'affiliate'
+                  ? product.status === 'out_of_stock'
+                    ? 'text-red-400'
+                    : 'text-emerald-400'
+                  : availableStock > 0
+                  ? 'text-emerald-400'
+                  : 'text-red-400'
+              }`}
+            >
+              {product.product_type === 'affiliate'
+                ? availableStock > 0
+                  ? tr(language, `${availableStock} available`, `${availableStock}টি স্টকে আছে`)
+                  : product.status === 'out_of_stock'
+                  ? tr(language, 'Out of stock', 'স্টক শেষ')
+                  : tr(language, 'Available at Partner Store', 'পার্টনার স্টোরে উপলব্ধ')
+                : availableStock > 0
                 ? tr(language, `${availableStock} available`, `${availableStock}টি স্টকে আছে`)
                 : tr(language, 'Out of stock', 'স্টক শেষ')}
             </span>
@@ -675,8 +830,8 @@ export function ProductDetailView({ productId }: { productId: number }) {
                   {language === 'bn'
                     ? 'এটি একটি অফিসিয়াল পার্টনার পণ্য। বাই নাও বাটনে ক্লিক করলে আমাদের ভেরিফায়েড পার্টনার লিংকের মাধ্যমে নিরাপদ পেমেন্ট ও ডেলিভারি সম্পন্ন হবে।'
                     : (settings?.affiliate_disclosure && !/aliexpress/i.test(settings.affiliate_disclosure)
-                        ? settings.affiliate_disclosure
-                        : 'This is an official partner product. Clicking BUY NOW redirects you through our verified partner link for secure checkout, fulfillment, and buyer protection.')}
+                        ? settings.affiliate_disclosure.replace(/\bAffiliate Partner\b/gi, 'Trusted Partner').replace(/\bAffiliate\b/gi, 'Trusted')
+                        : 'This is an official trusted partner product. Clicking BUY NOW redirects you through our verified partner link for secure checkout, fulfillment, and buyer protection.')}
                 </p>
               </div>
               <div className="flex gap-3">
@@ -698,8 +853,8 @@ export function ProductDetailView({ productId }: { productId: number }) {
                       showToast(
                         tr(
                           language,
-                          'Affiliate link is unavailable for this product.',
-                          'এই অ্যাফিলিয়েট পণ্যের লিংকটি বর্তমানে পাওয়া যাচ্ছে না।'
+                          'Trusted Partner link is unavailable for this product.',
+                          'এই বিশ্বস্ত পার্টনার পণ্যের লিংকটি বর্তমানে পাওয়া যাচ্ছে না।'
                         ),
                         'error'
                       )
@@ -731,14 +886,14 @@ export function ProductDetailView({ productId }: { productId: number }) {
                   {tr(language, 'Estimated Delivery:', 'আনুমানিক ডেলিভারি সময়:')}{' '}
                   {translateEstimatedDelivery(product.estimated_delivery, language) || tr(language, '2–7 Business Days', '২–৭ কর্মদিবস')}
                 </p>
-                <p>{product.shipping_info}</p>
+                <p>{localized?.shipping_info || product.shipping_info}</p>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
               <RotateCcw className="w-4 h-4 text-[#C9A227] shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold text-white">{tr(language, 'Return Policy', 'রিটার্ন নীতিমালা')}</p>
-                <p>{product.return_policy}</p>
+                <p>{localized?.return_policy || product.return_policy}</p>
               </div>
             </div>
             {(product.country_of_origin || product.manufacturer || product.brand) && (
@@ -813,18 +968,29 @@ export function ProductDetailView({ productId }: { productId: number }) {
       {/* Detailed Description, Highlights, Specs, Packaging & Size Chart */}
       <div className="mt-16 pt-12 border-t border-zinc-800 grid grid-cols-1 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-7 space-y-8">
-          <div className="space-y-3">
-            <h2 className="font-display text-2xl font-semibold text-white">
-              {tr(language, 'Product Description', 'পণ্যের বিস্তারিত বিবরণ')}
-            </h2>
-            <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-line">{product.full_description}</p>
-          </div>
+          {(localized?.full_description || localized?.short_description) && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-2xl font-semibold text-white">
+                  {tr(language, 'Product Description', 'পণ্যের বিস্তারিত বিবরণ')}
+                </h2>
+                {translatingLang && (
+                  <span className="text-xs text-[#E4C76B] font-medium">
+                    {tr(language, 'Translating details...', 'বাংলায় অনুবাদ হচ্ছে...', 'جارٍ الترجمة...', 'Traduciendo...')}
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-line">
+                {localized.full_description || localized.short_description}
+              </p>
+            </div>
+          )}
 
-          {product.highlights.length > 0 && (
+          {(localized?.highlights?.length || 0) > 0 && (
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-white">{tr(language, 'Key Highlights', 'মূল বৈশিষ্ট্যসমূহ')}</h3>
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {product.highlights.map((h, i) => (
+                {localized!.highlights.map((h, i) => (
                   <li key={i} className="flex items-start gap-2 text-xs text-zinc-300">
                     <Check className="w-4 h-4 text-[#C9A227] shrink-0" />
                     <span>{h}</span>
@@ -869,44 +1035,110 @@ export function ProductDetailView({ productId }: { productId: number }) {
 
         {/* Technical Specifications & Packaging */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="border border-zinc-800 bg-zinc-900">
-            <div className="px-5 py-3 bg-black text-[#E4C76B] text-xs font-semibold tracking-wider border-b border-zinc-800">
-              {tr(language, 'SPECIFICATIONS', 'স্পেসিফিকেশন / প্রযুক্তিগত তথ্য')}
-            </div>
-            <dl className="divide-y divide-zinc-800 text-xs">
-              {Object.entries(product.specs).map(([k, v]) => (
-                <div key={k} className="px-5 py-2.5 flex justify-between gap-4">
-                  <dt className="text-zinc-400 font-medium">{k}</dt>
-                  <dd className="text-white font-medium text-right">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
+          {(() => {
+            const specRows: Array<[string, string]> = Object.entries(localized?.specs || product.specs || {}).map(([k, v]) => [k, String(v)]);
+            const existingKeys = new Set(specRows.map(([k]) => k.trim().toLowerCase()));
+            const addDetailRow = (enLabel: string, bnLabel: string, val: string) => {
+              const cleanVal = val.trim();
+              if (!cleanVal) return;
+              if (existingKeys.has(enLabel.toLowerCase()) || existingKeys.has(bnLabel.toLowerCase())) return;
+              specRows.push([tr(language, enLabel, bnLabel), cleanVal]);
+            };
 
-          {(product.package_contents ||
+            addDetailRow('Brand', 'ব্র্যান্ড', product.brand);
+            addDetailRow('Manufacturer', 'প্রস্তুতকারক', product.manufacturer);
+            addDetailRow('Category', 'ক্যাটাগরি', translateCategory(product.category_name, language));
+            addDetailRow('Subcategory', 'সাব-ক্যাটাগরি', localized?.subcategory || product.subcategory);
+            addDetailRow('Collection', 'কালেকশন ট্যাগ', localized?.collection_tag || product.collection_tag);
+            addDetailRow('Country of Origin', 'উৎপাদনকারী দেশ', product.country_of_origin ? translateCountry(product.country_of_origin, language) : '');
+            addDetailRow('Product Code', 'প্রোডাক্ট কোড', product.product_code);
+            addDetailRow('SKU', 'পণ্য কোড (এসকেইউ)', product.sku);
+            if (product.colors.length > 0) {
+              addDetailRow(
+                'Colors',
+                'রঙ',
+                product.colors.map((c) => translateColorName(c.name, language)).filter(Boolean).join(', ')
+              );
+            }
+            if (product.sizes.length > 0) {
+              const sizeText = product.sizes
+                .map((s) => {
+                  const meas = s.measurements
+                    ? Object.values(s.measurements)
+                        .map((m) => String(m || '').trim())
+                        .filter(Boolean)
+                        .join(', ')
+                    : '';
+                  return meas ? `${s.label} (${meas})` : s.label;
+                })
+                .filter(Boolean)
+                .join(', ');
+              addDetailRow('Sizes', 'সাইজ', sizeText);
+            }
+            if (product.variations.length > 0) {
+              addDetailRow(
+                'Models / Variations',
+                'মডেল / ভ্যারিয়েশন',
+                product.variations.map((v) => v.variant_name || v.model_name).filter(Boolean).join(', ')
+              );
+            }
+            addDetailRow('Tax / VAT Info', 'ট্যাক্স / ভ্যাট', localized?.tax_info || product.tax_info);
+            if (product.shipping_cost > 0) {
+              addDetailRow('Shipping Fee', 'শিপিং / ডেলিভারি খরচ', formatPrice(product.shipping_cost, product.currency || 'USD'));
+            }
+            if (product.wholesale_price > 0) {
+              addDetailRow('Wholesale Price', 'পাইকারি মূল্য', formatPrice(product.wholesale_price, product.currency || 'USD'));
+            }
+
+            if (specRows.length === 0) return null;
+            return (
+              <div className="border border-zinc-800 bg-zinc-900">
+                <div className="px-5 py-3 bg-black text-[#E4C76B] text-xs font-semibold tracking-wider border-b border-zinc-800">
+                  {tr(language, 'SPECIFICATIONS', 'স্পেসিফিকেশন / প্রযুক্তিগত তথ্য')}
+                </div>
+                <dl className="divide-y divide-zinc-800 text-xs">
+                  {specRows.map(([k, v]) => (
+                    <div key={k} className="px-5 py-2.5 flex justify-between gap-4">
+                      <dt className="text-zinc-400 font-medium">{k}</dt>
+                      <dd className="text-white font-medium text-right break-words">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            );
+          })()}
+
+          {((localized?.package_contents || product.package_contents) ||
             product.number_of_pieces > 0 ||
+            product.package_quantity > 0 ||
             product.package_length ||
             product.package_width ||
             product.package_height ||
             product.package_weight ||
             product.shipping_weight ||
-            product.included_accessories) && (
+            (localized?.included_accessories || product.included_accessories)) && (
             <div className="border border-zinc-800 bg-zinc-900">
               <div className="px-5 py-3 bg-black text-[#E4C76B] text-xs font-semibold tracking-wider flex items-center gap-2 border-b border-zinc-800">
                 <Package className="w-4 h-4 text-[#C9A227]" />
                 <span>{tr(language, 'PACKAGING & DIMENSIONS', 'প্যাকেজিং ও মাপজোক')}</span>
               </div>
               <dl className="divide-y divide-zinc-800 text-xs">
-                {product.package_contents && (
+                {(localized?.package_contents || product.package_contents) && (
                   <div className="px-5 py-2.5 flex justify-between gap-4">
                     <dt className="text-zinc-400">{tr(language, 'Package Contents', 'প্যাকেজের ভেতর যা থাকছে')}</dt>
-                    <dd className="text-white text-right">{product.package_contents}</dd>
+                    <dd className="text-white text-right">{localized?.package_contents || product.package_contents}</dd>
                   </div>
                 )}
                 {product.number_of_pieces > 0 && (
                   <div className="px-5 py-2.5 flex justify-between gap-4">
-                    <dt className="text-zinc-400">{tr(language, 'Number of Pieces', 'মোট সংখ্যা')}</dt>
+                    <dt className="text-zinc-400">{tr(language, 'Number of Pieces', 'মোট পিস সংখ্যা')}</dt>
                     <dd className="font-mono tabular-nums text-white">{product.number_of_pieces}</dd>
+                  </div>
+                )}
+                {product.package_quantity > 0 && (
+                  <div className="px-5 py-2.5 flex justify-between gap-4">
+                    <dt className="text-zinc-400">{tr(language, 'Package Quantity', 'প্যাকেজ পরিমাণ')}</dt>
+                    <dd className="font-mono tabular-nums text-white">{product.package_quantity}</dd>
                   </div>
                 )}
                 {[product.package_length, product.package_width, product.package_height].some(Boolean) && (
@@ -925,10 +1157,10 @@ export function ProductDetailView({ productId }: { productId: number }) {
                     </dd>
                   </div>
                 )}
-                {product.included_accessories && (
+                {(localized?.included_accessories || product.included_accessories) && (
                   <div className="px-5 py-2.5 flex justify-between gap-4">
                     <dt className="text-zinc-400">{tr(language, 'Included Accessories', 'সংযুক্ত এক্সেসরিজ')}</dt>
-                    <dd className="text-white text-right">{product.included_accessories}</dd>
+                    <dd className="text-white text-right">{localized?.included_accessories || product.included_accessories}</dd>
                   </div>
                 )}
               </dl>
@@ -1165,7 +1397,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
           onClick={() => setZoomOpen(false)}
         >
           <div className="max-w-4xl max-h-[90vh] overflow-hidden border border-[#C9A227]/40 bg-white p-2">
-            <SmartImage src={activeImage} alt={product.name} className="max-h-[85vh] w-auto object-contain" />
+            <SmartImage src={activeImage} alt={localized?.name || product.name} className="max-h-[85vh] w-auto object-contain" />
           </div>
         </div>
       )}

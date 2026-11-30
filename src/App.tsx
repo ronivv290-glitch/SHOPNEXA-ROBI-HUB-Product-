@@ -8,6 +8,7 @@ import { CartDrawer } from './components/CartDrawer.tsx';
 import { FloatingTelegramSupport } from './components/FloatingTelegramSupport.tsx';
 import { Footer } from './components/Footer.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
+import { HomeScreenInstallModal } from './components/HomeScreenInstallModal.tsx';
 import { BrandWordmark } from './components/BrandWordmark.tsx';
 
 const ShopCatalogView = React.lazy(() =>
@@ -51,8 +52,8 @@ function StorefrontShell() {
 
     const desc = translateSiteDefault(
       settings?.seo_description,
-      'Shop direct luxury goods and verified international affiliate discoveries on SHOPNEXA ROBI HUB.',
-      'SHOPNEXA ROBI HUB-এ সরাসরি প্রিমিয়াম পণ্য এবং ভেরিফায়েড আন্তর্জাতিক পার্টনার কালেকশন কেনাকাটা করুন।',
+      'Shop direct luxury goods and verified international trusted partner discoveries on SHOPNEXA ROBI HUB.',
+      'SHOPNEXA ROBI HUB-এ সরাসরি প্রিমিয়াম পণ্য এবং ভেরিফায়েড আন্তর্জাতিক বিশ্বস্ত পার্টনার কালেকশন কেনাকাটা করুন।',
       language
     );
     const metaDesc = document.querySelector('meta[name="description"]');
@@ -118,6 +119,7 @@ function StorefrontShell() {
       <CartDrawer />
       <FloatingTelegramSupport />
       <OfflineIndicator />
+      <HomeScreenInstallModal />
 
       {toast && (
         <div

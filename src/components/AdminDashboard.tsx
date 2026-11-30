@@ -70,6 +70,7 @@ import { SmartImage } from './SmartImage.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
 import { formatBytes } from '../utils/imageOptimizer.ts';
 import { copyTextToClipboard, getProductDirectPath, getProductDirectUrl } from '../utils/productUrl.ts';
+import { getLocalizedProductContent } from '../utils/productText.ts';
 
 type AdminTab =
   | 'overview'
@@ -1638,9 +1639,9 @@ export function AdminDashboard() {
 
   const navItems: Array<{ id: AdminTab; label: string; icon: any }> = [
     { id: 'overview', label: tr(language, 'Overview', 'ওভারভিউ'), icon: LayoutDashboard },
-    { id: 'products', label: tr(language, 'Products (Own & Affiliate)', 'পণ্য (নিজস্ব ও অ্যাফিলিয়েট)'), icon: Package },
+    { id: 'products', label: tr(language, 'Products (Own & Trusted)', 'পণ্য (নিজস্ব ও বিশ্বস্ত)'), icon: Package },
     { id: 'categories', label: tr(language, 'Categories', 'ক্যাটাগরি'), icon: Tag },
-    { id: 'affiliates', label: tr(language, 'Affiliate Reports', 'অ্যাফিলিয়েট রিপোর্ট'), icon: Link2 },
+    { id: 'affiliates', label: tr(language, 'Trusted Partner Reports', 'বিশ্বস্ত পার্টনার রিপোর্ট'), icon: Link2 },
     { id: 'orders', label: tr(language, 'Orders', 'অর্ডার'), icon: ShoppingCart },
     { id: 'customers', label: tr(language, 'Customers', 'ক্রেতাবৃন্দ'), icon: Users },
     { id: 'shipping', label: tr(language, 'Shipping & Couriers', 'ডেলিভারি জোন ও কুরিয়ার'), icon: Truck },
@@ -1798,10 +1799,10 @@ export function AdminDashboard() {
                   { label: tr(language, 'Total Customers', 'মোট ক্রেতা'), val: analytics.metrics.totalCustomers },
                   { label: tr(language, 'Total Products', 'মোট পণ্য'), val: analytics.metrics.totalProducts },
                   { label: tr(language, 'Own Products', 'নিজস্ব পণ্য'), val: analytics.metrics.ownProductCount },
-                  { label: tr(language, 'Affiliate Products', 'অ্যাফিলিয়েট পণ্য'), val: analytics.metrics.affiliateProductCount },
+                  { label: tr(language, 'Trusted Products', 'বিশ্বস্ত পণ্য'), val: analytics.metrics.affiliateProductCount },
                   { label: tr(language, 'Total Direct Stock', 'মোট নিজস্ব স্টক'), val: analytics.metrics.totalStock },
                   { label: tr(language, 'Low Stock Alerts', 'কম স্টক সতর্কতা'), val: analytics.metrics.lowStockCount },
-                  { label: tr(language, 'Affiliate Clicks', 'অ্যাফিলিয়েট ক্লিক'), val: analytics.metrics.affiliateClicks },
+                  { label: tr(language, 'Trusted Clicks', 'বিশ্বস্ত ক্লিক'), val: analytics.metrics.affiliateClicks },
                 ].map((m) => (
                   <div key={m.label} className="bg-zinc-900 border border-zinc-800 p-4">
                     <p className="text-zinc-400">{m.label}</p>
@@ -1819,8 +1820,8 @@ export function AdminDashboard() {
                   <p className="text-xs text-zinc-400 py-8 text-center">
                     {tr(
                       language,
-                      'No order or affiliate click activity recorded in this period yet.',
-                      'এই সময়কালে এখনো কোনো অর্ডার বা অ্যাফিলিয়েট ক্লিক রেকর্ড হয়নি।'
+                      'No order or trusted partner click activity recorded in this period yet.',
+                      'এই সময়কালে এখনো কোনো অর্ডার বা বিশ্বস্ত পার্টনার ক্লিক রেকর্ড হয়নি।'
                     )}
                   </p>
                 ) : (
@@ -1898,7 +1899,8 @@ export function AdminDashboard() {
               if (prodStatusFilter !== 'all' && p.status !== prodStatusFilter) return false;
               if (prodCategoryFilter !== 'all' && p.category_id !== prodCategoryFilter) return false;
               if (q) {
-                const hay = `${p.name} ${p.product_code} ${p.sku} ${p.brand} ${p.category_name || ''}`.toLowerCase();
+                const loc = p.translations?.[language] || (language === 'bn' ? p.bn_translation : null);
+                const hay = `${p.name} ${loc?.name || ''} ${p.bn_translation?.name || ''} ${p.product_code} ${p.sku} ${p.brand} ${p.category_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) return false;
               }
               return true;
@@ -2017,7 +2019,7 @@ export function AdminDashboard() {
                     className="px-4 py-2 bg-zinc-950 border border-[#C9A227]/50 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>{tr(language, 'Upload AliExpress Affiliate Product', 'আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্য আপলোড')}</span>
+                    <span>{tr(language, 'Upload Trusted Partner Product', 'বিশ্বস্ত পার্টনার পণ্য আপলোড')}</span>
                   </button>
                   {adminProducts.length > 0 && (
                     <button
@@ -2196,7 +2198,7 @@ export function AdminDashboard() {
                 >
                   <option value="all" className="bg-zinc-950 text-white">{tr(language, 'All Types', 'সব ধরন')}</option>
                   <option value="own" className="bg-zinc-950 text-white">{tr(language, 'Own Products', 'নিজস্ব পণ্য')}</option>
-                  <option value="affiliate" className="bg-zinc-950 text-white">{tr(language, 'AliExpress Affiliate', 'আলিএক্সপ্রেস অ্যাফিলিয়েট')}</option>
+                  <option value="affiliate" className="bg-zinc-950 text-white">{tr(language, 'Trusted Partner', 'বিশ্বস্ত পার্টনার')}</option>
                 </select>
                 <select
                   value={prodStatusFilter}
@@ -2412,7 +2414,7 @@ export function AdminDashboard() {
                               </div>
                             </td>
                             <td className="px-3 py-2.5">
-                              <div className="font-semibold text-white">{p.name}</div>
+                              <div className="font-semibold text-white">{getLocalizedProductContent(p, language).name}</div>
                               <div className="text-[10px] text-zinc-400">
                                 <BrandWordmark text={p.brand || 'SHOPNEXA ROBI HUB'} /> · {translateCategory(p.category_name, language)}
                               </div>
@@ -2464,7 +2466,7 @@ export function AdminDashboard() {
                             <td className="px-3 py-2.5 text-zinc-300 space-y-1">
                               <div className={`uppercase font-semibold ${p.product_type === 'affiliate' ? 'text-[#E4C76B]' : 'text-white'}`}>
                                 {p.product_type === 'affiliate'
-                                  ? tr(language, 'AliExpress Affiliate', 'আলিএক্সপ্রেস অ্যাফিলিয়েট')
+                                  ? tr(language, 'Trusted Partner', 'বিশ্বস্ত পার্টনার')
                                   : tr(language, 'Own Product', 'নিজস্ব পণ্য')}
                               </div>
                               <div className={`text-[10px] font-semibold ${isLiveOnMainPage ? 'text-emerald-400' : 'text-amber-300'}`}>
@@ -2796,14 +2798,14 @@ export function AdminDashboard() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-2xl font-semibold text-white">
-                    {tr(language, 'AliExpress Affiliate Products & Click Reports', 'আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্য ও ক্লিক রিপোর্ট')}
+                    {tr(language, 'Trusted Partner Products & Click Reports', 'বিশ্বস্ত পার্টনার পণ্য ও ক্লিক রিপোর্ট')}
                   </h2>
                   <p className="text-zinc-300 mt-0.5">
                     <BrandWordmark
                       text={tr(
                         language,
-                        'Active AliExpress affiliate products appear live on SHOPNEXA ROBI HUB. Clicking Buy Now redirects shoppers directly to your AliExpress link.',
-                        'সক্রিয় আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্যগুলো ওয়েবসাইটে লাইভ প্রদর্শিত হয় এবং ক্রেতা এখনই কিনুন চাপলে সরাসরি আপনার আলিএক্সপ্রেস লিংকে চলে যায়।'
+                        'Active Trusted Partner products appear live on SHOPNEXA ROBI HUB. Clicking Buy Now redirects shoppers directly to your partner link.',
+                        'সক্রিয় বিশ্বস্ত পার্টনার পণ্যগুলো ওয়েবসাইটে লাইভ প্রদর্শিত হয় এবং ক্রেতা এখনই কিনুন চাপলে সরাসরি আপনার পার্টনার লিংকে চলে যায়।'
                       )}
                     />
                   </p>
@@ -2813,13 +2815,13 @@ export function AdminDashboard() {
                   onClick={() => setEditingProduct({ open: true, product: null, defaultType: 'affiliate' })}
                   className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold"
                 >
-                  {tr(language, '+ Add AliExpress Affiliate Product', '+ আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্য যোগ')}
+                  {tr(language, '+ Add Trusted Partner Product', '+ বিশ্বস্ত পার্টনার পণ্য যোগ')}
                 </button>
               </div>
 
               <div className="space-y-2">
                 <h3 className="font-semibold text-sm text-white">
-                  {tr(language, 'Your Affiliate Products', 'আপনার অ্যাফিলিয়েট পণ্যসমূহ')} ({adminProducts.filter((p) => p.product_type === 'affiliate').length})
+                  {tr(language, 'Your Trusted Partner Products', 'আপনার বিশ্বস্ত পার্টনার পণ্যসমূহ')} ({adminProducts.filter((p) => p.product_type === 'affiliate').length})
                 </h3>
                 <div className="overflow-x-auto border border-zinc-800">
                   <table className="w-full text-left">
@@ -2828,7 +2830,7 @@ export function AdminDashboard() {
                         <th className="px-3 py-2">{tr(language, 'Code', 'কোড')}</th>
                         <th className="px-3 py-2">{tr(language, 'Product', 'পণ্য')}</th>
                         <th className="px-3 py-2">{tr(language, 'Price', 'দাম')}</th>
-                        <th className="px-3 py-2">{tr(language, 'Affiliate Link', 'অ্যাফিলিয়েট লিংক')}</th>
+                        <th className="px-3 py-2">{tr(language, 'Trusted Partner Link', 'বিশ্বস্ত পার্টনার লিংক')}</th>
                         <th className="px-3 py-2 text-right">{tr(language, 'Actions', 'অ্যাকশন')}</th>
                       </tr>
                     </thead>
@@ -2836,7 +2838,7 @@ export function AdminDashboard() {
                       {adminProducts.filter((p) => p.product_type === 'affiliate').length === 0 ? (
                         <tr>
                           <td colSpan={5} className="px-3 py-4 text-center text-zinc-400">
-                            {tr(language, 'No affiliate products added yet.', 'এখনো কোনো অ্যাফিলিয়েট পণ্য যোগ করা হয়নি।')}
+                            {tr(language, 'No trusted partner products added yet.', 'এখনো কোনো বিশ্বস্ত পার্টনার পণ্য যোগ করা হয়নি।')}
                           </td>
                         </tr>
                       ) : (
@@ -2846,7 +2848,7 @@ export function AdminDashboard() {
                             <tr key={p.id} className="hover:bg-zinc-950/70">
                               <td className="px-3 py-2.5 font-mono text-zinc-400">{p.product_code}</td>
                               <td className="px-3 py-2.5">
-                                <div className="font-semibold text-white">{p.name}</div>
+                                <div className="font-semibold text-white">{getLocalizedProductContent(p, language).name}</div>
                                 {p.expires_at && (
                                   <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-950/60 border border-amber-700/60 text-[10px] text-amber-300 font-medium">
                                     <Clock className="w-2.5 h-2.5 shrink-0" />
@@ -2879,7 +2881,7 @@ export function AdminDashboard() {
                                     rel="noopener noreferrer"
                                     className="text-[#E4C76B] hover:underline inline-flex items-center gap-1 font-mono"
                                   >
-                                    <span>{tr(language, 'Open Affiliate Link', 'অ্যাফিলিয়েট লিংক খুলুন')}</span>
+                                    <span>{tr(language, 'Open Trusted Link', 'বিশ্বস্ত লিংক খুলুন')}</span>
                                     <ExternalLink className="w-3 h-3 shrink-0" />
                                   </a>
                                 ) : (
@@ -2961,7 +2963,7 @@ export function AdminDashboard() {
                     <tr>
                       <th className="px-3 py-2">{tr(language, 'Code', 'কোড')}</th>
                       <th className="px-3 py-2">{tr(language, 'Product', 'পণ্য')}</th>
-                      <th className="px-3 py-2">{tr(language, 'Affiliate URL', 'অ্যাফিলিয়েট লিংক')}</th>
+                      <th className="px-3 py-2">{tr(language, 'Trusted Partner URL', 'বিশ্বস্ত পার্টনার লিংক')}</th>
                       <th className="px-3 py-2 text-right">{tr(language, 'Tracked Clicks', 'মোট ক্লিক')}</th>
                     </tr>
                   </thead>
@@ -2993,7 +2995,7 @@ export function AdminDashboard() {
 
               <div>
                 <h3 className="font-semibold text-white mb-2">
-                  {tr(language, 'Recent Affiliate Click Log', 'সাম্প্রতিক অ্যাফিলিয়েট ক্লিক তালিকা')} ({affiliateReports.clicks.length})
+                  {tr(language, 'Recent Trusted Click Log', 'সাম্প্রতিক বিশ্বস্ত ক্লিক তালিকা')} ({affiliateReports.clicks.length})
                 </h3>
                 <div className="space-y-1.5 max-h-60 overflow-y-auto">
                   {affiliateReports.clicks.map((c: any) => (
@@ -4077,7 +4079,7 @@ export function AdminDashboard() {
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block font-medium text-zinc-300 mb-1">{tr(language, 'Custom Hero Banner Image URL (Optional)', 'হিরো ব্যানার ছবির লিংক (ঐচ্ছিক)')}</label>
-                    <input type="text" value={siteForm.hero_image || ''} onChange={(e) => setSiteForm({ ...siteForm, hero_image: e.target.value })} placeholder={tr(language, 'https://... (leave blank to auto-display your latest uploaded product image)', 'https://... (খালি রাখলে সর্বশেষ আপলোড করা পণ্যের ছবি দেখাবে)')} className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none" />
+                    <input type="text" value={siteForm.hero_image || ''} onChange={(e) => setSiteForm({ ...siteForm, hero_image: e.target.value })} placeholder={tr(language, 'Permanent ordering-to-delivery story video is active on homepage', 'মূল পেজে স্থায়ী অর্ডার ও ডেলিভারি ভিডিও চালু আছে')} className="w-full border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none" />
                   </div>
                   <div>
                     <div className="flex items-center justify-between mb-1">
@@ -4184,7 +4186,7 @@ export function AdminDashboard() {
                         ['refund_policy', tr(language, 'Refund Policy', 'রিফান্ড নীতিমালা')],
                         ['privacy_policy', tr(language, 'Privacy Policy', 'গোপনীয়তা নীতিমালা')],
                         ['terms_conditions', tr(language, 'Terms & Conditions', 'শর্তাবলি')],
-                        ['affiliate_disclosure', tr(language, 'Partner / Affiliate Disclosure', 'পার্টনার / অ্যাফিলিয়েট ডিসক্লোজার')],
+                        ['affiliate_disclosure', tr(language, 'Trusted Partner Disclosure', 'বিশ্বস্ত পার্টনার ডিসক্লোজার')],
                       ] as const
                     ).map(([fieldKey, labelText]) => (
                       <div key={fieldKey}>
@@ -4577,14 +4579,32 @@ export function AdminDashboard() {
                       label={tr(language, 'Install Full App (With Admin)', 'অ্যাডমিনসহ পরিপূর্ণ অ্যাপ ইনস্টল করুন')}
                     />
                     <a
-                      href="/?page=admin"
+                      href="/?page=admin&install=1"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-4 py-3 border border-[#C9A227]/60 bg-zinc-950 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
-                      <span>{tr(language, 'Open in Chrome/Safari Tab', 'ক্রোম/সাফারিতে খুলুন')}</span>
+                      <span>{tr(language, 'Open Home-Screen Install Link', 'ডাউনলোড লিংক খুলুন (হোম স্ক্রিন)')}</span>
                     </a>
+                    {typeof window !== 'undefined' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await copyTextToClipboard(`${window.location.origin}/?page=admin&install=1`);
+                          showToast(
+                            ok
+                              ? tr(language, 'Admin App Install Link copied! Open in phone Chrome to save on home screen.', 'অ্যাডমিন অ্যাপ ডাউনলোড লিংক কপি হয়েছে! ফোনের ক্রোমে খুললেই স্ক্রিনে ইনস্টল হবে।')
+                              : tr(language, 'Copy failed', 'কপি করা যায়নি'),
+                            ok ? 'success' : 'error'
+                          );
+                        }}
+                        className="px-4 py-3 border border-zinc-700 hover:border-[#C9A227] text-zinc-200 hover:text-[#E4C76B] text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span>{tr(language, 'Copy Install Link', 'ডাউনলোড লিংক কপি')}</span>
+                      </button>
+                    )}
                     {siteForm.android_apk_url?.trim() ? (
                       <a
                         href={siteForm.android_apk_url.trim()}

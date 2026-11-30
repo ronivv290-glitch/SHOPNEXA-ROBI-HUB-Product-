@@ -2,9 +2,11 @@ import React from 'react';
 import { Heart, Star, ExternalLink } from 'lucide-react';
 import type { Product } from '../types.ts';
 import { useStore } from '../context/StoreContext.tsx';
-import { t, tr } from '../i18n.ts';
+import { t, tr, translateColorName } from '../i18n.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
+import { calculateExactDiscount, formatDiscountPercent } from '../utils/pricing.ts';
+import { getLocalizedProductContent } from '../utils/productText.ts';
 
 interface ProductCardProps {
   product: Product;
@@ -12,9 +14,13 @@ interface ProductCardProps {
 
 export const ProductCard = React.memo(function ProductCard({ product }: ProductCardProps) {
   const { formatPrice, navigate, wishlistIds, toggleWishlist, language, currency, detectedCountry, authToken } = useStore();
+  const localized = getLocalizedProductContent(product, language);
   const isWishlisted = wishlistIds.includes(product.id);
-  const currentPrice = product.sale_price > 0 ? product.sale_price : product.selling_price;
-  const hasDiscount = product.original_price > currentPrice && product.discount_percentage > 0;
+  const discountInfo = calculateExactDiscount(product.original_price, product.selling_price, product.sale_price);
+  const currentPrice = discountInfo.activePrice;
+  const comparePrice = discountInfo.comparePrice;
+  const hasDiscount = discountInfo.hasDiscount;
+  const discountPercentLabel = formatDiscountPercent(discountInfo.discountPercent);
   const isAffiliate = product.product_type === 'affiliate';
   const safeAffiliateUrl =
     isAffiliate && typeof product.affiliate_url === 'string' && /^https?:\/\/.+/i.test(product.affiliate_url.trim())
@@ -53,7 +59,7 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
         >
           <SmartImage
             src={product.images[0]}
-            alt={product.name}
+            alt={localized.name}
             className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
           />
         </button>
@@ -109,7 +115,7 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
               onClick={() => navigate({ page: 'product', productId: product.id })}
               className="text-left hover:text-[#8C680A] transition-colors w-full break-words"
             >
-              {product.name}
+              {localized.name}
             </button>
           </h3>
 
@@ -137,7 +143,7 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
                   {product.colors.slice(0, 4).map((color, idx) => (
                     <span
                       key={`${color.name}-${idx}`}
-                      title={color.name}
+                      title={translateColorName(color.name, language)}
                       className="w-3 h-3 sm:w-3.5 sm:h-3.5 border border-zinc-400 inline-block"
                       style={{ backgroundColor: color.hex_code }}
                     />
@@ -172,13 +178,13 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
               )}
               {hasDiscount && (
                 <span className="text-[11px] sm:text-xs font-mono tabular-nums text-zinc-500 line-through">
-                  {formatPrice(product.original_price, product.currency || 'USD')}
+                  {formatPrice(comparePrice, product.currency || 'USD')}
                 </span>
               )}
             </div>
             {hasDiscount && (
               <span className="block text-[10px] sm:text-xs font-semibold text-[#8C680A] mt-0.5">
-                {tr(language, `Save ${product.discount_percentage}%`, `ছাড় ${product.discount_percentage}%`)}
+                {tr(language, `Save ${discountPercentLabel}%`, `ছাড় ${discountPercentLabel}%`)}
               </span>
             )}
           </div>

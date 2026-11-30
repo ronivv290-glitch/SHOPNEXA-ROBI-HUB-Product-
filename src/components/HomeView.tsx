@@ -16,10 +16,11 @@ import {
 import { useStore } from '../context/StoreContext.tsx';
 import { t, tr, translateApiMessage, translateSiteDefault } from '../i18n.ts';
 import { ProductCard } from './ProductCard.tsx';
-import { SmartImage } from './SmartImage.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { AppDownloadSection } from './AppDownloadSection.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
+import { HeroStoryVideo } from './HeroStoryVideo.tsx';
+import { calculateExactDiscount } from '../utils/pricing.ts';
 
 export function HomeView({ initialSection }: { initialSection?: string }) {
   const { settings, categories, products, reviews, navigate, language, showToast, canShowCustomerDownload, refreshStore } = useStore();
@@ -61,7 +62,10 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
         if (activeTab === 'new-arrivals') return p.is_new_arrival;
         if (activeTab === 'trending') return p.is_trending;
         if (activeTab === 'best-sellers') return p.is_best_seller;
-        if (activeTab === 'special-offers') return p.is_special_offer || p.discount_percentage > 0;
+        if (activeTab === 'special-offers') {
+          const disc = calculateExactDiscount(p.original_price, p.selling_price, p.sale_price);
+          return p.is_special_offer || disc.hasDiscount;
+        }
         return true;
       }),
     [products, activeTab]
@@ -197,55 +201,11 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
             </div>
           </div>
 
-          <div className="lg:col-span-6 relative min-h-[280px] sm:min-h-[380px] overflow-hidden border border-[#C9A227]/30 bg-zinc-900">
-            {(() => {
-              const latestProductImg = products.find((p) => p.images?.[0])?.images?.[0];
-              const customHeroImg =
-                settings?.hero_image && !settings.hero_image.includes('hero_shopnexa_luxury_')
-                  ? settings.hero_image
-                  : '';
-              const displayHeroImg = customHeroImg || latestProductImg;
-              if (displayHeroImg) {
-                return (
-                  <SmartImage
-                    src={displayHeroImg}
-                    alt={settings?.brand_name || 'SHOPNEXA ROBI HUB'}
-                    className="w-full h-full object-cover"
-                    priority
-                  />
-                );
-              }
-              return (
-                <div className="w-full h-full min-h-[280px] sm:min-h-[380px] bg-gradient-to-br from-zinc-900 via-zinc-950 to-black flex flex-col items-center justify-center p-8 text-center">
-                  <img
-                    src="/pwa-192x192.png"
-                    alt="SHOPNEXA ROBI HUB"
-                    className="w-20 h-20 rounded-2xl border border-[#C9A227]/40 object-cover mb-4 shadow-xl"
-                  />
-                  <p className="font-sans text-2xl sm:text-3xl font-extrabold text-white tracking-[0.1em]">
-                    <BrandWordmark text={settings?.brand_name || 'SHOPNEXA ROBI HUB'} />
-                  </p>
-                  <p className="text-xs sm:text-sm text-zinc-200 mt-2 max-w-sm leading-relaxed">
-                    {tr(
-                      language,
-                      'Ready for your products — every product you upload appears directly here on your storefront.',
-                      'আপনার নতুন স্টোর প্রস্তুত — আপনি যে পণ্য আপলোড করবেন তা সরাসরি এখানে প্রদর্শিত হবে।'
-                    )}
-                  </p>
-                </div>
-              );
-            })()}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent pointer-events-none" />
-            <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4 text-xs">
-              <div>
-                <p className="text-[#E4C76B] font-semibold tracking-wider">
-                  {tr(language, 'WORLDWIDE DESTINATION', 'দেশ ও বিদেশে ডেলিভারি')}
-                </p>
-                <p className="text-zinc-200 mt-0.5">
-                  {tr(language, 'Direct Bangladesh & Global Fulfillment', 'বাংলাদেশের প্রতিটি জেলা-উপজেলা, থানা ও ডাকঘরসহ বিশ্বব্যাপী ডেলিভারি')}
-                </p>
-              </div>
-            </div>
+          <div className="lg:col-span-6 relative min-h-[290px] sm:min-h-[390px] overflow-hidden border border-[#C9A227]/35 bg-zinc-950">
+            <HeroStoryVideo
+              language={language}
+              brandName={settings?.brand_name || 'SHOPNEXA ROBI HUB'}
+            />
           </div>
         </div>
       </section>
@@ -411,7 +371,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
               onClick={() => navigate({ page: 'shop', filter: 'affiliate' })}
               className="px-4 py-2 border border-[#C9A227] text-[#E4C76B] text-xs font-semibold hover:bg-[#C9A227] hover:text-black transition-colors whitespace-nowrap shrink-0"
             >
-              {tr(language, 'View All Affiliate Products', 'সকল অ্যাফিলিয়েট পণ্য দেখুন')}
+              {tr(language, 'View All Trusted Products', 'সকল বিশ্বস্ত পণ্য দেখুন')}
             </button>
           </div>
 

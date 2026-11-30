@@ -18,8 +18,10 @@ import {
   translateShippingZoneName,
   translateEstimatedDelivery,
   translateApiMessage,
+  translateColorName,
   formatDetailedAddress,
 } from '../i18n.ts';
+import { getLocalizedProductContent } from '../utils/productText.ts';
 
 const EMPTY_ADDRESS: CustomerAddress = {
   label: 'Home',
@@ -1008,19 +1010,24 @@ export function CheckoutView() {
                   item.selected_size?.price_override ??
                   item.selected_color?.price_override ??
                   (item.product.sale_price > 0 ? item.product.sale_price : item.product.selling_price);
+                const localizedTitle = getLocalizedProductContent(item.product, language).name;
                 return (
                   <div key={item.id} className="flex gap-3 pb-3 border-b border-zinc-800 text-xs">
                     <div className="w-14 h-14 bg-white border border-zinc-700 shrink-0 overflow-hidden">
                       <SmartImage
                         src={item.selected_color?.images?.[0] || item.product.images[0]}
-                        alt={item.product.name}
+                        alt={localizedTitle}
                         className="w-full h-full object-cover"
                       />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-white line-clamp-1">{item.product.name}</p>
+                      <p className="font-semibold text-white line-clamp-1">{localizedTitle}</p>
                       <p className="text-zinc-400 mt-0.5">
-                        {[item.selected_color?.name, item.selected_size?.label, item.selected_variation?.model_name]
+                        {[
+                          item.selected_color?.name ? translateColorName(item.selected_color.name, language) : '',
+                          item.selected_size?.label,
+                          item.selected_variation?.model_name,
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </p>

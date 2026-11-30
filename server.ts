@@ -20,6 +20,8 @@ import {
   getPersistenceInfo,
   getAllProducts,
   getProductById,
+  saveProductBnTranslation,
+  saveProductTranslation,
   getSiteSettings,
   saveSiteSettings,
   recalculateProductMetrics,
@@ -62,7 +64,20 @@ import {
 import { resolveLocaleFromCountryCode, parseAcceptLanguageHeader } from './src/localeDetection.ts';
 import { sendTelegramAlert, isTelegramConfigured } from './server/telegram.ts';
 import { isGatewayEnvConfigured, verifyGatewayTransaction } from './server/payments.ts';
-import type { OrderStatus, PaymentMethod, PaymentStatus } from './src/types.ts';
+import {
+  ensureProductTranslationForLang,
+  ensureSingleProductBnTranslation,
+  needsLangTranslationRefresh,
+  needsBnTranslationRefresh,
+  computeProductTranslationHash,
+} from './server/translate.ts';
+import type {
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  ProductBnTranslation,
+  SupportedTranslationLang,
+} from './src/types.ts';
 
 initDatabase();
 if (getCloudStatus().configured && !getCloudStatus().restoredOnBoot) {
@@ -563,6 +578,165 @@ app.get('/api/products/:id', (req, res) => {
   );
 });
 
+const SUPPORTED_TRANSLATION_LANGS = new Set<SupportedTranslationLang>(['en', 'bn', 'ar', 'es']);
+
+function parseRequestedTranslationLang(raw: unknown, fallback: SupportedTranslationLang = 'bn'): SupportedTranslationLang {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return SUPPORTED_TRANSLATION_LANGS.has(s as SupportedTranslationLang)
+    ? (s as SupportedTranslationLang)
+    : fallback;
+}
+
+async function translateAndPersistProductLang(
+  pid: number,
+  lang: SupportedTranslationLang
+): Promise<ProductBnTranslation | null> {
+  const prod = getProductById(pid);
+  if (!prod) return null;
+  if (!needsLangTranslationRefresh(prod, lang)) {
+    return prod.translations?.[lang] || (lang === 'bn' ? prod.bn_translation : null) || null;
+  }
+  const translated = await ensureProductTranslationForLang(prod, lang, (id, targetLang, tr) => {
+    saveProductTranslation(id, targetLang, tr);
+    invalidateStoreCache({ productId: id });
+    scheduleCloudSync(db, DB_PATH);
+  });
+  return translated;
+}
+
+async function translateAndPersistProductBn(pid: number): Promise<ProductBnTranslation | null> {
+  return translateAndPersistProductLang(pid, 'bn');
+}
+
+async function ensureProductUploadPrimaryTranslations(pid: number): Promise<void> {
+  try {
+    await Promise.race([
+      (async () => {
+        await translateAndPersistProductLang(pid, 'bn');
+        await translateAndPersistProductLang(pid, 'en');
+      })(),
+      new Promise<void>((resolve) => setTimeout(resolve, 9000)),
+    ]);
+  } catch {
+    // Non-blocking fallback
+  }
+  // Warm up Arabic & Spanish in background immediately after upload
+  setTimeout(() => {
+    void (async () => {
+      try {
+        await translateAndPersistProductLang(pid, 'ar');
+        await translateAndPersistProductLang(pid, 'es');
+      } catch {
+        // Ignore background errors
+      }
+    })();
+  }, 50).unref();
+}
+
+app.post('/api/products/:id/translate', async (req, res) => {
+  try {
+    const pid = Number(req.params.id);
+    if (!Number.isInteger(pid) || pid <= 0) {
+      res.status(404).json({ ok: false, error: 'Product not found' });
+      return;
+    }
+    const prod = getProductById(pid);
+    if (!prod || prod.status === 'draft') {
+      res.status(404).json({ ok: false, error: 'Product not found' });
+      return;
+    }
+    const lang = parseRequestedTranslationLang(req.body?.lang ?? req.query?.lang, 'bn');
+    const translation = await translateAndPersistProductLang(pid, lang);
+    res.json({
+      ok: true,
+      id: pid,
+      lang,
+      translation,
+      bn_translation: lang === 'bn' ? translation : undefined,
+    });
+  } catch (err) {
+    logServerError('/api/products/:id/translate', err);
+    res.status(500).json({ ok: false, error: 'Translation failed' });
+  }
+});
+
+app.post('/api/products/:id/translate-bn', async (req, res) => {
+  try {
+    const pid = Number(req.params.id);
+    if (!Number.isInteger(pid) || pid <= 0) {
+      res.status(404).json({ ok: false, error: 'Product not found' });
+      return;
+    }
+    const prod = getProductById(pid);
+    if (!prod || prod.status === 'draft') {
+      res.status(404).json({ ok: false, error: 'Product not found' });
+      return;
+    }
+    const bn_translation = await translateAndPersistProductBn(pid);
+    res.json({ ok: true, id: pid, bn_translation });
+  } catch (err) {
+    logServerError('/api/products/:id/translate-bn', err);
+    res.status(500).json({ ok: false, error: 'Translation failed' });
+  }
+});
+
+app.post('/api/products/translate-batch', async (req, res) => {
+  try {
+    const lang = parseRequestedTranslationLang(req.body?.lang ?? req.query?.lang, 'bn');
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = Array.from(
+      new Set((rawIds as unknown[]).map((x: unknown) => Number(x)).filter((n: number) => Number.isInteger(n) && n > 0))
+    ).slice(0, 20) as number[];
+
+    if (ids.length === 0) {
+      res.json({ ok: true, lang, translations: {} });
+      return;
+    }
+
+    const translations: Record<number, ProductBnTranslation> = {};
+    for (const pid of ids) {
+      const prod = getProductById(pid);
+      if (!prod || prod.status === 'draft') continue;
+      const result = await translateAndPersistProductLang(pid, lang);
+      if (result) {
+        translations[pid] = result;
+      }
+    }
+    res.json({ ok: true, lang, translations });
+  } catch (err) {
+    logServerError('/api/products/translate-batch', err);
+    res.status(500).json({ ok: false, error: 'Batch translation failed' });
+  }
+});
+
+app.post('/api/products/translate-batch-bn', async (req, res) => {
+  try {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = Array.from(
+      new Set((rawIds as unknown[]).map((x: unknown) => Number(x)).filter((n: number) => Number.isInteger(n) && n > 0))
+    ).slice(0, 20) as number[];
+
+    if (ids.length === 0) {
+      res.json({ ok: true, translations: {} });
+      return;
+    }
+
+    const translations: Record<number, ProductBnTranslation> = {};
+    for (const pid of ids) {
+      const prod = getProductById(pid);
+      if (!prod || prod.status === 'draft') continue;
+      const result = await translateAndPersistProductBn(pid);
+      if (result) {
+        translations[pid] = result;
+      }
+    }
+    res.json({ ok: true, translations });
+  } catch (err) {
+    logServerError('/api/products/translate-batch-bn', err);
+    res.status(500).json({ ok: false, error: 'Batch translation failed' });
+  }
+});
+
 const SUPPORTED_CURRENCIES = new Set(['BDT', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD', 'INR']);
 
 function parseSafeNumber(val: unknown, fallback = 0): number {
@@ -570,8 +744,9 @@ function parseSafeNumber(val: unknown, fallback = 0): number {
   const normalized = String(val)
     .replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
-    .replace(/,/g, '')
+    .replace(/[৳$€£₹,\s]/g, '')
     .trim();
+  if (!normalized) return fallback;
   const n = Number(normalized);
   return Number.isFinite(n) ? n : Number.NaN;
 }
@@ -1963,12 +2138,12 @@ app.post('/api/affiliate/track', (req: AuthenticatedRequest, res) => {
   const productId = Number(req.body?.product_id);
   const product = getProductById(productId);
   if (!product || product.product_type !== 'affiliate' || !product.affiliate_url) {
-    res.status(404).json({ error: 'Affiliate product or URL not found' });
+    res.status(404).json({ error: 'Trusted partner product or URL not found' });
     return;
   }
   const cleanUrl = product.affiliate_url.trim();
   if (!isValidSafeUrl(cleanUrl) || !/^https?:\/\//i.test(cleanUrl)) {
-    res.status(400).json({ error: 'Invalid affiliate URL' });
+    res.status(400).json({ error: 'Invalid trusted partner URL' });
     return;
   }
 
@@ -1992,12 +2167,12 @@ app.get('/api/affiliate/go/:id', (req: AuthenticatedRequest, res) => {
   const productId = Number(req.params.id);
   const product = getProductById(productId);
   if (!product || product.product_type !== 'affiliate' || !product.affiliate_url) {
-    res.status(404).send('Affiliate product or URL not found');
+    res.status(404).send('Trusted partner product or URL not found');
     return;
   }
   const cleanUrl = product.affiliate_url.trim();
   if (!isValidSafeUrl(cleanUrl) || !/^https?:\/\//i.test(cleanUrl)) {
-    res.status(400).send('Invalid affiliate URL');
+    res.status(400).send('Invalid trusted partner URL');
     return;
   }
 
@@ -2807,19 +2982,21 @@ function upsertProductChildren(productId: number, b: any): void {
   );
   const colorIdByName = new Map<string, number>();
   for (const c of colors) {
+    const cleanColorName = sanitizeString(c.name, 200);
+    if (!cleanColorName) continue;
     const res = insColor.run(
       productId,
-      sanitizeString(c.name, 60),
+      cleanColorName,
       sanitizeString(c.hex_code || '#09090B', 20),
       JSON.stringify(Array.isArray(c.images) ? c.images : []),
       c.is_available === false ? 0 : 1,
       Math.max(0, Number(c.stock || 0)),
-      sanitizeString(c.sku, 60),
+      sanitizeString(c.sku, 120),
       c.price_override !== null && c.price_override !== '' && c.price_override !== undefined
         ? Number(c.price_override)
         : null
     );
-    colorIdByName.set(String(c.name || ''), Number(res.lastInsertRowid));
+    colorIdByName.set(String(cleanColorName), Number(res.lastInsertRowid));
   }
 
   const insSize = db.prepare(
@@ -2827,11 +3004,13 @@ function upsertProductChildren(productId: number, b: any): void {
   );
   const sizeIdByLabel = new Map<string, number>();
   for (const s of sizes) {
+    const cleanSizeLabel = sanitizeString(s.label, 200);
+    if (!cleanSizeLabel) continue;
     const res = insSize.run(
       productId,
-      sanitizeString(s.category_type || 'general', 30),
-      sanitizeString(s.size_system || 'Standard', 30),
-      sanitizeString(s.label, 60),
+      sanitizeString(s.category_type || 'general', 100),
+      sanitizeString(s.size_system || 'Custom', 100),
+      cleanSizeLabel,
       JSON.stringify(s.measurements || {}),
       Math.max(0, Number(s.stock || 0)),
       s.price_override !== null && s.price_override !== '' && s.price_override !== undefined
@@ -2839,7 +3018,7 @@ function upsertProductChildren(productId: number, b: any): void {
         : null,
       s.is_available === false ? 0 : 1
     );
-    sizeIdByLabel.set(String(s.label || ''), Number(res.lastInsertRowid));
+    sizeIdByLabel.set(String(cleanSizeLabel), Number(res.lastInsertRowid));
   }
 
   const insVar = db.prepare(
@@ -2854,16 +3033,16 @@ function upsertProductChildren(productId: number, b: any): void {
       productId,
       resolvedColorId,
       resolvedSizeId,
-      sanitizeString(v.model_number, 60),
-      sanitizeString(v.model_name, 80),
-      sanitizeString(v.style, 60),
-      sanitizeString(v.design, 60),
-      sanitizeString(v.pattern, 60),
-      sanitizeString(v.version, 60),
-      sanitizeString(v.material, 80),
-      sanitizeString(v.variant_name, 120),
-      sanitizeString(v.image_url, 500),
-      sanitizeString(v.sku, 60),
+      sanitizeString(v.model_number, 120),
+      sanitizeString(v.model_name, 200),
+      sanitizeString(v.style, 200),
+      sanitizeString(v.design, 200),
+      sanitizeString(v.pattern, 200),
+      sanitizeString(v.version, 200),
+      sanitizeString(v.material, 200),
+      sanitizeString(v.variant_name, 300),
+      sanitizeString(v.image_url, 1000),
+      sanitizeString(v.sku, 120),
       Number(v.price || 0),
       Math.max(0, Number(v.stock || 0)),
       v.is_available === false ? 0 : 1
@@ -3259,7 +3438,7 @@ function validateProductInput(
       error: string;
       fixHint: string;
     } {
-  const name = sanitizeString(b.name ?? existingProduct?.name, 200);
+  const name = sanitizeString(b.name ?? existingProduct?.name, 500);
   if (!name) {
     return {
       ok: false,
@@ -3369,7 +3548,7 @@ function validateProductInput(
     };
   }
 
-  if (status === 'active' && rawSelling <= 0 && rawSale <= 0) {
+  if (status === 'active' && productType === 'own' && rawSelling <= 0 && rawSale <= 0 && rawOriginal <= 0) {
     return {
       ok: false,
       status: 400,
@@ -3392,7 +3571,7 @@ function validateProductInput(
         status: 400,
         field: 'affiliate_url',
         code: 'INVALID_AFFILIATE_URL',
-        error: 'অ্যাফিলিয়েট পণ্যের জন্য সঠিক পার্টনার লিংক (http:// বা https://) প্রয়োজন।',
+        error: 'বিশ্বস্ত পণ্যের জন্য সঠিক পার্টনার লিংক (http:// বা https://) প্রয়োজন।',
         fixHint: 'সম্পূর্ণ সঠিক লিংক দিন, যেমন: https://...',
       };
     }
@@ -3448,10 +3627,10 @@ function validateProductInput(
 
   const rawColors = Array.isArray(b.colors) ? b.colors : existingProduct?.colors ?? [];
   const colors = rawColors
-    .filter((c: any) => sanitizeString(c?.name, 60))
+    .filter((c: any) => sanitizeString(c?.name, 200))
     .map((c: any) => ({
       ...c,
-      name: sanitizeString(c.name, 60),
+      name: sanitizeString(c.name, 200),
       hex_code: /^#[0-9a-fA-F]{3,8}$/.test(String(c.hex_code || '')) ? String(c.hex_code) : '#09090B',
       images: Array.isArray(c.images) ? c.images.filter((u: any) => isValidSafeUrl(String(u))) : [],
       stock: Math.max(0, Math.round(parseSafeNumber(c.stock, 0) || 0)),
@@ -3464,12 +3643,12 @@ function validateProductInput(
 
   const rawSizes = Array.isArray(b.sizes) ? b.sizes : existingProduct?.sizes ?? [];
   const sizes = rawSizes
-    .filter((s: any) => sanitizeString(s?.label, 60))
+    .filter((s: any) => sanitizeString(s?.label, 200))
     .map((s: any) => ({
       ...s,
-      category_type: sanitizeString(s.category_type || 'general', 30),
-      size_system: sanitizeString(s.size_system || 'Standard', 30),
-      label: sanitizeString(s.label, 60),
+      category_type: sanitizeString(s.category_type || 'general', 100),
+      size_system: sanitizeString(s.size_system || 'Custom', 100),
+      label: sanitizeString(s.label, 200),
       stock: Math.max(0, Math.round(parseSafeNumber(s.stock, 0) || 0)),
       price_override:
         s.price_override !== null && s.price_override !== '' && s.price_override !== undefined
@@ -3479,33 +3658,20 @@ function validateProductInput(
     }));
 
   const rawVars = Array.isArray(b.variations) ? b.variations : existingProduct?.variations ?? [];
-  const variations = rawVars.map((v: any) => ({
-    ...v,
-    price: Math.max(0, parseSafeNumber(v.price, 0) || 0),
-    stock: Math.max(0, Math.round(parseSafeNumber(v.stock, 0) || 0)),
-    is_available: v.is_available !== false,
-  }));
-
-  if (!isUpdate && rawColors.some((c: any) => !sanitizeString(c?.name, 60))) {
-    return {
-      ok: false,
-      status: 400,
-      field: 'colors',
-      code: 'COLOR_NAME_REQUIRED',
-      error: 'যোগ করা প্রতিটি রঙের নাম দিতে হবে।',
-      fixHint: 'খালি রঙের ঘরের নাম লিখুন অথবা অপ্রয়োজনীয় রঙটি মুছে দিন।',
-    };
-  }
-  if (!isUpdate && rawSizes.some((s: any) => !sanitizeString(s?.label, 60))) {
-    return {
-      ok: false,
-      status: 400,
-      field: 'sizes',
-      code: 'SIZE_LABEL_REQUIRED',
-      error: 'যোগ করা প্রতিটি সাইজের নাম/নম্বর দিতে হবে।',
-      fixHint: 'খালি সাইজের ঘর পূরণ করুন অথবা মুছে দিন।',
-    };
-  }
+  const variations = rawVars
+    .filter(
+      (v: any) =>
+        sanitizeString(v?.variant_name, 300) ||
+        sanitizeString(v?.model_name, 200) ||
+        sanitizeString(v?.model_number, 120) ||
+        sanitizeString(v?.material, 200)
+    )
+    .map((v: any) => ({
+      ...v,
+      price: Math.max(0, parseSafeNumber(v.price, 0) || 0),
+      stock: Math.max(0, Math.round(parseSafeNumber(v.stock, 0) || 0)),
+      is_available: v.is_available !== false,
+    }));
 
   const hasValidityInput = b.validity_unit !== undefined || b.validity_value !== undefined;
   let validityUnit: 'none' | 'months' | 'years' = 'none';
@@ -3638,15 +3804,22 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
 
     const v = validated.data;
     const activeEffectivePrice = v.salePrice > 0 ? v.salePrice : v.sellingPrice;
-    const discountAmount =
+    const comparePrice =
       v.originalPrice > activeEffectivePrice && activeEffectivePrice > 0
-        ? Math.max(0, Number((v.originalPrice - activeEffectivePrice).toFixed(2)))
+        ? v.originalPrice
+        : v.salePrice > 0 && v.sellingPrice > activeEffectivePrice && activeEffectivePrice > 0
+        ? v.sellingPrice
+        : 0;
+    const effectiveStoredOriginal = v.originalPrice > 0 ? v.originalPrice : comparePrice;
+    const discountAmount =
+      comparePrice > activeEffectivePrice && activeEffectivePrice > 0
+        ? Math.max(0, Number((comparePrice - activeEffectivePrice).toFixed(2)))
         : 0;
     const discountPercentage =
-      discountAmount > 0 && v.originalPrice > 0 ? Math.round((discountAmount / v.originalPrice) * 100) : 0;
+      discountAmount > 0 && comparePrice > 0 ? Number(((discountAmount / comparePrice) * 100).toFixed(2)) : 0;
 
-    const productCode = sanitizeString(b.product_code, 60);
-    const sku = sanitizeString(b.sku, 60);
+    const productCode = sanitizeString(b.product_code, 120);
+    const sku = sanitizeString(b.sku, 120);
 
     if (productCode) {
       const duplicateCode = db.prepare(`SELECT id FROM products WHERE product_code = ?`).get(productCode);
@@ -3693,15 +3866,15 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
           productCode,
           sku,
           v.name,
-          sanitizeString(b.brand, 100),
-          sanitizeString(b.manufacturer, 100),
+          sanitizeString(b.brand, 200),
+          sanitizeString(b.manufacturer, 200),
           v.productType,
           v.categoryId,
-          sanitizeString(b.subcategory, 100),
-          sanitizeString(b.short_description, 400),
-          sanitizeString(b.full_description, 5000),
+          sanitizeString(b.subcategory, 200),
+          sanitizeString(b.short_description, 2000),
+          sanitizeString(b.full_description, 30000),
           JSON.stringify(Array.isArray(b.highlights) ? b.highlights : []),
-          sanitizeString(b.country_of_origin, 80),
+          sanitizeString(b.country_of_origin, 200),
           JSON.stringify(v.images),
           v.videoUrl,
           v.status,
@@ -3711,8 +3884,8 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
           b.is_best_seller ? 1 : 0,
           b.is_special_offer ? 1 : 0,
           b.is_recommended === undefined ? 1 : b.is_recommended ? 1 : 0,
-          sanitizeString(b.collection_tag, 80),
-          v.originalPrice,
+          sanitizeString(b.collection_tag, 200),
+          effectiveStoredOriginal,
           v.sellingPrice,
           discountAmount,
           discountPercentage,
@@ -3721,24 +3894,24 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
           v.wholesalePrice,
           v.shippingCost,
           Math.max(0, parseSafeNumber(b.tax_rate, 0) || 0),
-          sanitizeString(b.tax_info, 160),
-          sanitizeString(b.package_contents, 500),
+          sanitizeString(b.tax_info, 500),
+          sanitizeString(b.package_contents, 3000),
           Math.max(0, Math.round(parseSafeNumber(b.number_of_pieces, 0) || 0)),
           Math.max(0, Math.round(parseSafeNumber(b.package_quantity, 0) || 0)),
-          sanitizeString(b.package_length, 40),
-          sanitizeString(b.package_width, 40),
-          sanitizeString(b.package_height, 40),
-          sanitizeString(b.package_weight, 40),
-          sanitizeString(b.shipping_weight, 40),
-          sanitizeString(b.included_accessories, 300),
+          sanitizeString(b.package_length, 120),
+          sanitizeString(b.package_width, 120),
+          sanitizeString(b.package_height, 120),
+          sanitizeString(b.package_weight, 120),
+          sanitizeString(b.shipping_weight, 120),
+          sanitizeString(b.included_accessories, 1000),
           JSON.stringify(b.specs || {}),
           JSON.stringify(Array.isArray(b.size_chart) ? b.size_chart : []),
           v.totalStock,
           Math.max(0, Math.round(parseSafeNumber(b.low_stock_threshold, 0) || 0)),
           v.affiliateUrl,
-          sanitizeString(b.estimated_delivery, 160),
-          sanitizeString(b.shipping_info, 400),
-          sanitizeString(b.return_policy, 400),
+          sanitizeString(b.estimated_delivery, 500),
+          sanitizeString(b.shipping_info, 2000),
+          sanitizeString(b.return_policy, 2000),
           v.validityValue,
           v.validityUnit,
           v.expiresAt,
@@ -3772,11 +3945,37 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
       expectedStatus: v.status,
     });
 
+    if (b.bn_translation && typeof b.bn_translation === 'object') {
+      const manualTr: ProductBnTranslation = {
+        name: sanitizeString(b.bn_translation.name, 500),
+        subcategory: sanitizeString(b.bn_translation.subcategory, 200),
+        collection_tag: sanitizeString(b.bn_translation.collection_tag, 200),
+        short_description: sanitizeString(b.bn_translation.short_description, 2000),
+        full_description: sanitizeString(b.bn_translation.full_description, 30000),
+        highlights: Array.isArray(b.bn_translation.highlights)
+          ? b.bn_translation.highlights.map((h: any) => sanitizeString(h, 500)).filter(Boolean)
+          : undefined,
+        manual: Boolean(
+          b.bn_translation.name?.trim() ||
+            b.bn_translation.short_description?.trim() ||
+            b.bn_translation.full_description?.trim()
+        ),
+        source_hash: computeProductTranslationHash(created),
+        updated_at: new Date().toISOString(),
+      };
+      if (manualTr.manual) {
+        saveProductBnTranslation(created.id, manualTr);
+        created.bn_translation = manualTr;
+      }
+    }
+
+    await ensureProductUploadPrimaryTranslations(created.id);
+    const refreshedCreated = getProductById(created.id) || created;
     checkpointDatabase('PASSIVE');
     invalidateStoreCache({ productId: created.id });
     const cloudSynced = await syncDatabaseToCloudNow(db, DB_PATH);
     res.status(201).json({
-      ...created,
+      ...refreshedCreated,
       share_path: `/?product=${created.id}`,
       verification,
       cloud_synced: cloudSynced,
@@ -3838,14 +4037,21 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
 
     const v = validated.data;
     const activeEffectivePrice = v.salePrice > 0 ? v.salePrice : v.sellingPrice;
-    const discountAmount =
+    const comparePrice =
       v.originalPrice > activeEffectivePrice && activeEffectivePrice > 0
-        ? Math.max(0, Number((v.originalPrice - activeEffectivePrice).toFixed(2)))
+        ? v.originalPrice
+        : v.salePrice > 0 && v.sellingPrice > activeEffectivePrice && activeEffectivePrice > 0
+        ? v.sellingPrice
+        : 0;
+    const effectiveStoredOriginal = v.originalPrice > 0 ? v.originalPrice : comparePrice;
+    const discountAmount =
+      comparePrice > activeEffectivePrice && activeEffectivePrice > 0
+        ? Math.max(0, Number((comparePrice - activeEffectivePrice).toFixed(2)))
         : 0;
     const discountPercentage =
-      discountAmount > 0 && v.originalPrice > 0 ? Math.round((discountAmount / v.originalPrice) * 100) : 0;
+      discountAmount > 0 && comparePrice > 0 ? Number(((discountAmount / comparePrice) * 100).toFixed(2)) : 0;
 
-    const updatedProductCode = sanitizeString(b.product_code ?? existing.product_code, 60);
+    const updatedProductCode = sanitizeString(b.product_code ?? existing.product_code, 120);
     if (updatedProductCode) {
       const duplicateCode = db
         .prepare(`SELECT id FROM products WHERE product_code = ? AND id != ?`)
@@ -3882,17 +4088,17 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
         WHERE id = ?`
       ).run(
         updatedProductCode,
-        sanitizeString(b.sku ?? existing.sku, 60),
+        sanitizeString(b.sku ?? existing.sku, 120),
         v.name,
-        sanitizeString(b.brand ?? existing.brand, 100),
-        sanitizeString(b.manufacturer ?? existing.manufacturer, 100),
+        sanitizeString(b.brand ?? existing.brand, 200),
+        sanitizeString(b.manufacturer ?? existing.manufacturer, 200),
         v.productType,
         v.categoryId,
-        sanitizeString(b.subcategory ?? existing.subcategory, 100),
-        sanitizeString(b.short_description ?? existing.short_description, 400),
-        sanitizeString(b.full_description ?? existing.full_description, 5000),
+        sanitizeString(b.subcategory ?? existing.subcategory, 200),
+        sanitizeString(b.short_description ?? existing.short_description, 2000),
+        sanitizeString(b.full_description ?? existing.full_description, 30000),
         JSON.stringify(Array.isArray(b.highlights) ? b.highlights : existing.highlights),
-        sanitizeString(b.country_of_origin ?? existing.country_of_origin, 80),
+        sanitizeString(b.country_of_origin ?? existing.country_of_origin, 200),
         JSON.stringify(v.images),
         v.videoUrl,
         v.status,
@@ -3902,8 +4108,8 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
         b.is_best_seller !== undefined ? (b.is_best_seller ? 1 : 0) : existing.is_best_seller ? 1 : 0,
         b.is_special_offer !== undefined ? (b.is_special_offer ? 1 : 0) : existing.is_special_offer ? 1 : 0,
         b.is_recommended !== undefined ? (b.is_recommended ? 1 : 0) : existing.is_recommended ? 1 : 0,
-        sanitizeString(b.collection_tag ?? existing.collection_tag, 80),
-        v.originalPrice,
+        sanitizeString(b.collection_tag ?? existing.collection_tag, 200),
+        effectiveStoredOriginal,
         v.sellingPrice,
         discountAmount,
         discountPercentage,
@@ -3912,24 +4118,24 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
         v.wholesalePrice,
         v.shippingCost,
         Math.max(0, parseSafeNumber(b.tax_rate ?? existing.tax_rate, 0) || 0),
-        sanitizeString(b.tax_info ?? existing.tax_info, 160),
-        sanitizeString(b.package_contents ?? existing.package_contents, 500),
+        sanitizeString(b.tax_info ?? existing.tax_info, 500),
+        sanitizeString(b.package_contents ?? existing.package_contents, 3000),
         Math.max(0, Math.round(parseSafeNumber(b.number_of_pieces ?? existing.number_of_pieces, 0) || 0)),
         Math.max(0, Math.round(parseSafeNumber(b.package_quantity ?? existing.package_quantity, 0) || 0)),
-        sanitizeString(b.package_length ?? existing.package_length, 40),
-        sanitizeString(b.package_width ?? existing.package_width, 40),
-        sanitizeString(b.package_height ?? existing.package_height, 40),
-        sanitizeString(b.package_weight ?? existing.package_weight, 40),
-        sanitizeString(b.shipping_weight ?? existing.shipping_weight, 40),
-        sanitizeString(b.included_accessories ?? existing.included_accessories, 300),
+        sanitizeString(b.package_length ?? existing.package_length, 120),
+        sanitizeString(b.package_width ?? existing.package_width, 120),
+        sanitizeString(b.package_height ?? existing.package_height, 120),
+        sanitizeString(b.package_weight ?? existing.package_weight, 120),
+        sanitizeString(b.shipping_weight ?? existing.shipping_weight, 120),
+        sanitizeString(b.included_accessories ?? existing.included_accessories, 1000),
         JSON.stringify(b.specs ?? existing.specs),
         JSON.stringify(Array.isArray(b.size_chart) ? b.size_chart : existing.size_chart),
         v.totalStock,
         Math.max(0, Math.round(parseSafeNumber(b.low_stock_threshold ?? existing.low_stock_threshold, 0) || 0)),
         v.affiliateUrl,
-        sanitizeString(b.estimated_delivery ?? existing.estimated_delivery, 160),
-        sanitizeString(b.shipping_info ?? existing.shipping_info, 400),
-        sanitizeString(b.return_policy ?? existing.return_policy, 400),
+        sanitizeString(b.estimated_delivery ?? existing.estimated_delivery, 500),
+        sanitizeString(b.shipping_info ?? existing.shipping_info, 2000),
+        sanitizeString(b.return_policy ?? existing.return_policy, 2000),
         v.validityValue,
         v.validityUnit,
         v.expiresAt,
@@ -3961,11 +4167,41 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
       expectedStatus: v.status,
     });
 
+    if (b.bn_translation && typeof b.bn_translation === 'object') {
+      const hasManualBn = Boolean(
+        b.bn_translation.name?.trim() ||
+          b.bn_translation.short_description?.trim() ||
+          b.bn_translation.full_description?.trim()
+      );
+      if (hasManualBn) {
+        const manualTr: ProductBnTranslation = {
+          name: sanitizeString(b.bn_translation.name, 500),
+          subcategory: sanitizeString(b.bn_translation.subcategory, 200),
+          collection_tag: sanitizeString(b.bn_translation.collection_tag, 200),
+          short_description: sanitizeString(b.bn_translation.short_description, 2000),
+          full_description: sanitizeString(b.bn_translation.full_description, 30000),
+          highlights: Array.isArray(b.bn_translation.highlights)
+            ? b.bn_translation.highlights.map((h: any) => sanitizeString(h, 500)).filter(Boolean)
+            : undefined,
+          manual: true,
+          source_hash: computeProductTranslationHash(updated),
+          updated_at: new Date().toISOString(),
+        };
+        saveProductBnTranslation(updated.id, manualTr);
+        updated.bn_translation = manualTr;
+      } else {
+        saveProductBnTranslation(updated.id, null);
+        updated.bn_translation = null;
+      }
+    }
+
+    await ensureProductUploadPrimaryTranslations(updated.id);
+    const refreshedUpdated = getProductById(updated.id) || updated;
     checkpointDatabase('PASSIVE');
     invalidateStoreCache({ productId: updated.id });
     const cloudSynced = await syncDatabaseToCloudNow(db, DB_PATH);
     res.json({
-      ...updated,
+      ...refreshedUpdated,
       share_path: `/?product=${updated.id}`,
       verification,
       cloud_synced: cloudSynced,
@@ -5338,6 +5574,25 @@ async function startServer(): Promise<void> {
     purgeExpiredProducts(true);
   }, 60_000);
   expiryTimer.unref();
+
+  // Warm up Bengali & English translations for existing products in the background so switching languages is instant
+  setTimeout(() => {
+    void (async () => {
+      try {
+        const activeProducts = getAllProducts({ excludeDrafts: true });
+        for (const p of activeProducts) {
+          if (needsLangTranslationRefresh(p, 'bn')) {
+            await translateAndPersistProductLang(p.id, 'bn');
+          }
+          if (needsLangTranslationRefresh(p, 'en')) {
+            await translateAndPersistProductLang(p.id, 'en');
+          }
+        }
+      } catch (err) {
+        console.warn('[Translate Warmup]', err instanceof Error ? err.message : err);
+      }
+    })();
+  }, 1500).unref();
 
   const gracefulShutdown = async () => {
     if (keepAliveTimer) clearInterval(keepAliveTimer);

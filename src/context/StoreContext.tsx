@@ -10,6 +10,7 @@ import type {
   CartItem,
   NotificationItem,
   Order,
+  ProductBnTranslation,
 } from '../types.ts';
 import type { LanguageCode } from '../i18n.ts';
 import { formatCurrency, convertCurrency, tr } from '../i18n.ts';
@@ -80,6 +81,8 @@ interface StoreContextValue {
   isBuyerAppMode: boolean;
 
   refreshStore: (bypassCache?: boolean) => Promise<void>;
+  mergeProductBnTranslations: (map: Record<number, ProductBnTranslation>) => void;
+  mergeProductTranslations: (lang: LanguageCode, map: Record<number, ProductBnTranslation>) => void;
   toast: { message: string; type: 'success' | 'error' | 'info' } | null;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -514,15 +517,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const selectedSize = sizeId ? product.sizes.find((s) => s.id === sizeId) || null : null;
       const selectedVar = variationId ? product.variations.find((v) => v.id === variationId) || null : null;
 
-      const maxStock = selectedVar
-        ? selectedVar.stock
-        : selectedColor && selectedSize
-        ? Math.min(selectedColor.stock, selectedSize.stock)
-        : selectedColor
-        ? selectedColor.stock
-        : selectedSize
-        ? selectedSize.stock
-        : product.total_stock;
+      const hasExplicitVarStock = product.variations.some((v) => v.stock > 0);
+      const hasExplicitColorStock = product.colors.some((c) => c.stock > 0);
+      const hasExplicitSizeStock = product.sizes.some((s) => s.stock > 0);
+
+      const stockLimits = [
+        selectedVar && hasExplicitVarStock ? selectedVar.stock : null,
+        selectedColor && hasExplicitColorStock ? selectedColor.stock : null,
+        selectedSize && hasExplicitSizeStock ? selectedSize.stock : null,
+      ].filter((val): val is number => val !== null);
+
+      const maxStock = stockLimits.length > 0 ? Math.min(...stockLimits) : product.total_stock;
 
       if (maxStock <= 0) {
         showToast(tr(language, 'This variation is currently out of stock.', 'এই ভ্যারিয়েশনটি বর্তমানে স্টকে নেই।'), 'error');
@@ -582,7 +587,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: tr(language, 'Exceeds stock', 'স্টক সীমা অতিক্রম করেছে') };
       }
 
-      showToast(tr(language, `${product.name} added to bag`, `${product.name} শপিং ব্যাগে যোগ হয়েছে`), 'success');
+      const displayProductName =
+        product.translations?.[language]?.name ||
+        (language === 'bn' && product.bn_translation?.name ? product.bn_translation.name : product.name);
+      showToast(tr(language, `${displayProductName} added to bag`, `${displayProductName} শপিং ব্যাগে যোগ হয়েছে`), 'success');
       setCartOpen(true);
       return { ok: true };
     },
@@ -680,6 +688,60 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     settings && (settings.customer_download_buyers_only === false || hasPurchasedProduct)
   );
 
+  const mergeProductTranslations = useCallback(
+    (lang: LanguageCode, map: Record<number, ProductBnTranslation>) => {
+      const keys = Object.keys(map);
+      if (keys.length === 0) return;
+      setProducts((prev) =>
+        prev.map((p) => {
+          const item = map[p.id];
+          if (!item) return p;
+          return {
+            ...p,
+            bn_translation: lang === 'bn' ? item : p.bn_translation,
+            translations: {
+              ...(p.translations || {}),
+              [lang]: item,
+            },
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const mergeProductBnTranslations = useCallback(
+    (map: Record<number, ProductBnTranslation>) => mergeProductTranslations('bn', map),
+    [mergeProductTranslations]
+  );
+
+  useEffect(() => {
+    if (products.length === 0) return;
+    const missingIds = products
+      .filter((p) => !p.translations?.[language] && !(language === 'bn' && p.bn_translation))
+      .slice(0, 20)
+      .map((p) => p.id);
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+    fetch('/api/products/translate-batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lang: language, ids: missingIds }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.ok && data.translations && typeof data.translations === 'object') {
+          mergeProductTranslations(language, data.translations as Record<number, ProductBnTranslation>);
+        }
+      })
+      .catch(() => null);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [language, products, mergeProductTranslations]);
+
   const contextValue = useMemo<StoreContextValue>(
     () => ({
       loading,
@@ -724,6 +786,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       canShowCustomerDownload,
       isBuyerAppMode,
       refreshStore,
+      mergeProductBnTranslations,
+      mergeProductTranslations,
       toast,
       showToast,
     }),
@@ -768,6 +832,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       canShowCustomerDownload,
       isBuyerAppMode,
       refreshStore,
+      mergeProductBnTranslations,
+      mergeProductTranslations,
       toast,
       showToast,
     ]

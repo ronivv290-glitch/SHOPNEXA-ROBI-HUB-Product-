@@ -26,7 +26,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 }) => {
   const { settings, showToast, language, isBuyerAppMode } = useStore();
   const resolvedLabel = label || tr(language, 'Download App', 'অ্যাপ ডাউনলোড');
-  const { isInstallable, isInstalled, platform, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isInAppBrowser, platform, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
   const [activeTab, setActiveTab] = useState<InstallPlatform>(defaultTab || platform);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -42,7 +42,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     })();
 
   const installOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-  const targetInstallUrl = includeAdminInLink ? `${installOrigin}/?page=admin` : installOrigin;
+  const targetInstallUrl = includeAdminInLink
+    ? `${installOrigin}/?page=admin&install=1`
+    : `${installOrigin}/?install=1`;
+  const androidChromeIntentUrl =
+    typeof window !== 'undefined' && targetInstallUrl.startsWith('https://')
+      ? `intent://${window.location.host}/${includeAdminInLink ? '?page=admin&install=1' : '?install=1'}#Intent;scheme=https;package=com.android.chrome;end`
+      : '';
 
   useEffect(() => {
     setActiveTab(defaultTab || platform);
@@ -55,11 +61,6 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const apkUrl = settings?.android_apk_url?.trim() || '';
 
   const handleClick = async () => {
-    if (apkUrl && platform === 'android') {
-      setActiveTab('android');
-      setShowGuide(true);
-      return;
-    }
     if (isInstalled) {
       setShowGuide(true);
       return;
@@ -67,6 +68,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     if (isInstallable) {
       const accepted = await install();
       if (accepted) return;
+    }
+    if (isInsideIframe && typeof window !== 'undefined') {
+      // Open direct standalone install URL so Chrome on the phone triggers native Home Screen install
+      window.open(targetInstallUrl, '_blank', 'noopener,noreferrer');
     }
     setActiveTab(defaultTab || platform);
     setShowGuide(true);
@@ -123,14 +128,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB APP', 'SHOPNEXA ROBI HUB অ্যাপ')} />
                   </p>
                   <h3 id="pwa-install-title" className="font-display text-2xl font-bold text-white leading-tight">
-                    {tr(language, 'Install Full Mobile & Desktop App', 'পরিপূর্ণ মোবাইল ও ডেস্কটপ অ্যাপ ইনস্টল করুন')}
+                    {tr(language, 'Install Full Mobile & Desktop App', 'ফোনের স্ক্রিনে পরিপূর্ণ অ্যাপ যুক্ত করুন')}
                   </h3>
                   <p className="text-xs text-zinc-200 mt-0.5">
                     {includeAdminInLink || !isBuyerAppMode
                       ? tr(
                           language,
                           'Full-screen app with Storefront + Admin Dashboard access, offline support & instant launch.',
-                          'স্টোরফ্রন্ট ও অ্যাডমিন ড্যাশবোর্ড সুবিধাসহ পূর্ণাঙ্গ অ্যাপ — অফলাইন সাপোর্ট ও এক-ট্যাপে ওপেন।'
+                          'স্টোরফ্রন্ট ও অ্যাডমিন ড্যাশবোর্ড সুবিধাসহ পূর্ণাঙ্গ অ্যাপ — এক ট্যাপেই ফোনের স্ক্রিন থেকে ওপেন।'
                         )
                       : tr(language, 'Fast mobile shopping, offline support & instant launch', 'দ্রুত মোবাইল শপিং, অফলাইন সাপোর্ট এবং ইনস্ট্যান্ট লঞ্চ')}
                   </p>
@@ -155,30 +160,45 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               </div>
             )}
 
+            {isInAppBrowser && androidChromeIntentUrl && !isInstalled && (
+              <div className="border border-[#C9A227]/60 bg-zinc-900 p-4 space-y-2.5 text-xs">
+                <p className="font-semibold text-[#E4C76B]">
+                  {tr(language, 'In-App Browser Detected — Open in Chrome', 'ইন-অ্যাপ ব্রাউজার থেকে গুগল ক্রোমে খুলুন')}
+                </p>
+                <a
+                  href={androidChromeIntentUrl}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{tr(language, 'Open in Chrome (Add to Phone Screen)', 'ক্রোমে খুলে হোম স্ক্রিনে আনুন')}</span>
+                </a>
+              </div>
+            )}
+
             {isInsideIframe && !isInstallable && !isInstalled && (
               <div className="border border-[#C9A227]/45 bg-zinc-900 p-4 space-y-2.5 text-xs">
                 <p className="font-semibold text-[#E4C76B]">
                   {tr(
                     language,
-                    'Preview Window Detected — Open in Chrome/Safari for 1-Tap Install',
-                    'প্রিভিউ মোডে আছেন — ১-ট্যাপে অ্যাপ ইনস্টল করতে নতুন ট্যাবে খুলুন'
+                    'Preview Window Detected — Open Direct Install Link',
+                    'সরাসরি ফোনের স্ক্রিনে যুক্ত করতে ক্রোম/সাফারিতে খুলুন'
                   )}
                 </p>
                 <p className="text-zinc-300 leading-relaxed">
                   {tr(
                     language,
-                    'Embedded preview frames block native app installation. Open the direct app link in a new Chrome or Safari tab to trigger full 1-tap installation (including the Admin option).',
-                    'প্রিভিউ বক্সের ভেতর থেকে ব্রাউজার সরাসরি অ্যাপ ইনস্টল করতে দেয় না। নিচের বাটন দিয়ে সরাসরি নতুন ট্যাবে (Chrome/Safari) খুললেই পরিপূর্ণ অ্যাপ হিসেবে ১-ট্যাপে ইনস্টল করতে পারবেন এবং ভেতরে অ্যাডমিন অপশনও থাকবে।'
+                    'Click below to open the direct install link in your phone browser so 1-tap "Add to Home Screen" pops up immediately (with Store + Admin option).',
+                    'নিচের ডাউনলোড লিংকে ক্লিক করে সরাসরি আপনার ফোনের ক্রোম/সাফারিতে খুললেই এক ক্লিকে ফোনের স্ক্রিনে (হোম স্ক্রিনে) অ্যাপটি চলে আসবে।'
                   )}
                 </p>
                 <a
                   href={targetInstallUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{tr(language, 'Open Direct App Link in New Tab', 'নতুন ট্যাবে অ্যাপ লিংক খুলুন')}</span>
+                  <span>{tr(language, 'Open Direct Home-Screen Install Link', 'ডাউনলোড লিংক খুলুন (হোম স্ক্রিনে আনতে)')}</span>
                 </a>
               </div>
             )}

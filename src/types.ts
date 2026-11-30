@@ -141,6 +141,30 @@ export interface Product {
   colors: ProductColor[];
   sizes: ProductSize[];
   variations: ProductVariation[];
+  bn_translation?: ProductBnTranslation | null;
+  translations?: Partial<Record<SupportedTranslationLang, ProductBnTranslation>>;
+}
+
+export type SupportedTranslationLang = 'en' | 'bn' | 'ar' | 'es';
+
+export interface ProductBnTranslation {
+  name?: string;
+  subcategory?: string;
+  collection_tag?: string;
+  short_description?: string;
+  full_description?: string;
+  highlights?: string[];
+  tax_info?: string;
+  package_contents?: string;
+  included_accessories?: string;
+  shipping_info?: string;
+  return_policy?: string;
+  specs?: Record<string, string>;
+  color_names?: string[];
+  variation_names?: string[];
+  source_hash?: string;
+  manual?: boolean;
+  updated_at?: string;
 }
 
 export interface User {

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, Tag } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
-import { tr, translateApiMessage } from '../i18n.ts';
+import { tr, translateApiMessage, translateColorName } from '../i18n.ts';
+import { getLocalizedProductContent } from '../utils/productText.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
 
@@ -110,14 +111,15 @@ export function CartDrawer() {
                 item.selected_color?.images?.[0] ||
                 item.product.images[0];
 
+              const localizedTitle = getLocalizedProductContent(item.product, language).name;
               return (
                 <div key={item.id} className="flex gap-4 pb-5 border-b border-zinc-800">
                   <div className="w-20 h-20 bg-white border border-zinc-800 shrink-0 overflow-hidden">
-                    <SmartImage src={img} alt={item.product.name} className="w-full h-full object-cover" />
+                    <SmartImage src={img} alt={localizedTitle} className="w-full h-full object-cover" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-white line-clamp-2">{item.product.name}</h3>
+                      <h3 className="text-sm font-semibold text-white line-clamp-2">{localizedTitle}</h3>
                       <button
                         type="button"
                         onClick={() => removeFromCart(item.id)}
@@ -130,7 +132,7 @@ export function CartDrawer() {
 
                     <div className="mt-1 text-xs text-zinc-200 space-x-2">
                       {item.selected_color && (
-                        <span>{tr(language, 'Color', 'রঙ')}: {item.selected_color.name}</span>
+                        <span>{tr(language, 'Color', 'রঙ')}: {translateColorName(item.selected_color.name, language)}</span>
                       )}
                       {item.selected_size && (
                         <span>· {tr(language, 'Size', 'সাইজ')}: {item.selected_size.label}</span>

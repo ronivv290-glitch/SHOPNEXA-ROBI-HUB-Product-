@@ -62,10 +62,10 @@ export function PolicyView({ policyKey }: { policyKey: string }) {
       ),
     },
     affiliate_disclosure: {
-      title: tr(language, 'Affiliate Disclosure', 'অ্যাফিলিয়েট ডিসক্লোজার'),
+      title: tr(language, 'Trusted Partner Disclosure', 'বিশ্বস্ত পার্টনার ডিসক্লোজার'),
       body: translateSiteDefault(
         settings?.affiliate_disclosure && !/aliexpress/i.test(settings.affiliate_disclosure)
-          ? settings.affiliate_disclosure
+          ? settings.affiliate_disclosure.replace(/\bAffiliate Partner\b/gi, 'Trusted Partner').replace(/\bAffiliate\b/gi, 'Trusted')
           : '',
         'Partner Checkout Notice: Items marked Trusted Partner redirect via verified partner links. SHOPNEXA ROBI HUB may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
         'পার্টনার চেকআউট বিজ্ঞপ্তি: বিশ্বস্ত পার্টনার চিহ্নিত পণ্যগুলো যাচাইকৃত পার্টনার লিংকে নিয়ে যায়। আপনার অতিরিক্ত কোনো খরচ ছাড়াই SHOPNEXA ROBI HUB কমিশন পেতে পারে, এবং পেমেন্ট, ডেলিভারি ও ক্রেতা সুরক্ষা অফিসিয়াল পার্টনার মার্চেন্ট পরিচালনা করে।',
@@ -76,15 +76,15 @@ export function PolicyView({ policyKey }: { policyKey: string }) {
       title: tr(language, 'Frequently Asked Questions', 'সাধারণ প্রশ্নোত্তর'),
       body:
         language === 'bn'
-          ? 'প্রশ্ন: নিজস্ব পণ্য ও অ্যাফিলিয়েট পণ্যের মধ্যে পার্থক্য কী?\n' +
-            'উত্তর: নিজস্ব পণ্য সরাসরি SHOPNEXA ROBI HUB থেকে বিকাশ, নগদ, ক্যাশ অন ডেলিভারি বা কার্ডে কেনা যায়। অ্যাফিলিয়েট পণ্য অফিসিয়াল পার্টনার লিংকের মাধ্যমে নিরাপদে সম্পন্ন হয়।\n\n' +
+          ? 'প্রশ্ন: নিজস্ব পণ্য ও বিশ্বস্ত পার্টনার পণ্যের মধ্যে পার্থক্য কী?\n' +
+            'উত্তর: নিজস্ব পণ্য সরাসরি SHOPNEXA ROBI HUB থেকে বিকাশ, নগদ, ক্যাশ অন ডেলিভারি বা কার্ডে কেনা যায়। বিশ্বস্ত পার্টনার পণ্য অফিসিয়াল পার্টনার লিংকের মাধ্যমে নিরাপদে সম্পন্ন হয়।\n\n' +
             'প্রশ্ন: SHOPNEXA ROBI HUB কি কখনো আমার বিকাশ বা নগদ পিন বা ওটিপি চায়?\n' +
             'উত্তর: কখনোই না। আমরা শুধুমাত্র পেমেন্ট ট্রানজেকশন আইডি যাচাই করি।\n\n' +
             'প্রশ্ন: অর্ডার করার পর ডেলিভারি ট্র্যাক করবো কীভাবে?\n' +
             'উত্তর: অর্ডার সম্পন্ন হলে আপনি একটি অর্ডার নম্বর পাবেন। "অর্ডার ট্র্যাক" পেজে গিয়ে অর্ডার নম্বর দিলে ডেলিভারির বর্তমান অবস্থা ও কুরিয়ার তথ্য দেখা যাবে।\n\n' +
             'প্রশ্ন: কাস্টমার সাপোর্টে যোগাযোগ করবো কীভাবে?\n' +
             `উত্তর: টেলিগ্রামে ${settings?.telegram_support_username || '@ShoponexaMarketplaceSuport'} অথবা ইমেইলে ${settings?.contact_email && settings.contact_email !== 'support@shopnexa.global' ? settings.contact_email : 'shopnexamarketplace@gmail.com'} ঠিকানায় যোগাযোগ করুন।`
-          : 'Q: What is the difference between Own Products and Affiliate Products?\n' +
+          : 'Q: What is the difference between Own Products and Trusted Partner Products?\n' +
             'A: Own Products are fulfilled directly by SHOPNEXA ROBI HUB with bKash, Nagad, Cash on Delivery, or International checkout. Partner Products redirect via our official partner link where the verified merchant handles payment and fulfillment.\n\n' +
             'Q: Does SHOPNEXA ROBI HUB ever ask for my bKash or Nagad PIN or OTP?\n' +
             'A: Never. SHOPNEXA ROBI HUB only verifies your Transaction ID (TrxID) or uses authorized gateway APIs.\n\n' +

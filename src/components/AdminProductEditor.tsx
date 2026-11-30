@@ -41,6 +41,7 @@ import {
 } from '../i18n.ts';
 import { optimizeProductImage } from '../utils/imageOptimizer.ts';
 import { copyTextToClipboard, getProductDirectUrl } from '../utils/productUrl.ts';
+import { calculateExactDiscount, formatDiscountPercent } from '../utils/pricing.ts';
 import { BrandWordmark } from './BrandWordmark.tsx';
 
 interface AdminProductEditorProps {
@@ -103,7 +104,7 @@ function getFieldLabel(field: string, lang: LanguageCode): string {
     total_stock: { en: 'Total Stock', bn: 'স্টকের পরিমাণ' },
     images: { en: 'Product Images', bn: 'পণ্যের ছবি' },
     video_url: { en: 'Product Video', bn: 'পণ্যের ভিডিও' },
-    affiliate_url: { en: 'Affiliate Link', bn: 'অ্যাফিলিয়েট লিংক' },
+    affiliate_url: { en: 'Trusted Partner Link', bn: 'বিশ্বস্ত পার্টনার লিংক' },
     product_code: { en: 'Product Code', bn: 'প্রোডাক্ট কোড' },
     colors: { en: 'Colors', bn: 'রঙ' },
     sizes: { en: 'Sizes', bn: 'সাইজ' },
@@ -248,6 +249,11 @@ export function AdminProductEditor({
   const [salePrice, setSalePrice] = useState(
     seed && seed.sale_price > 0 ? String(seed.sale_price) : ''
   );
+  const [discountPercentInput, setDiscountPercentInput] = useState(() => {
+    if (!seed) return '';
+    const d = calculateExactDiscount(seed.original_price, seed.selling_price, seed.sale_price);
+    return d.hasDiscount ? formatDiscountPercent(d.discountPercent) : '';
+  });
   const [wholesalePrice, setWholesalePrice] = useState(
     seed && seed.wholesale_price > 0 ? String(seed.wholesale_price) : ''
   );
@@ -351,6 +357,8 @@ export function AdminProductEditor({
       if (typeof d.manufacturer === 'string') setManufacturer(d.manufacturer);
       if (typeof d.categoryId === 'number' && d.categoryId > 0) setCategoryId(d.categoryId);
       if (typeof d.subcategory === 'string') setSubcategory(d.subcategory);
+      if (typeof d.countryOfOrigin === 'string') setCountryOfOrigin(d.countryOfOrigin);
+      if (typeof d.collectionTag === 'string') setCollectionTag(d.collectionTag);
       if (typeof d.shortDescription === 'string') setShortDescription(d.shortDescription);
       if (typeof d.fullDescription === 'string') setFullDescription(d.fullDescription);
       if (typeof d.highlightsText === 'string') setHighlightsText(d.highlightsText);
@@ -360,8 +368,33 @@ export function AdminProductEditor({
       if (typeof d.originalPrice === 'string') setOriginalPrice(d.originalPrice);
       if (typeof d.sellingPrice === 'string') setSellingPrice(d.sellingPrice);
       if (typeof d.salePrice === 'string') setSalePrice(d.salePrice);
+      if (typeof d.discountPercentInput === 'string') setDiscountPercentInput(d.discountPercentInput);
+      if (typeof d.wholesalePrice === 'string') setWholesalePrice(d.wholesalePrice);
+      if (typeof d.shippingCost === 'string') setShippingCost(d.shippingCost);
+      if (typeof d.taxInfo === 'string') setTaxInfo(d.taxInfo);
       if (typeof d.affiliateUrl === 'string') setAffiliateUrl(d.affiliateUrl);
       if (typeof d.totalStock === 'string') setTotalStock(d.totalStock);
+      if (typeof d.lowStockThreshold === 'string') setLowStockThreshold(d.lowStockThreshold);
+      if (typeof d.packageContents === 'string') setPackageContents(d.packageContents);
+      if (typeof d.numberOfPieces === 'string') setNumberOfPieces(d.numberOfPieces);
+      if (typeof d.packageQuantity === 'string') setPackageQuantity(d.packageQuantity);
+      if (typeof d.packageLength === 'string') setPackageLength(d.packageLength);
+      if (typeof d.packageWidth === 'string') setPackageWidth(d.packageWidth);
+      if (typeof d.packageHeight === 'string') setPackageHeight(d.packageHeight);
+      if (typeof d.packageWeight === 'string') setPackageWeight(d.packageWeight);
+      if (typeof d.shippingWeight === 'string') setShippingWeight(d.shippingWeight);
+      if (typeof d.includedAccessories === 'string') setIncludedAccessories(d.includedAccessories);
+      if (typeof d.estimatedDelivery === 'string') setEstimatedDelivery(d.estimatedDelivery);
+      if (typeof d.shippingInfo === 'string') setShippingInfo(d.shippingInfo);
+      if (typeof d.returnPolicy === 'string') setReturnPolicy(d.returnPolicy);
+      if (Array.isArray(d.colors)) setColors(d.colors);
+      if (Array.isArray(d.sizes)) setSizes(d.sizes);
+      if (typeof d.customSizeInput === 'string') setCustomSizeInput(d.customSizeInput);
+      if (typeof d.shoeRangeStart === 'string') setShoeRangeStart(d.shoeRangeStart);
+      if (typeof d.shoeRangeEnd === 'string') setShoeRangeEnd(d.shoeRangeEnd);
+      if (typeof d.shoeRangeStock === 'string') setShoeRangeStock(d.shoeRangeStock);
+      if (Array.isArray(d.variations)) setVariations(d.variations);
+      if (Array.isArray(d.specsList)) setSpecsList(d.specsList);
       if (d.validityUnit === 'none' || d.validityUnit === 'months' || d.validityUnit === 'years') {
         setValidityUnit(d.validityUnit);
       }
@@ -374,7 +407,19 @@ export function AdminProductEditor({
   // Auto-save new upload draft locally so mobile network drops never lose typed work
   useEffect(() => {
     if (initialProduct || cloneSource || verificationResult) return;
-    if (!name.trim() && images.length === 0 && !sellingPrice.trim() && !affiliateUrl.trim()) return;
+    if (
+      !name.trim() &&
+      images.length === 0 &&
+      !sellingPrice.trim() &&
+      !originalPrice.trim() &&
+      !salePrice.trim() &&
+      !affiliateUrl.trim() &&
+      sizes.length === 0 &&
+      colors.length === 0 &&
+      specsList.length === 0
+    ) {
+      return;
+    }
     try {
       localStorage.setItem(
         DRAFT_KEY,
@@ -387,6 +432,8 @@ export function AdminProductEditor({
           manufacturer,
           categoryId,
           subcategory,
+          countryOfOrigin,
+          collectionTag,
           shortDescription,
           fullDescription,
           highlightsText,
@@ -396,8 +443,33 @@ export function AdminProductEditor({
           originalPrice,
           sellingPrice,
           salePrice,
+          discountPercentInput,
+          wholesalePrice,
+          shippingCost,
+          taxInfo,
           affiliateUrl,
           totalStock,
+          lowStockThreshold,
+          packageContents,
+          numberOfPieces,
+          packageQuantity,
+          packageLength,
+          packageWidth,
+          packageHeight,
+          packageWeight,
+          shippingWeight,
+          includedAccessories,
+          estimatedDelivery,
+          shippingInfo,
+          returnPolicy,
+          colors,
+          sizes,
+          customSizeInput,
+          shoeRangeStart,
+          shoeRangeEnd,
+          shoeRangeStock,
+          variations,
+          specsList,
           validityUnit,
           validityValue,
         })
@@ -417,6 +489,8 @@ export function AdminProductEditor({
     manufacturer,
     categoryId,
     subcategory,
+    countryOfOrigin,
+    collectionTag,
     shortDescription,
     fullDescription,
     highlightsText,
@@ -426,8 +500,33 @@ export function AdminProductEditor({
     originalPrice,
     sellingPrice,
     salePrice,
+    discountPercentInput,
+    wholesalePrice,
+    shippingCost,
+    taxInfo,
     affiliateUrl,
     totalStock,
+    lowStockThreshold,
+    packageContents,
+    numberOfPieces,
+    packageQuantity,
+    packageLength,
+    packageWidth,
+    packageHeight,
+    packageWeight,
+    shippingWeight,
+    includedAccessories,
+    estimatedDelivery,
+    shippingInfo,
+    returnPolicy,
+    colors,
+    sizes,
+    customSizeInput,
+    shoeRangeStart,
+    shoeRangeEnd,
+    shoeRangeStock,
+    variations,
+    specsList,
     validityUnit,
     validityValue,
   ]);
@@ -441,35 +540,76 @@ export function AdminProductEditor({
   };
 
   const variationStats = useMemo(() => {
-    const availColors = colors.filter((c) => c.is_available && c.stock > 0).length;
-    const availSizes = sizes.filter((s) => s.is_available && s.stock > 0).length;
+    const hasExplicitColorStock = colors.some((c) => c.stock > 0);
+    const hasExplicitSizeStock = sizes.some((s) => s.stock > 0);
+    const hasExplicitVarStock = variations.some((v) => v.stock > 0);
+    const availColors = colors.filter((c) => c.name.trim() && c.is_available && (!hasExplicitColorStock || c.stock > 0)).length;
+    const availSizes = sizes.filter((s) => s.label.trim() && s.is_available && (!hasExplicitSizeStock || s.stock > 0)).length;
     const validVars =
       variations.length > 0
-        ? variations.filter((v) => v.is_available && v.stock > 0).length
+        ? variations.filter(
+            (v) =>
+              (v.variant_name.trim() || v.model_name.trim() || v.material.trim()) &&
+              v.is_available &&
+              (!hasExplicitVarStock || v.stock > 0)
+          ).length
         : availColors > 0 && availSizes > 0
         ? availColors * availSizes
         : Math.max(availColors, availSizes, 1);
     return { availColors, availSizes, validVars };
   }, [colors, sizes, variations]);
 
-  // Live currency conversion preview
+  // Live currency conversion & exact discount calculation preview
   const pricePreview = useMemo(() => {
-    const rawSale = parseNum(salePrice, Number.NaN);
-    const rawSelling = parseNum(sellingPrice, Number.NaN);
-    const active =
-      Number.isFinite(rawSale) && rawSale > 0
-        ? rawSale
-        : Number.isFinite(rawSelling) && rawSelling > 0
-        ? rawSelling
-        : 0;
+    const rawOriginal = parseNum(originalPrice, 0);
+    const rawSelling = parseNum(sellingPrice, 0);
+    const rawSale = parseNum(salePrice, 0);
+    const discountCalc = calculateExactDiscount(
+      Number.isFinite(rawOriginal) ? rawOriginal : 0,
+      Number.isFinite(rawSelling) ? rawSelling : 0,
+      Number.isFinite(rawSale) ? rawSale : 0
+    );
+    const active = discountCalc.activePrice;
     const inBdt = convertCurrency(active, productCurrency, 'BDT', exchangeRates);
     const inUsd = convertCurrency(active, productCurrency, 'USD', exchangeRates);
     return {
       active,
+      discountCalc,
       bdtText: `৳${Math.round(inBdt).toLocaleString()}`,
       usdText: `$${inUsd.toFixed(2)}`,
     };
-  }, [salePrice, sellingPrice, productCurrency, exchangeRates]);
+  }, [originalPrice, sellingPrice, salePrice, productCurrency, exchangeRates]);
+
+  const syncDiscountFromPrices = (nextOriginalStr: string, nextSellingStr: string, nextSaleStr: string) => {
+    const o = parseNum(nextOriginalStr, 0);
+    const s = parseNum(nextSellingStr, 0);
+    const sl = parseNum(nextSaleStr, 0);
+    const calc = calculateExactDiscount(
+      Number.isFinite(o) ? o : 0,
+      Number.isFinite(s) ? s : 0,
+      Number.isFinite(sl) ? sl : 0
+    );
+    setDiscountPercentInput(calc.hasDiscount ? formatDiscountPercent(calc.discountPercent) : '');
+  };
+
+  const handleDiscountPercentChange = (val: string) => {
+    setDiscountPercentInput(val);
+    if (!val.trim()) {
+      setSalePrice('');
+      return;
+    }
+    const pct = parseNum(val, Number.NaN);
+    if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) {
+      return;
+    }
+    const o = parseNum(originalPrice, 0);
+    const s = parseNum(sellingPrice, 0);
+    const base = Number.isFinite(o) && o > 0 ? o : Number.isFinite(s) && s > 0 ? s : 0;
+    if (base > 0) {
+      const computedSale = Number((base * (1 - pct / 100)).toFixed(2));
+      setSalePrice(String(computedSale));
+    }
+  };
 
   const reportError = (field: string, error: string, fixHint: string, code?: string) => {
     const localizedError = translateApiMessage(error, language);
@@ -769,14 +909,33 @@ export function AdminProductEditor({
     const end = Math.round(parseNum(shoeRangeEnd, Number.NaN));
     const stock = Math.max(0, Math.round(parseNum(shoeRangeStock, 0) || 0));
 
+    // If user typed non-numeric sizes (like "S" and "L", or only "L"), add them cleanly instead of rejecting!
     if (!Number.isFinite(start) || !Number.isFinite(end) || start <= 0 || end <= 0) {
-      reportError(
-        'sizes',
-        tr(language, 'Enter valid numbers for start and end size.', 'শুরু ও শেষ সাইজে সঠিক সংখ্যা দিন।'),
-        tr(language, 'Type the starting number and ending number you want.', 'আপনি যে সংখ্যা থেকে যে সংখ্যা পর্যন্ত চান তা লিখুন।')
+      const combinedTokens = [shoeRangeStart.trim(), shoeRangeEnd.trim()].filter(Boolean).join(', ');
+      const additions = parseDirectSizeEntries(combinedTokens, stock);
+      if (additions.length === 0) {
+        reportError(
+          'sizes',
+          tr(language, 'Enter sizes or numbers first.', 'আগে সাইজ বা সংখ্যা লিখুন।'),
+          tr(language, 'Type any size like L, XL, 40 or 42.', 'আপনি যেকোনো ইংরেজি, বাংলা বা সংখ্যার সাইজ লিখতে পারেন (যেমন: L, XL, 40)।')
+        );
+        return;
+      }
+      setSizes((prev) => {
+        const existingLabels = new Set(prev.map((x) => x.label.trim().toLowerCase()));
+        const uniqueNew = additions.filter((a) => !existingLabels.has(a.label.trim().toLowerCase()));
+        return [...prev, ...uniqueNew];
+      });
+      setShoeRangeStart('');
+      setShoeRangeEnd('');
+      setErrorReport(null);
+      showToast(
+        tr(language, `Added ${additions.length} size(s)`, `${additions.length}টি সাইজ যোগ করা হয়েছে`),
+        'success'
       );
       return;
     }
+
     if (start > end) {
       reportError(
         'sizes',
@@ -822,27 +981,32 @@ export function AdminProductEditor({
   };
 
   const handleAddShoeRangeSingleLine = () => {
-    const start = Math.round(parseNum(shoeRangeStart, Number.NaN));
-    const end = Math.round(parseNum(shoeRangeEnd, Number.NaN));
+    const startRaw = shoeRangeStart.trim();
+    const endRaw = shoeRangeEnd.trim();
     const stock = Math.max(0, Math.round(parseNum(shoeRangeStock, 0) || 0));
 
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start <= 0 || end <= 0 || start > end) {
+    if (!startRaw && !endRaw) {
       reportError(
         'sizes',
-        tr(language, 'Enter a valid start and end number.', 'এক লাইনে রেঞ্জ তৈরি করতে সঠিক শুরু ও শেষ সংখ্যা দিন।'),
-        tr(language, 'Type the start and end numbers you want.', 'আপনার পছন্দের শুরু ও শেষ সংখ্যা লিখুন।')
+        tr(language, 'Enter a size or range first.', 'সাইজ বা রেঞ্জ লিখুন।'),
+        tr(language, 'Type any size or start/end values.', 'আপনার পছন্দের যেকোনো সাইজ বা শুরু-শেষ মান লিখুন।')
       );
       return;
     }
 
-    const label = language === 'bn' ? `${start} থেকে ${end}` : `${start} to ${end}`;
+    const label =
+      startRaw && endRaw
+        ? language === 'bn'
+          ? `${startRaw} থেকে ${endRaw}`
+          : `${startRaw} to ${endRaw}`
+        : startRaw || endRaw;
 
     setSizes((prev) => {
       if (prev.some((x) => x.label.trim().toLowerCase() === label.toLowerCase())) return prev;
       return [
         ...prev,
         {
-          category_type: 'shoes',
+          category_type: /^\d+$/.test(normalizeNumericInput(startRaw)) ? 'shoes' : 'general',
           size_system: 'Custom',
           label,
           measurements: { length: '' },
@@ -912,6 +1076,7 @@ export function AdminProductEditor({
     setOriginalPrice('');
     setSellingPrice('');
     setSalePrice('');
+    setDiscountPercentInput('');
     setWholesalePrice('');
     setShippingCost('');
     setTaxInfo('');
@@ -1011,14 +1176,16 @@ export function AdminProductEditor({
       return;
     }
 
+    const effectiveOriginal = Number.isFinite(parsedOriginal) && parsedOriginal > 0 ? parsedOriginal : 0;
+    const effectiveSale = Number.isFinite(parsedSale) && parsedSale > 0 ? parsedSale : 0;
     const effectiveSelling =
       Number.isFinite(parsedSelling) && parsedSelling > 0
         ? parsedSelling
-        : Number.isFinite(parsedSale) && parsedSale > 0
-        ? parsedSale
+        : effectiveSale > 0
+        ? effectiveSale
+        : effectiveOriginal > 0
+        ? effectiveOriginal
         : 0;
-    const effectiveSale = Number.isFinite(parsedSale) && parsedSale > 0 ? parsedSale : 0;
-    const effectiveOriginal = Number.isFinite(parsedOriginal) && parsedOriginal > 0 ? parsedOriginal : 0;
 
     if (effectiveSelling < 0 || effectiveSale < 0 || effectiveOriginal < 0 || parsedWholesale < 0 || parsedShipping < 0) {
       reportError(
@@ -1029,18 +1196,18 @@ export function AdminProductEditor({
       return;
     }
 
-    if (status === 'active' && effectiveSelling <= 0 && effectiveSale <= 0) {
+    if (productType === 'own' && status === 'active' && effectiveSelling <= 0 && effectiveSale <= 0 && effectiveOriginal <= 0) {
       reportError(
         'selling_price',
         tr(
           language,
-          'Active products require a selling price greater than 0.',
-          'মূল পেজে প্রকাশ (সক্রিয়) করতে হলে বিক্রয় মূল্য ০-এর বেশি হতে হবে।'
+          'Active own products require a price greater than 0.',
+          'নিজস্ব পণ্য মূল পেজে প্রকাশ (সক্রিয়) করতে হলে একটি মূল্য (০-এর বেশি) লিখতে হবে।'
         ),
         tr(
           language,
-          'Enter a selling price (e.g. 1081) or save as Draft.',
-          'বিক্রয় মূল্য লিখুন (যেমন: ১০৮১) অথবা স্ট্যাটাস "খসড়া" করুন।'
+          'Enter a selling, offer, or original price (e.g. 1081) or save as Draft.',
+          'বিক্রয় মূল্য, অফার মূল্য বা আসল দাম লিখুন (যেমন: ১০৮১) অথবা স্ট্যাটাস "খসড়া" করুন।'
         )
       );
       return;
@@ -1067,30 +1234,26 @@ export function AdminProductEditor({
       }
     }
 
-    const emptyColor = colors.find((c) => !c.name.trim());
-    if (emptyColor) {
-      reportError(
-        'colors',
-        tr(language, 'A color entry has an empty name.', 'একটি রঙের ঘরে নাম লেখা হয়নি।'),
-        tr(language, 'Name every color or delete the blank row.', 'প্রতিটি রঙের নাম দিন অথবা খালি ঘরটি মুছে ফেলুন।')
-      );
-      return;
-    }
+    // Silently ignore empty placeholder color rows instead of blocking upload
+    const committedColors = colors.filter((c) => c.name.trim());
 
-    // Auto-include any pending typed custom sizes or numeric range entries so user-typed numbers are never lost
+    // Auto-include any pending typed custom sizes or range entries (numeric OR text like "L", "XL", "S")
     const defaultSizeStock = Math.max(0, Math.round(parseNum(shoeRangeStock, 0) || 0));
-    const committedSizes: ProductSize[] = [...sizes];
+    const committedSizes: ProductSize[] = sizes.filter((s) => s.label.trim());
     const seenSizeLabels = new Set(committedSizes.map((s) => s.label.trim().toLowerCase()).filter(Boolean));
 
-    if (customSizeInput.trim()) {
-      for (const entry of parseDirectSizeEntries(customSizeInput, defaultSizeStock)) {
+    const appendPendingSizeTokens = (rawTokens: string) => {
+      if (!rawTokens.trim()) return;
+      for (const entry of parseDirectSizeEntries(rawTokens, defaultSizeStock)) {
         const key = entry.label.trim().toLowerCase();
         if (!seenSizeLabels.has(key)) {
           seenSizeLabels.add(key);
           committedSizes.push(entry);
         }
       }
-    }
+    };
+
+    appendPendingSizeTokens(customSizeInput);
 
     if (shoeRangeStart.trim() && shoeRangeEnd.trim()) {
       const rStart = Math.round(parseNum(shoeRangeStart, Number.NaN));
@@ -1112,17 +1275,12 @@ export function AdminProductEditor({
             });
           }
         }
+      } else {
+        appendPendingSizeTokens(`${shoeRangeStart}, ${shoeRangeEnd}`);
       }
-    }
-
-    const emptySize = committedSizes.find((s) => !s.label.trim());
-    if (emptySize) {
-      reportError(
-        'sizes',
-        tr(language, 'A size entry has an empty label.', 'একটি সাইজের ঘরে মান লেখা হয়নি।'),
-        tr(language, 'Enter your size number or delete the blank row.', 'প্রতিটি সাইজের ঘরে আপনার পছন্দের সংখ্যা/মান দিন অথবা খালি ঘর মুছে ফেলুন।')
-      );
-      return;
+    } else {
+      appendPendingSizeTokens(shoeRangeStart);
+      appendPendingSizeTokens(shoeRangeEnd);
     }
 
     let resolvedValidityValue = 0;
@@ -1159,11 +1317,43 @@ export function AdminProductEditor({
 
     try {
       const specsObj: Record<string, string> = {};
+      let autoSpecIdx = 1;
+      const templateKeySet = new Set(
+        Object.values(SPEC_TEMPLATES)
+          .flat()
+          .flatMap((item) => [item.en, item.bn])
+      );
       for (const item of specsList) {
-        if (item.key.trim() && item.value.trim()) {
-          specsObj[item.key.trim()] = item.value.trim();
+        const k = item.key.trim();
+        const v = item.value.trim();
+        if (!k && !v) continue;
+        if (k && v) {
+          specsObj[k] = v;
+        } else if (!k && v) {
+          const autoKey = language === 'bn' ? `বিবরণ ${autoSpecIdx++}` : `Detail ${autoSpecIdx++}`;
+          specsObj[autoKey] = v;
+        } else if (k && !v && !templateKeySet.has(k)) {
+          specsObj[k] = '✓';
         }
       }
+
+      const committedVariations = variations
+        .filter(
+          (v) =>
+            v.variant_name.trim() ||
+            v.model_name.trim() ||
+            v.model_number.trim() ||
+            v.material.trim() ||
+            v.style.trim() ||
+            v.sku.trim() ||
+            v.price > 0
+        )
+        .map((v) => ({
+          ...v,
+          variant_name: v.variant_name.trim() || v.model_name.trim() || v.model_number.trim() || v.material.trim() || 'Standard',
+          price: Math.max(0, parseNum(v.price, 0) || 0),
+          stock: Math.max(0, Math.round(parseNum(v.stock, 0) || 0)),
+        }));
 
       const payload = {
         request_id: requestIdRef.current,
@@ -1220,7 +1410,7 @@ export function AdminProductEditor({
         tax_rate: initialProduct?.tax_rate ?? 0,
         size_chart: initialProduct?.size_chart || [],
         specs: specsObj,
-        colors: colors.map((c) => ({
+        colors: committedColors.map((c) => ({
           ...c,
           name: c.name.trim(),
           stock: Math.max(0, Math.round(parseNum(c.stock, 0) || 0)),
@@ -1238,11 +1428,7 @@ export function AdminProductEditor({
               ? parseNum(s.price_override, 0)
               : null,
         })),
-        variations: variations.map((v) => ({
-          ...v,
-          price: Math.max(0, parseNum(v.price, 0) || 0),
-          stock: Math.max(0, Math.round(parseNum(v.stock, 0) || 0)),
-        })),
+        variations: committedVariations,
       };
 
       const url = initialProduct ? `/api/admin/products/${initialProduct.id}` : '/api/admin/products';
@@ -1356,13 +1542,13 @@ export function AdminProductEditor({
             ? initialProduct
               ? tr(
                   language,
-                  'Affiliate product updated & live on Website (Buy Now redirects to AliExpress)!',
-                  'অ্যাফিলিয়েট পণ্য আপডেট হয়ে ওয়েবসাইটে লাইভ আছে (এখনই কিনুন চাপলে সরাসরি আলিএক্সপ্রেসে যাবে)!'
+                  'Trusted Partner product updated & live on Website (Buy Now redirects to partner store)!',
+                  'বিশ্বস্ত পার্টনার পণ্য আপডেট হয়ে ওয়েবসাইটে লাইভ আছে (এখনই কিনুন চাপলে সরাসরি পার্টনার স্টোরে যাবে)!'
                 )
               : tr(
                   language,
-                  'AliExpress Affiliate product published & live on Website!',
-                  'আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্য সফলভাবে প্রকাশিত হয়ে ওয়েবসাইটে লাইভ হয়েছে!'
+                  'Trusted Partner product published & live on Website!',
+                  'বিশ্বস্ত পার্টনার পণ্য সফলভাবে প্রকাশিত হয়ে ওয়েবসাইটে লাইভ হয়েছে!'
                 )
             : initialProduct
             ? tr(language, 'Own product updated & live on Main Page!', 'নিজস্ব পণ্য আপডেট হয়ে মূল পেজে লাইভ আছে!')
@@ -1749,8 +1935,8 @@ export function AdminProductEditor({
                   <BrandWordmark
                     text={tr(
                       language,
-                      'AliExpress Affiliate Mode: Live on Website. Clicking Buy Now redirects customers directly to your AliExpress link (never SHOPNEXA ROBI HUB checkout).',
-                      'আলিএক্সপ্রেস অ্যাফিলিয়েট মোড: ওয়েবসাইটে লাইভ দেখাবে এবং ক্রেতা এখনই কিনুন চাপলে সরাসরি আপনার আলিএক্সপ্রেস লিংকে চলে যাবে।'
+                      'Trusted Partner Mode: Live on Website. Clicking Buy Now redirects customers directly to your partner link (never SHOPNEXA ROBI HUB checkout).',
+                      'বিশ্বস্ত পার্টনার মোড: ওয়েবসাইটে লাইভ দেখাবে এবং ক্রেতা এখনই কিনুন চাপলে সরাসরি আপনার পার্টনার লিংকে চলে যাবে।'
                     )}
                   />
                 </span>
@@ -1878,7 +2064,7 @@ export function AdminProductEditor({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-xs sm:text-sm">
-                      {tr(language, 'AliExpress Affiliate Product', 'আলিএক্সপ্রেস অ্যাফিলিয়েট পণ্য')}
+                      {tr(language, 'Trusted Partner Product', 'বিশ্বস্ত পার্টনার পণ্য')}
                     </span>
                     <span
                       className={`text-[10px] font-mono uppercase px-1.5 py-0.5 border ${
@@ -1887,28 +2073,27 @@ export function AdminProductEditor({
                           : 'border-zinc-700 text-zinc-400'
                       }`}
                     >
-                      {productType === 'affiliate' ? tr(language, 'Selected', 'নির্বাচিত') : tr(language, 'AFFILIATE', 'অ্যাফিলিয়েট')}
+                      {productType === 'affiliate' ? tr(language, 'Selected', 'নির্বাচিত') : tr(language, 'TRUSTED', 'বিশ্বস্ত')}
                     </span>
                   </div>
                   <p className="text-[11px] text-zinc-400 mt-1">
                     {tr(
                       language,
-                      'Stores your AliExpress affiliate URL. Buy Now redirects directly to AliExpress.',
-                      'আপনার আলিএক্সপ্রেস অ্যাফিলিয়েট লিংক সেভ থাকবে। এখনই কিনুন চাপলে সরাসরি আলিএক্সপ্রেসে পাঠাবে।'
+                      'Stores your Trusted Partner URL. Buy Now redirects directly to the partner store.',
+                      'আপনার বিশ্বস্ত পার্টনার লিংক সেভ থাকবে। এখনই কিনুন চাপলে সরাসরি পার্টনার স্টোরে পাঠাবে।'
                     )}
                   </p>
                 </button>
               </div>
 
-              {/* Immediate Affiliate Link Input when Affiliate Product is selected */}
+              {/* Immediate Trusted Partner Link Input when Trusted Partner Product is selected */}
               {productType === 'affiliate' && (
                 <div className="bg-zinc-900 border border-[#C9A227]/40 p-4 space-y-2">
                   <label className="block font-semibold text-[#E4C76B]">
-                    {tr(language, 'AliExpress Affiliate Link (Exact Tracking URL) *', 'আলিএক্সপ্রেস অ্যাফিলিয়েট লিংক (সম্পূর্ণ ট্র্যাকিং লিংক) *')}
+                    {tr(language, 'Trusted Partner Link (Exact Tracking URL) *', 'বিশ্বস্ত পার্টনার লিংক (সম্পূর্ণ ট্র্যাকিং লিংক) *')}
                   </label>
                   <input
                     type="url"
-                    required
                     value={affiliateUrl}
                     onChange={(e) => setAffiliateUrl(e.target.value)}
                     placeholder="https://s.click.aliexpress.com/e/..."
@@ -1917,8 +2102,8 @@ export function AdminProductEditor({
                   <p className="text-[11px] text-zinc-400">
                     {tr(
                       language,
-                      'Paste your full AliExpress affiliate link (https://...). Customers clicking Buy Now go directly to this URL.',
-                      'আপনার পূর্ণ আলিএক্সপ্রেস অ্যাফিলিয়েট লিংক দিন। ক্রেতা এখনই কিনুন চাপলে সরাসরি এই লিংকে যাবে।'
+                      'Paste your full Trusted Partner link (https://...). Customers clicking Buy Now go directly to this URL.',
+                      'আপনার পূর্ণ বিশ্বস্ত পার্টনার লিংক দিন। ক্রেতা এখনই কিনুন চাপলে সরাসরি এই লিংকে যাবে।'
                     )}
                   </p>
                 </div>
@@ -1938,7 +2123,7 @@ export function AdminProductEditor({
                       {tr(language, 'Own Product (SHOPNEXA ROBI HUB Checkout)', 'নিজস্ব পণ্য (SHOPNEXA ROBI HUB চেকআউট)')}
                     </option>
                     <option value="affiliate" className="bg-zinc-950 text-white">
-                      {tr(language, 'AliExpress Affiliate Product (Partner Link)', 'অ্যাফিলিয়েট পণ্য (আলিএক্সপ্রেস লিংক)')}
+                      {tr(language, 'Trusted Partner Product (Partner Link)', 'বিশ্বস্ত পার্টনার পণ্য (পার্টনার লিংক)')}
                     </option>
                   </select>
                 </div>
@@ -1949,7 +2134,6 @@ export function AdminProductEditor({
                   </label>
                   <input
                     type="text"
-                    required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder={tr(language, 'e.g. Premium Leather Running Shoes', 'যেমন: প্রিমিয়াম লেদার রানিং জুতা')}
@@ -2552,17 +2736,22 @@ export function AdminProductEditor({
                     '৩. দাম, কারেন্সি ও স্টক (সঠিক হিসাব — কোনো বাড়তি গুণ হবে না)'
                   )}
                 </h3>
-                <div className="flex items-center gap-2 bg-zinc-900 border border-[#C9A227]/30 px-3 py-1">
+                <div className="flex flex-wrap items-center gap-2 bg-zinc-900 border border-[#C9A227]/30 px-3 py-1">
                   <Sparkles className="w-3.5 h-3.5 text-[#E4C76B]" />
                   <span className="text-[11px] text-zinc-300">
                     {tr(language, 'Storefront Preview:', 'মূল পেজে দেখাবে:')}{' '}
                     <strong className="text-[#E4C76B]">{pricePreview.bdtText}</strong> ·{' '}
                     <span className="font-mono text-zinc-400">{pricePreview.usdText}</span>
+                    {pricePreview.discountCalc.hasDiscount && (
+                      <span className="ml-2 font-mono font-semibold text-emerald-400">
+                        · {formatDiscountPercent(pricePreview.discountCalc.discountPercent)}% {tr(language, 'OFF', 'ছাড়')}
+                      </span>
+                    )}
                   </span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
                     {tr(language, 'Product Currency *', 'পণ্যের কারেন্সি *')}
@@ -2588,7 +2777,11 @@ export function AdminProductEditor({
                     type="text"
                     inputMode="decimal"
                     value={originalPrice}
-                    onChange={(e) => setOriginalPrice(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setOriginalPrice(val);
+                      syncDiscountFromPrices(val, sellingPrice, salePrice);
+                    }}
                     placeholder={tr(language, 'e.g. 1250', 'যেমন: ১২৫০')}
                     className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                   />
@@ -2601,9 +2794,12 @@ export function AdminProductEditor({
                   <input
                     type="text"
                     inputMode="decimal"
-                    required
                     value={sellingPrice}
-                    onChange={(e) => setSellingPrice(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSellingPrice(val);
+                      syncDiscountFromPrices(originalPrice, val, salePrice);
+                    }}
                     placeholder={tr(language, 'e.g. 1081', 'যেমন: ১০৮১')}
                     className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                   />
@@ -2617,9 +2813,27 @@ export function AdminProductEditor({
                     type="text"
                     inputMode="decimal"
                     value={salePrice}
-                    onChange={(e) => setSalePrice(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSalePrice(val);
+                      syncDiscountFromPrices(originalPrice, sellingPrice, val);
+                    }}
                     placeholder={tr(language, 'Offer / sale price (optional)', 'অফার / সেল প্রাইজ (ঐচ্ছিক)')}
                     className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-medium text-[#E4C76B] mb-1">
+                    {tr(language, 'Discount (%)', 'ছাড় (% পারসেন্ট)')}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={discountPercentInput}
+                    onChange={(e) => handleDiscountPercentChange(e.target.value)}
+                    placeholder={tr(language, 'Auto or type % (e.g. 25)', 'অটো বা % লিখুন (যেমন: ২৫)')}
+                    className="w-full border border-[#C9A227]/45 bg-zinc-900 text-[#E4C76B] placeholder:text-zinc-500 px-3 py-2 font-mono font-semibold focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
 
@@ -2923,10 +3137,16 @@ export function AdminProductEditor({
                     type="text"
                     value={customSizeInput}
                     onChange={(e) => setCustomSizeInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddDirectSizes();
+                      }
+                    }}
                     placeholder={tr(
                       language,
-                      'Type sizes or numbers separated by commas...',
-                      'আপনার পছন্দের সাইজ বা সংখ্যা লিখুন (কমা দিয়ে একাধিক লিখতে পারেন)...'
+                      'Type any sizes in English, Bangla, or numbers (e.g. S, M, L, XL, 40, 42)...',
+                      'যেকোনো ইংরেজি, বাংলা বা সংখ্যার সাইজ লিখুন (যেমন: S, M, L, XL, 40, 42)...'
                     )}
                     className="flex-1 border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 px-3 py-2 focus:border-[#C9A227] focus:outline-none"
                   />

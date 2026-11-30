@@ -65,7 +65,7 @@ export function normalizeNumericInput(raw: string | number | null | undefined): 
   if (raw === null || raw === undefined) return '';
   return String(raw)
     .replace(/[০-৯٠-٩]/g, (d) => BENGALI_DIGIT_MAP[d] ?? d)
-    .replace(/,/g, '')
+    .replace(/[৳$€£₹,\s]/g, '')
     .trim();
 }
 
@@ -99,8 +99,11 @@ export function formatCurrency(
   })}`;
 }
 
-export function tr(lang: LanguageCode, enText: string, bnText: string): string {
-  return lang === 'bn' ? bnText : enText;
+export function tr(lang: LanguageCode, enText: string, bnText: string, arText?: string, esText?: string): string {
+  if (lang === 'bn') return bnText;
+  if (lang === 'ar' && arText) return arText;
+  if (lang === 'es' && esText) return esText;
+  return enText;
 }
 
 export const BD_DIVISIONS: Array<{ value: string; en: string; bn: string }> = [
@@ -216,11 +219,49 @@ const CATEGORY_TRANSLATIONS_BN: Record<string, string> = {
   "Women's Fashion": 'মেয়েদের ফ্যাশন',
 };
 
+const CATEGORY_TRANSLATIONS_AR: Record<string, string> = {
+  Accessories: 'إكسسوارات',
+  Bags: 'حقائب وأمتعة',
+  'Beauty & Personal Care': 'الجمال والعناية الشخصية',
+  Computers: 'أجهزة الكمبيوتر واللابتوب',
+  Electronics: 'إلكترونيات',
+  'Home & Living': 'المنزل والمعيشة',
+  'Kitchen Products': 'منتجات المطبخ',
+  Lifestyle: 'أسلوب الحياة',
+  "Men's Fashion": 'أزياء رجالية',
+  'Mobile Accessories': 'إكسسوارات الجوال',
+  'Other Categories': 'فئات أخرى',
+  Shoes: 'أحذية',
+  'Sports & Outdoors': 'الرياضة والهواء الطلق',
+  Toys: 'ألعاب',
+  Watches: 'ساعات',
+  "Women's Fashion": 'أزياء نسائية',
+};
+
+const CATEGORY_TRANSLATIONS_ES: Record<string, string> = {
+  Accessories: 'Accesorios',
+  Bags: 'Bolsos y Equipaje',
+  'Beauty & Personal Care': 'Belleza y Cuidado Personal',
+  Computers: 'Computadoras y Laptops',
+  Electronics: 'Electrónica',
+  'Home & Living': 'Hogar y Vida',
+  'Kitchen Products': 'Productos de Cocina',
+  Lifestyle: 'Estilo de Vida',
+  "Men's Fashion": 'Moda Masculina',
+  'Mobile Accessories': 'Accesorios Móviles',
+  'Other Categories': 'Otras Categorías',
+  Shoes: 'Calzado',
+  'Sports & Outdoors': 'Deportes y Aire Libre',
+  Toys: 'Juguetes',
+  Watches: 'Relojes',
+  "Women's Fashion": 'Moda Femenina',
+};
+
 export function translateCategory(name: string | undefined, lang: LanguageCode): string {
   if (!name) return '';
-  if (lang === 'bn') {
-    return CATEGORY_TRANSLATIONS_BN[name] || name;
-  }
+  if (lang === 'bn') return CATEGORY_TRANSLATIONS_BN[name] || name;
+  if (lang === 'ar') return CATEGORY_TRANSLATIONS_AR[name] || name;
+  if (lang === 'es') return CATEGORY_TRANSLATIONS_ES[name] || name;
   const reverse = Object.entries(CATEGORY_TRANSLATIONS_BN).find(([, bn]) => bn === name);
   return reverse ? reverse[0] : name;
 }
@@ -238,8 +279,36 @@ const ORDER_STATUS_BN: Record<string, string> = {
   Refunded: 'টাকা ফেরত',
 };
 
+const ORDER_STATUS_AR: Record<string, string> = {
+  Pending: 'قيد الانتظار',
+  Confirmed: 'تم التأكيد',
+  Processing: 'قيد التجهيز',
+  'Ready to Ship': 'جاهز للشحن',
+  Shipped: 'تم الشحن',
+  'Out for Delivery': 'في طريقه للتوصيل',
+  Delivered: 'تم التوصيل',
+  Cancelled: 'ملغي',
+  Returned: 'مرتجع',
+  Refunded: 'مسترد',
+};
+
+const ORDER_STATUS_ES: Record<string, string> = {
+  Pending: 'Pendiente',
+  Confirmed: 'Confirmado',
+  Processing: 'Procesando',
+  'Ready to Ship': 'Listo para enviar',
+  Shipped: 'Enviado',
+  'Out for Delivery': 'En reparto',
+  Delivered: 'Entregado',
+  Cancelled: 'Cancelado',
+  Returned: 'Devuelto',
+  Refunded: 'Reembolsado',
+};
+
 export function translateOrderStatus(status: string, lang: LanguageCode): string {
   if (lang === 'bn') return ORDER_STATUS_BN[status] || status;
+  if (lang === 'ar') return ORDER_STATUS_AR[status] || status;
+  if (lang === 'es') return ORDER_STATUS_ES[status] || status;
   const reverse = Object.entries(ORDER_STATUS_BN).find(([, bn]) => bn === status);
   return reverse ? reverse[0] : status;
 }
@@ -252,21 +321,125 @@ const PAYMENT_STATUS_BN: Record<string, string> = {
   refunded: 'রিফান্ডকৃত',
 };
 
+const PAYMENT_STATUS_AR: Record<string, string> = {
+  pending: 'قيد الانتظار',
+  verified: 'تم التحقق',
+  paid: 'مدفوع',
+  failed: 'فشل',
+  refunded: 'مسترد',
+};
+
+const PAYMENT_STATUS_ES: Record<string, string> = {
+  pending: 'Pendiente',
+  verified: 'Verificado',
+  paid: 'Pagado',
+  failed: 'Fallido',
+  refunded: 'Reembolsado',
+};
+
 export function translatePaymentStatus(status: string, lang: LanguageCode): string {
-  if (lang === 'bn') return PAYMENT_STATUS_BN[status.toLowerCase()] || status;
+  const key = status.toLowerCase();
+  if (lang === 'bn') return PAYMENT_STATUS_BN[key] || status;
+  if (lang === 'ar') return PAYMENT_STATUS_AR[key] || status;
+  if (lang === 'es') return PAYMENT_STATUS_ES[key] || status;
   return status;
 }
 
 export function translateCountry(country: string | undefined, lang: LanguageCode): string {
   if (!country) return '';
   if (country.toLowerCase() === 'international') {
-    return lang === 'bn' ? 'আন্তর্জাতিক' : 'International';
+    if (lang === 'bn') return 'আন্তর্জাতিক';
+    if (lang === 'ar') return 'دولي';
+    if (lang === 'es') return 'Internacional';
+    return 'International';
   }
   const match = DELIVERY_COUNTRIES.find(
     (c) => c.value.toLowerCase() === country.toLowerCase() || c.bn === country
   );
   if (!match) return country;
   return lang === 'bn' ? match.bn : match.en;
+}
+
+const COLOR_NAME_BN: Record<string, string> = {
+  black: 'কালো',
+  white: 'সাদা',
+  red: 'লাল',
+  blue: 'নীল',
+  green: 'সবুজ',
+  gold: 'সোনালি',
+  golden: 'সোনালি',
+  silver: 'রুপালি',
+  brown: 'বাদামী',
+  gray: 'ধূসর',
+  grey: 'ধূসর',
+  maroon: 'মেরুন',
+  'navy blue': 'নেভি ব্লু',
+  navy: 'নেভি ব্লু',
+  yellow: 'হলুদ',
+  pink: 'গোলাপি',
+  orange: 'কমলা',
+  purple: 'বেগুনি',
+  violet: 'বেগুনি',
+  beige: 'বেইজ',
+  khaki: 'খাকি',
+  cream: 'ক্রিম',
+  sky: 'আকাশি',
+  'sky blue': 'আকাশি নীল',
+  olive: 'অলিভ',
+  tan: 'ট্যান',
+};
+
+const COLOR_NAME_AR: Record<string, string> = {
+  black: 'أسود',
+  white: 'أبيض',
+  red: 'أحمر',
+  blue: 'أزرق',
+  green: 'أخضر',
+  gold: 'ذهبي',
+  golden: 'ذهبي',
+  silver: 'فضي',
+  brown: 'بني',
+  gray: 'رمادي',
+  grey: 'رمادي',
+  navy: 'كحلي',
+  'navy blue': 'كحلي',
+  yellow: 'أصفر',
+  pink: 'وردي',
+  orange: 'برتقالي',
+  purple: 'بنفسجي',
+  beige: 'بيج',
+};
+
+const COLOR_NAME_ES: Record<string, string> = {
+  black: 'Negro',
+  white: 'Blanco',
+  red: 'Rojo',
+  blue: 'Azul',
+  green: 'Verde',
+  gold: 'Dorado',
+  golden: 'Dorado',
+  silver: 'Plateado',
+  brown: 'Marrón',
+  gray: 'Gris',
+  grey: 'Gris',
+  navy: 'Azul marino',
+  'navy blue': 'Azul marino',
+  yellow: 'Amarillo',
+  pink: 'Rosa',
+  orange: 'Naranja',
+  purple: 'Morado',
+  beige: 'Beige',
+};
+
+export function translateColorName(colorName: string | undefined, lang: LanguageCode): string {
+  if (!colorName) return '';
+  const trimmed = colorName.trim();
+  const key = trimmed.toLowerCase();
+  if (lang === 'bn') return COLOR_NAME_BN[key] || trimmed;
+  if (lang === 'ar') return COLOR_NAME_AR[key] || trimmed;
+  if (lang === 'es') return COLOR_NAME_ES[key] || trimmed;
+  const reverse = Object.entries(COLOR_NAME_BN).find(([, bn]) => bn === trimmed);
+  return reverse ? reverse[0].replace(/\b\w/g, (c) => c.toUpperCase()) : trimmed;
 }
 
 export function translateDivision(division: string | undefined, lang: LanguageCode): string {
@@ -459,8 +632,8 @@ const KNOWN_SITE_DEFAULTS: Array<{ en: string; bn: string }> = [
     bn: 'রংপুর, বাংলাদেশ · বিশ্বব্যাপী ডেলিভারি',
   },
   {
-    en: 'Shop direct luxury goods and verified international affiliate discoveries on SHOPNEXA ROBI HUB.',
-    bn: 'SHOPNEXA ROBI HUB-এ সরাসরি প্রিমিয়াম পণ্য এবং যাচাইকৃত আন্তর্জাতিক পার্টনার পণ্য কিনুন।',
+    en: 'Shop direct luxury goods and verified international trusted partner discoveries on SHOPNEXA ROBI HUB.',
+    bn: 'SHOPNEXA ROBI HUB-এ সরাসরি প্রিমিয়াম পণ্য এবং যাচাইকৃত আন্তর্জাতিক বিশ্বস্ত পার্টনার পণ্য কিনুন।',
   },
   {
     en: 'Message @ShoponexaMarketplaceSuport on Telegram with your Order ID or product question for priority assistance.',
@@ -617,9 +790,14 @@ export function translateProductVerifyDetail(key: string, detail: string, lang: 
         .replace('ড্রাফট হিসেবে সংরক্ষিত (পাবলিক পেজে লুকানো)', 'Saved as draft (hidden on storefront)')
         .replace(
           'AliExpress অ্যাফিলিয়েট পণ্য হিসেবে মূল পেজে প্রকাশিত (Buy Now সরাসরি AliExpress-এ পাঠাবে)',
-          'Published as affiliate product (Buy Now redirects to partner store)'
+          'Published as Trusted Partner product (Buy Now redirects to partner store)'
         )
-        .replace('অ্যাফিলিয়েট লিংক অনুপস্থিত বা অকার্যকর!', 'Affiliate link missing or invalid!')
+        .replace(
+          'বিশ্বস্ত পার্টনার পণ্য হিসেবে মূল পেজে প্রকাশিত (Buy Now সরাসরি পার্টনার স্টোরে পাঠাবে)',
+          'Published as Trusted Partner product (Buy Now redirects to partner store)'
+        )
+        .replace('অ্যাফিলিয়েট লিংক অনুপস্থিত বা অকার্যকর!', 'Trusted Partner link missing or invalid!')
+        .replace('বিশ্বস্ত পার্টনার লিংক অনুপস্থিত বা অকার্যকর!', 'Trusted Partner link missing or invalid!')
         .replace(
           /SHOPNEXA(?: ROBI HUB)? নিজস্ব পণ্য হিসেবে মূল পেজে প্রকাশিত \(সরাসরি চেকআউট সক্রিয়\)/,
           'Published as SHOPNEXA ROBI HUB direct product (direct checkout active)'
@@ -719,7 +897,8 @@ const EXACT_API_BN_TO_EN: Record<string, string> = {
   '০ বা তার বেশি বৈধ মূল্য লিখুন।': 'Enter 0 or a positive valid price.',
   'পণ্য মূল পেজে প্রকাশ করতে হলে বিক্রয় মূল্য ০-এর বেশি হতে হবে।': 'Selling price must be greater than 0 to publish on the storefront.',
   'বিক্রয় মূল্য / সেল প্রাইজ দিন অথবা পণ্যটি খসড়া (Draft) হিসেবে সেভ করুন।': 'Enter a selling/sale price or save the product as Draft.',
-  'অ্যাফিলিয়েট পণ্যের জন্য সঠিক পার্টনার লিংক (http:// বা https://) প্রয়োজন।': 'Affiliate product requires a valid partner URL starting with http:// or https://.',
+  'অ্যাফিলিয়েট পণ্যের জন্য সঠিক পার্টনার লিংক (http:// বা https://) প্রয়োজন।': 'Trusted Partner product requires a valid partner URL starting with http:// or https://.',
+  'বিশ্বস্ত পণ্যের জন্য সঠিক পার্টনার লিংক (http:// বা https://) প্রয়োজন।': 'Trusted Partner product requires a valid partner URL starting with http:// or https://.',
   'সম্পূর্ণ সঠিক লিংক দিন, যেমন: https://...': 'Enter a complete valid URL starting with https://...',
   'ছবিটি ডিভাইস থেকে আপলোড করুন অথবা সঠিক https:// বা /uploads/ লিংক ব্যবহার করুন।': 'Upload the image from your device or use a valid https:// or /uploads/ URL.',
   'ভিডিওর লিংকটি বৈধ নয়।': 'Video URL is invalid.',
@@ -906,7 +1085,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     allProducts: 'All Products',
     latestUploads: 'Latest Uploads',
     ownProducts: 'Own Products',
-    affiliateProducts: 'Affiliate Products',
+    affiliateProducts: 'Trusted Products',
     discountProducts: 'Discount Products',
     newCollections: 'New Collections',
     featuredCollections: 'Featured Collections',
@@ -944,7 +1123,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     allProducts: 'সকল পণ্য',
     latestUploads: 'সর্বশেষ আপলোড',
     ownProducts: 'নিজস্ব পণ্য',
-    affiliateProducts: 'অ্যাফিলিয়েট পণ্য',
+    affiliateProducts: 'বিশ্বস্ত পণ্য',
     discountProducts: 'ডিসকাউন্ট পণ্য',
     newCollections: 'নতুন সংগ্রহ',
     featuredCollections: 'বিশেষ সংগ্রহ',
@@ -1020,7 +1199,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     allProducts: 'Todos los Productos',
     latestUploads: 'Últimos Productos',
     ownProducts: 'Productos Propios',
-    affiliateProducts: 'Productos Afiliados',
+    affiliateProducts: 'Productos de Confianza',
     discountProducts: 'Productos con Descuento',
     newCollections: 'Nuevas Colecciones',
     featuredCollections: 'Colecciones Destacadas',

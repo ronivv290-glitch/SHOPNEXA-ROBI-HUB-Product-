@@ -15,6 +15,8 @@ import {
 import type {
   Category,
   Product,
+  ProductBnTranslation,
+  SupportedTranslationLang,
   ProductColor,
   ProductSize,
   ProductVariation,
@@ -287,6 +289,8 @@ export function initDatabase(): void {
       validity_value INTEGER NOT NULL DEFAULT 0,
       validity_unit TEXT NOT NULL DEFAULT 'none',
       expires_at TEXT DEFAULT NULL,
+      bn_translation_json TEXT DEFAULT '',
+      translations_json TEXT DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -614,6 +618,12 @@ export function initDatabase(): void {
   if (!prodCols.some((c) => c.name === 'expires_at')) {
     db.exec(`ALTER TABLE products ADD COLUMN expires_at TEXT DEFAULT NULL`);
   }
+  if (!prodCols.some((c) => c.name === 'bn_translation_json')) {
+    db.exec(`ALTER TABLE products ADD COLUMN bn_translation_json TEXT DEFAULT ''`);
+  }
+  if (!prodCols.some((c) => c.name === 'translations_json')) {
+    db.exec(`ALTER TABLE products ADD COLUMN translations_json TEXT DEFAULT ''`);
+  }
 
   // Safely migrate legacy products table where product_code had inline UNIQUE constraint so blank product_code works
   const prodSchemaRow = db
@@ -812,8 +822,10 @@ export function recalculateProductMetrics(
     size_id: number | null;
   }>;
 
-  const availableColors = colors.filter((c) => c.is_available === 1 && c.stock > 0);
-  const availableSizes = sizes.filter((s) => s.is_available === 1 && s.stock > 0);
+  const hasExplicitColorStock = colors.some((c) => c.stock > 0);
+  const hasExplicitSizeStock = sizes.some((s) => s.stock > 0);
+  const availableColors = colors.filter((c) => c.is_available === 1 && (!hasExplicitColorStock || c.stock > 0));
+  const availableSizes = sizes.filter((s) => s.is_available === 1 && (!hasExplicitSizeStock || s.stock > 0));
 
   const colorMap = new Map(colors.map((c) => [c.id, c]));
   const sizeMap = new Map(sizes.map((s) => [s.id, s]));
@@ -822,8 +834,10 @@ export function recalculateProductMetrics(
   let computedStock = 0;
 
   if (variations.length > 0) {
+    const hasExplicitVarStock = variations.some((v) => v.stock > 0);
     const validVars = variations.filter((v) => {
-      if (v.is_available !== 1 || v.stock <= 0) return false;
+      if (v.is_available !== 1) return false;
+      if (hasExplicitVarStock && v.stock <= 0) return false;
       if (v.color_id && (!colorMap.get(v.color_id) || colorMap.get(v.color_id)!.is_available !== 1)) return false;
       if (v.size_id && (!sizeMap.get(v.size_id) || sizeMap.get(v.size_id)!.is_available !== 1)) return false;
       return true;
@@ -1040,8 +1054,8 @@ export function verifyProductUpload(
         ? 'ড্রাফট হিসেবে সংরক্ষিত (পাবলিক পেজে লুকানো)'
         : product.product_type === 'affiliate'
         ? affiliateUrlValid
-          ? 'AliExpress অ্যাফিলিয়েট পণ্য হিসেবে মূল পেজে প্রকাশিত (Buy Now সরাসরি AliExpress-এ পাঠাবে)'
-          : 'অ্যাফিলিয়েট লিংক অনুপস্থিত বা অকার্যকর!'
+          ? 'বিশ্বস্ত পার্টনার পণ্য হিসেবে মূল পেজে প্রকাশিত (Buy Now সরাসরি পার্টনার স্টোরে পাঠাবে)'
+          : 'বিশ্বস্ত পার্টনার লিংক অনুপস্থিত বা অকার্যকর!'
         : onPublicSite
         ? 'SHOPNEXA ROBI HUB নিজস্ব পণ্য হিসেবে মূল পেজে প্রকাশিত (সরাসরি চেকআউট সক্রিয়)'
         : 'মূল ওয়েবসাইটের তালিকায় পাওয়া যায়নি',
@@ -1261,6 +1275,25 @@ function mapProductRow(
     is_available: v.is_available === 1,
   }));
 
+  const rawOriginal = Number(row.original_price) || 0;
+  const rawSelling = Number(row.selling_price) || 0;
+  const rawSale = Number(row.sale_price) || 0;
+  const activePrice = rawSale > 0 ? rawSale : rawSelling;
+  const comparePrice =
+    rawOriginal > activePrice && activePrice > 0
+      ? rawOriginal
+      : rawSale > 0 && rawSelling > activePrice && activePrice > 0
+      ? rawSelling
+      : 0;
+  const computedDiscountAmount =
+    comparePrice > activePrice && activePrice > 0
+      ? Math.max(0, Number((comparePrice - activePrice).toFixed(2)))
+      : 0;
+  const computedDiscountPercentage =
+    computedDiscountAmount > 0 && comparePrice > 0
+      ? Number(((computedDiscountAmount / comparePrice) * 100).toFixed(2))
+      : 0;
+
   return {
     id: row.id,
     product_code: row.product_code,
@@ -1286,11 +1319,11 @@ function mapProductRow(
     is_special_offer: row.is_special_offer === 1,
     is_recommended: row.is_recommended === 1,
     collection_tag: row.collection_tag,
-    original_price: row.original_price,
-    selling_price: row.selling_price,
-    discount_amount: row.discount_amount,
-    discount_percentage: row.discount_percentage,
-    sale_price: row.sale_price,
+    original_price: comparePrice > 0 ? comparePrice : rawOriginal,
+    selling_price: rawSelling,
+    discount_amount: computedDiscountAmount,
+    discount_percentage: computedDiscountPercentage,
+    sale_price: rawSale,
     currency: row.currency,
     wholesale_price: row.wholesale_price,
     shipping_cost: row.shipping_cost,
@@ -1326,6 +1359,19 @@ function mapProductRow(
     colors,
     sizes,
     variations,
+    bn_translation: (() => {
+      const bn = safeParseJson<ProductBnTranslation | null>(row.bn_translation_json, null);
+      const map = safeParseJson<Partial<Record<SupportedTranslationLang, ProductBnTranslation>>>(row.translations_json, {});
+      return bn || map.bn || null;
+    })(),
+    translations: (() => {
+      const bn = safeParseJson<ProductBnTranslation | null>(row.bn_translation_json, null);
+      const map = safeParseJson<Partial<Record<SupportedTranslationLang, ProductBnTranslation>>>(row.translations_json, {});
+      if (bn && !map.bn) {
+        map.bn = bn;
+      }
+      return map;
+    })(),
   };
 }
 
@@ -1390,6 +1436,44 @@ export function getProductById(id: number): Product | null {
     )
     .get(id) as any;
   return row ? hydrateProduct(row) : null;
+}
+
+export function saveProductBnTranslation(productId: number, translation: ProductBnTranslation | null): void {
+  saveProductTranslation(productId, 'bn', translation);
+}
+
+export function saveProductTranslation(
+  productId: number,
+  lang: SupportedTranslationLang,
+  translation: ProductBnTranslation | null
+): void {
+  const row = db
+    .prepare(`SELECT translations_json, bn_translation_json FROM products WHERE id = ?`)
+    .get(productId) as { translations_json?: string; bn_translation_json?: string } | undefined;
+  const existingMap = safeParseJson<Partial<Record<SupportedTranslationLang, ProductBnTranslation>>>(
+    row?.translations_json,
+    {}
+  );
+  if (!existingMap.bn && row?.bn_translation_json) {
+    const legacyBn = safeParseJson<ProductBnTranslation | null>(row.bn_translation_json, null);
+    if (legacyBn) existingMap.bn = legacyBn;
+  }
+  if (translation) {
+    existingMap[lang] = translation;
+  } else {
+    delete existingMap[lang];
+  }
+  const mapJson = JSON.stringify(existingMap);
+  if (lang === 'bn') {
+    const bnJson = translation ? JSON.stringify(translation) : '';
+    db.prepare(`UPDATE products SET bn_translation_json = ?, translations_json = ? WHERE id = ?`).run(
+      bnJson,
+      mapJson,
+      productId
+    );
+  } else {
+    db.prepare(`UPDATE products SET translations_json = ? WHERE id = ?`).run(mapJson, productId);
+  }
 }
 
 export function hydrateOrder(row: any): Order {

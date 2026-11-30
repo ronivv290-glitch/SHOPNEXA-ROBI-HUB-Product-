@@ -301,8 +301,18 @@ export function AppDownloadSection() {
                   }}
                   className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold"
                 >
-                  {tr(language, 'Install Now', 'এখনই ইনস্টল করুন')}
+                  {tr(language, 'Install Now', 'এখনই ফোনের স্ক্রিনে ইনস্টল করুন')}
                 </button>
+              )}
+              {!isInstallable && !isInstalled && typeof window !== 'undefined' && (
+                <a
+                  href={`${window.location.origin}/?install=1`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold"
+                >
+                  {tr(language, 'Open Direct Install Link', 'ডাউনলোড লিংক খুলুন (হোম স্ক্রিন)')}
+                </a>
               )}
               <button
                 type="button"

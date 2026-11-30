@@ -4,6 +4,7 @@ import { useStore } from '../context/StoreContext.tsx';
 import { t, tr, translateCategory } from '../i18n.ts';
 import { ProductCard } from './ProductCard.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
+import { calculateExactDiscount } from '../utils/pricing.ts';
 
 interface ShopCatalogViewProps {
   initialFilter?: string;
@@ -46,12 +47,16 @@ export function ShopCatalogView({
     const list = products.filter((p) => {
       if (filter === 'own' && p.product_type !== 'own') return false;
       if (filter === 'affiliate' && p.product_type !== 'affiliate') return false;
-      if (filter === 'discount' && p.discount_percentage <= 0 && !p.is_special_offer) return false;
+      if (filter === 'discount') {
+        const disc = calculateExactDiscount(p.original_price, p.selling_price, p.sale_price);
+        if (!disc.hasDiscount && !p.is_special_offer) return false;
+      }
       if (filter === 'new' && !p.is_new_arrival) return false;
       if (filter === 'featured' && !p.is_featured) return false;
       if (categoryId !== 'all' && p.category_id !== categoryId) return false;
       if (q) {
-        const hay = `${p.name} ${p.brand} ${p.sku} ${p.product_code} ${p.category_name || ''} ${p.short_description}`.toLowerCase();
+        const loc = p.translations?.[language] || (language === 'bn' ? p.bn_translation : null);
+        const hay = `${p.name} ${loc?.name || ''} ${p.bn_translation?.name || ''} ${p.brand} ${p.sku} ${p.product_code} ${p.category_name || ''} ${p.subcategory || ''} ${loc?.subcategory || ''} ${p.collection_tag || ''} ${loc?.collection_tag || ''} ${p.short_description} ${loc?.short_description || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -62,7 +67,11 @@ export function ShopCatalogView({
       const priceB = toBaseUsd(b.sale_price > 0 ? b.sale_price : b.selling_price, b.currency || 'USD');
       if (sortBy === 'price-asc') return priceA - priceB;
       if (sortBy === 'price-desc') return priceB - priceA;
-      if (sortBy === 'discount') return b.discount_percentage - a.discount_percentage;
+      if (sortBy === 'discount') {
+        const discA = calculateExactDiscount(a.original_price, a.selling_price, a.sale_price).discountPercent;
+        const discB = calculateExactDiscount(b.original_price, b.selling_price, b.sale_price).discountPercent;
+        return discB - discA;
+      }
       return b.id - a.id;
     });
   }, [products, filter, categoryId, search, sortBy, toBaseUsd]);
