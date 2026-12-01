@@ -548,7 +548,7 @@ app.get('/api/store/bootstrap', (req, res) => {
     res,
     storeBootstrapCache,
     'application/json; charset=utf-8',
-    'public, max-age=10, stale-while-revalidate=60'
+    'no-cache, must-revalidate'
   );
 });
 
@@ -574,7 +574,7 @@ app.get('/api/products/:id', (req, res) => {
     res,
     cached,
     'application/json; charset=utf-8',
-    'public, max-age=10, stale-while-revalidate=60'
+    'no-cache, must-revalidate'
   );
 });
 
@@ -610,13 +610,12 @@ async function translateAndPersistProductBn(pid: number): Promise<ProductBnTrans
 
 async function ensureProductUploadPrimaryTranslations(pid: number): Promise<void> {
   try {
+    // Guarantee bn & en finish before upload returns, then run es within remaining budget
+    await translateAndPersistProductLang(pid, 'bn');
+    await translateAndPersistProductLang(pid, 'en');
     await Promise.race([
-      (async () => {
-        await translateAndPersistProductLang(pid, 'bn');
-        await translateAndPersistProductLang(pid, 'en');
-        await translateAndPersistProductLang(pid, 'es');
-      })(),
-      new Promise<void>((resolve) => setTimeout(resolve, 22000)),
+      translateAndPersistProductLang(pid, 'es'),
+      new Promise<void>((resolve) => setTimeout(resolve, 10000)),
     ]);
   } catch {
     // Non-blocking fallback

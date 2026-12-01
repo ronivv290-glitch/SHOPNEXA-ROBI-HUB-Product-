@@ -252,33 +252,41 @@ export async function restoreCloudBeforeDbOpen(dbPath: string, uploadsDir: strin
       }
     }
 
-    // Restore any missing uploaded media files in small batches
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-    const listRes = await activePool.query<{ filename: string }>(
-      `SELECT filename FROM shopnexa_media ORDER BY updated_at ASC`
-    );
-    let restoredFiles = 0;
-    for (const row of listRes.rows) {
-      const safeName = path.basename(row.filename);
-      if (!safeName || safeName === '.' || safeName === '..') continue;
-      const destPath = path.join(uploadsDir, safeName);
-      if (fs.existsSync(destPath) && fs.statSync(destPath).size > 0) continue;
-      const mediaRes = await activePool.query<{ data: Buffer }>(
-        `SELECT data FROM shopnexa_media WHERE filename = $1`,
-        [safeName]
-      );
-      const buf = mediaRes.rows[0]?.data;
-      if (buf && buf.length > 0) {
-        fs.writeFileSync(destPath, buf);
-        restoredFiles += 1;
+    // Restore missing uploaded media files in the background after startup so PORT binds immediately
+    // (/uploads/:filename already falls back to fetchCloudMedia on demand if requested earlier)
+    void (async () => {
+      try {
+        if (!fs.existsSync(uploadsDir)) {
+          fs.mkdirSync(uploadsDir, { recursive: true });
+        }
+        const listRes = await activePool.query<{ filename: string }>(
+          `SELECT filename FROM shopnexa_media ORDER BY updated_at ASC`
+        );
+        let restoredFiles = 0;
+        for (const row of listRes.rows) {
+          const safeName = path.basename(row.filename);
+          if (!safeName || safeName === '.' || safeName === '..') continue;
+          const destPath = path.join(uploadsDir, safeName);
+          if (fs.existsSync(destPath) && fs.statSync(destPath).size > 0) continue;
+          const mediaRes = await activePool.query<{ data: Buffer }>(
+            `SELECT data FROM shopnexa_media WHERE filename = $1`,
+            [safeName]
+          );
+          const buf = mediaRes.rows[0]?.data;
+          if (buf && buf.length > 0) {
+            fs.writeFileSync(destPath, buf);
+            restoredFiles += 1;
+          }
+        }
+        cloudState.restoredMediaCount = restoredFiles;
+        if (restoredFiles > 0) {
+          console.log(`[CloudSync] Restored ${restoredFiles} media file(s) from ${cloudState.provider}`);
+        }
+      } catch (mediaErr) {
+        const msg = mediaErr instanceof Error ? mediaErr.message : String(mediaErr);
+        console.error('[CloudSync] Background media restore warning:', msg);
       }
-    }
-    cloudState.restoredMediaCount = restoredFiles;
-    if (restoredFiles > 0) {
-      console.log(`[CloudSync] Restored ${restoredFiles} media file(s) from ${cloudState.provider}`);
-    }
+    })();
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     cloudState.connected = false;

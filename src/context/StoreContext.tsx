@@ -82,6 +82,7 @@ interface StoreContextValue {
   isBuyerAppMode: boolean;
 
   refreshStore: (bypassCache?: boolean) => Promise<void>;
+  upsertProductInStore: (product: Product) => void;
   mergeProductBnTranslations: (map: Record<number, ProductBnTranslation>) => void;
   mergeProductTranslations: (lang: LanguageCode, map: Record<number, ProductBnTranslation>) => void;
   toast: { message: string; type: 'success' | 'error' | 'info' } | null;
@@ -317,7 +318,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
 
     try {
-      const bootRes = await fetch('/api/store/bootstrap', reqInit);
+      const bootUrl = bypassCache ? `/api/store/bootstrap?_=${Date.now()}` : '/api/store/bootstrap';
+      const bootRes = await fetch(bootUrl, reqInit);
       if (bootRes.ok) {
         const data = await bootRes.json();
         setSettings(data.settings);
@@ -716,11 +718,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [mergeProductTranslations]
   );
 
+  const upsertProductInStore = useCallback((saved: Product) => {
+    if (!saved || typeof saved.id !== 'number') return;
+    setProducts((prev) => {
+      if (saved.status === 'draft') {
+        return prev.filter((p) => p.id !== saved.id);
+      }
+      const exists = prev.some((p) => p.id === saved.id);
+      if (exists) {
+        return prev.map((p) => (p.id === saved.id ? saved : p));
+      }
+      return [saved, ...prev];
+    });
+  }, []);
+
   const translateRetryCooldownRef = useRef<Map<string, number>>(new Map());
+  const lastLanguageRef = useRef<LanguageCode>(language);
   const productsRef = useRef<Product[]>(products);
   productsRef.current = products;
 
   useEffect(() => {
+    if (lastLanguageRef.current !== language) {
+      translateRetryCooldownRef.current.clear();
+      lastLanguageRef.current = language;
+    }
     const currentProducts = productsRef.current;
     if (currentProducts.length === 0) return;
 
@@ -728,7 +749,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const missingIds = currentProducts
       .filter((p) => {
         if (!needsProductLangFetch(p, language)) return false;
-        const lastTry = translateRetryCooldownRef.current.get(`${p.id}:${language}`) || 0;
+        const lastTry = translateRetryCooldownRef.current.get(`${p.id}:${language}:${p.updated_at || ''}`) || 0;
         return now - lastTry > 15_000;
       })
       .map((p) => p.id);
@@ -742,7 +763,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) break;
         const chunkIds = missingIds.slice(i, i + CHUNK_SIZE);
         for (const id of chunkIds) {
-          translateRetryCooldownRef.current.set(`${id}:${language}`, Date.now());
+          const matched = currentProducts.find((x) => x.id === id);
+          translateRetryCooldownRef.current.set(`${id}:${language}:${matched?.updated_at || ''}`, Date.now());
         }
         try {
           const res = await fetch('/api/products/translate-batch', {
@@ -810,6 +832,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       canShowCustomerDownload,
       isBuyerAppMode,
       refreshStore,
+      upsertProductInStore,
       mergeProductBnTranslations,
       mergeProductTranslations,
       toast,
@@ -856,6 +879,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       canShowCustomerDownload,
       isBuyerAppMode,
       refreshStore,
+      upsertProductInStore,
       mergeProductBnTranslations,
       mergeProductTranslations,
       toast,

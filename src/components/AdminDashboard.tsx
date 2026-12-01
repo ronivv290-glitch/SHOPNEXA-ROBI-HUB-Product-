@@ -1881,7 +1881,7 @@ export function AdminDashboard() {
                   ) : (
                     analytics.lowStockProducts.map((p: Product) => (
                       <div key={p.id} className="flex justify-between py-2 border-b border-zinc-800">
-                        <span className="font-medium text-zinc-200">{p.name}</span>
+                        <span className="font-medium text-zinc-200">{getLocalizedProductContent(p, language).name}</span>
                         <span className="font-mono text-red-400 font-semibold">
                           {p.total_stock} {tr(language, 'left', 'টি বাকি')}
                         </span>

@@ -362,10 +362,14 @@ async function translateShortItemsBatch(
     if (res.translatedOk) {
       const lines = res.text.split(/\r?\n/);
       const parsedMap = new Map<number, string>();
+      const normalizeDigits = (s: string) =>
+        s
+          .replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
+          .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
       for (const line of lines) {
-        const m = line.match(/^\[\s*#?\s*(\d+)\s*\]\s*(.*)$/);
+        const m = line.match(/^[\[\(【]?\s*#?\s*([0-9০-৯٠-٩]+)\s*[\]\)】:.]\s*(.*)$/);
         if (m) {
-          parsedMap.set(Number(m[1]), m[2].trim());
+          parsedMap.set(Number(normalizeDigits(m[1])), m[2].trim());
         }
       }
       if (parsedMap.size === idxs.length) {
@@ -587,61 +591,62 @@ async function translateProductViaFallbackProviders(
     product.shipping_info || '',
     product.return_policy || '',
   ];
+  const highlights = product.highlights || [];
+  const colorSource = (product.colors || []).map((c) => c.name || '');
+  const variationSource = (product.variations || []).map((v) => v.variant_name || v.model_name || '');
+  const specEntries = Object.entries(product.specs || {});
+  const specKeys = specEntries.map(([k]) => k);
+  const specVals = specEntries.map(([, v]) => String(v));
 
-  const shortRes = await translateShortItemsBatch(shortFields, targetLang, sourceHint);
+  const combinedShort = [
+    ...shortFields,
+    ...highlights,
+    ...colorSource,
+    ...variationSource,
+    ...specKeys,
+    ...specVals,
+  ];
+  const combinedRes = await translateShortItemsBatch(combinedShort, targetLang, sourceHint);
+
+  let offset = 0;
+  const takeSlice = (len: number) => {
+    const slice = combinedRes.values.slice(offset, offset + len);
+    offset += len;
+    return slice;
+  };
+  const shortVals = takeSlice(shortFields.length);
+  const highlightVals = takeSlice(highlights.length);
+  const colorVals = takeSlice(colorSource.length);
+  const variationVals = takeSlice(variationSource.length);
+  const specKeyVals = takeSlice(specKeys.length);
+  const specValVals = takeSlice(specVals.length);
+
   const shortDescRes = await translateTextResilient(product.short_description || '', targetLang, sourceHint);
   const fullDescRes = await translateTextResilient(product.full_description || '', targetLang, sourceHint);
-  const highlightsRes = await translateShortItemsBatch(product.highlights || [], targetLang, sourceHint);
-
-  const colorSource = (product.colors || []).map((c) => c.name || '');
-  const colorRes = await translateShortItemsBatch(colorSource, targetLang, sourceHint);
-
-  const variationSource = (product.variations || []).map((v) => v.variant_name || v.model_name || '');
-  const variationRes = await translateShortItemsBatch(variationSource, targetLang, sourceHint);
-
-  const specEntries = Object.entries(product.specs || {});
-  const specKeysRes = await translateShortItemsBatch(
-    specEntries.map(([k]) => k),
-    targetLang,
-    sourceHint
-  );
-  const specValsRes = await translateShortItemsBatch(
-    specEntries.map(([, v]) => String(v)),
-    targetLang,
-    sourceHint
-  );
 
   const specs: Record<string, string> = {};
   for (let i = 0; i < specEntries.length; i++) {
-    const tk = (specKeysRes.values[i] || specEntries[i][0]).trim();
-    const tv = (specValsRes.values[i] || String(specEntries[i][1])).trim();
+    const tk = (specKeyVals[i] || specEntries[i][0]).trim();
+    const tv = (specValVals[i] || String(specEntries[i][1])).trim();
     specs[tk] = tv;
   }
 
-  const allSucceeded =
-    shortRes.allOk &&
-    shortDescRes.translatedOk &&
-    fullDescRes.translatedOk &&
-    highlightsRes.allOk &&
-    colorRes.allOk &&
-    variationRes.allOk &&
-    specKeysRes.allOk &&
-    specValsRes.allOk;
+  const allSucceeded = combinedRes.allOk && shortDescRes.translatedOk && fullDescRes.translatedOk;
 
   return {
-    name: shortRes.values[0].trim() || product.name,
-    subcategory: shortRes.values[1].trim(),
-    collection_tag: shortRes.values[2].trim(),
+    name: shortVals[0]?.trim() || product.name,
+    subcategory: (shortVals[1] || '').trim(),
+    collection_tag: (shortVals[2] || '').trim(),
     short_description: shortDescRes.text.trim(),
     full_description: fullDescRes.text.trim(),
-    highlights: highlightsRes.values.map((h) => h.trim()).filter(Boolean),
-    tax_info: shortRes.values[3].trim(),
-    package_contents: shortRes.values[4].trim(),
-    included_accessories: shortRes.values[5].trim(),
-    shipping_info: shortRes.values[6].trim(),
-    return_policy: shortRes.values[7].trim(),
-    color_names: colorRes.values.map((n, idx) => n.trim() || colorSource[idx] || ''),
-    variation_names: variationRes.values.map((n, idx) => n.trim() || variationSource[idx] || ''),
+    highlights: highlightVals.map((h) => h.trim()).filter(Boolean),
+    tax_info: (shortVals[3] || '').trim(),
+    package_contents: (shortVals[4] || '').trim(),
+    included_accessories: (shortVals[5] || '').trim(),
+    shipping_info: (shortVals[6] || '').trim(),
+    return_policy: (shortVals[7] || '').trim(),
+    color_names: colorVals.map((n, idx) => n.trim() || colorSource[idx] || ''),
+    variation_names: variationVals.map((n, idx) => n.trim() || variationSource[idx] || ''),
     specs,
     source_hash: allSucceeded ? computeProductTranslationHash(product) : 'retry_pending',
     updated_at: new Date().toISOString(),

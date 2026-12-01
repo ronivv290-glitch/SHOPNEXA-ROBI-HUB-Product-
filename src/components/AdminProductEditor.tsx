@@ -198,7 +198,7 @@ export function AdminProductEditor({
   onClose,
   onSaved,
 }: AdminProductEditorProps) {
-  const { language, adminToken, showToast, exchangeRates, navigate } = useStore();
+  const { language, adminToken, showToast, exchangeRates, navigate, upsertProductInStore } = useStore();
   const scrollContainerRef = useRef<HTMLFormElement | null>(null);
   const requestIdRef = useRef<string>(createRequestId());
   const seed = initialProduct || cloneSource;
@@ -1528,6 +1528,10 @@ export function AdminProductEditor({
       setSavedProductId(resolvedProductId > 0 ? resolvedProductId : null);
       setSavedExpiresAt(typeof data.expires_at === 'string' && data.expires_at ? data.expires_at : null);
       setResetValidity(false);
+
+      if (resolvedProductId > 0 && typeof data.name === 'string') {
+        upsertProductInStore(data as Product);
+      }
 
       try {
         await onSaved();

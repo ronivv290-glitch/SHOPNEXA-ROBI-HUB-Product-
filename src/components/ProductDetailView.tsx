@@ -1055,7 +1055,10 @@ export function ProductDetailView({ productId }: { productId: number }) {
               addDetailRow(
                 'Colors',
                 'রঙ',
-                product.colors.map((c) => translateColorName(c.name, language)).filter(Boolean).join(', ')
+                product.colors
+                  .map((c, idx) => localized?.color_names[idx] || translateColorName(c.name, language))
+                  .filter(Boolean)
+                  .join(', ')
               );
             }
             if (product.sizes.length > 0) {
@@ -1077,7 +1080,10 @@ export function ProductDetailView({ productId }: { productId: number }) {
               addDetailRow(
                 'Models / Variations',
                 'মডেল / ভ্যারিয়েশন',
-                product.variations.map((v) => v.variant_name || v.model_name).filter(Boolean).join(', ')
+                product.variations
+                  .map((v, idx) => localized?.variation_names[idx] || v.variant_name || v.model_name)
+                  .filter(Boolean)
+                  .join(', ')
               );
             }
             addDetailRow('Tax / VAT Info', 'ট্যাক্স / ভ্যাট', localized?.tax_info || product.tax_info);
