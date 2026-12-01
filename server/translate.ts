@@ -619,17 +619,32 @@ async function translateProductViaFallbackProviders(
   };
 }
 
+function areAllProductFieldsInLang(product: Product, targetLang: SupportedTranslationLang): boolean {
+  const stringsToCheck: string[] = [
+    product.name || '',
+    product.subcategory || '',
+    product.collection_tag || '',
+    product.short_description || '',
+    product.full_description || '',
+    product.tax_info || '',
+    product.package_contents || '',
+    product.included_accessories || '',
+    product.shipping_info || '',
+    product.return_policy || '',
+    ...(product.highlights || []),
+    ...(product.colors || []).map((c) => c.name || ''),
+    ...(product.variations || []).map((v) => v.variant_name || v.model_name || ''),
+    ...Object.entries(product.specs || {}).flatMap(([k, v]) => [k, String(v)]),
+  ];
+  return stringsToCheck.every((s) => isTextAlreadyInLang(s, targetLang));
+}
+
 export async function translateProductFieldsToLang(
   product: Product,
   targetLang: SupportedTranslationLang
 ): Promise<ProductBnTranslation> {
   const sourceLang = detectProductSourceLang(product);
-  if (
-    targetLang === sourceLang &&
-    isTextAlreadyInLang(product.name || '', targetLang) &&
-    isTextAlreadyInLang(product.short_description || '', targetLang) &&
-    isTextAlreadyInLang(product.full_description || '', targetLang)
-  ) {
+  if (targetLang === sourceLang && areAllProductFieldsInLang(product, targetLang)) {
     return buildIdentityTranslation(product);
   }
   const geminiResult = await translateProductViaGemini(product, targetLang);
@@ -665,6 +680,24 @@ export function needsLangTranslationRefresh(product: Product, targetLang: Suppor
       (!current.full_description || !isTextAlreadyInLang(current.full_description, targetLang))
     ) {
       return true;
+    }
+    const colors = product.colors || [];
+    const trColors = current.color_names || [];
+    for (let i = 0; i < colors.length; i++) {
+      const src = colors[i]?.name || '';
+      const dst = trColors[i] || '';
+      if (src && !isTextAlreadyInLang(src, targetLang) && (!dst || !isTextAlreadyInLang(dst, targetLang))) {
+        return true;
+      }
+    }
+    const vars = product.variations || [];
+    const trVars = current.variation_names || [];
+    for (let i = 0; i < vars.length; i++) {
+      const src = vars[i]?.variant_name || vars[i]?.model_name || '';
+      const dst = trVars[i] || '';
+      if (src && !isTextAlreadyInLang(src, targetLang) && (!dst || !isTextAlreadyInLang(dst, targetLang))) {
+        return true;
+      }
     }
   }
   return false;
