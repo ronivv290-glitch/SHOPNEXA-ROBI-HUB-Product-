@@ -1,7 +1,9 @@
 import 'dotenv/config';
 import Database from 'better-sqlite3';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { setPersistedFallbackSecret } from './security.ts';
 import {
   restoreCloudBeforeDbOpen,
   syncDatabaseToCloudNow,
@@ -604,6 +606,9 @@ export function initDatabase(): void {
   if (!cols.some((c) => c.name === 'login_verification_mode')) {
     db.exec(`ALTER TABLE admin_config ADD COLUMN login_verification_mode TEXT NOT NULL DEFAULT 'brevo_otp'`);
   }
+  if (!cols.some((c) => c.name === 'session_secret')) {
+    db.exec(`ALTER TABLE admin_config ADD COLUMN session_secret TEXT NOT NULL DEFAULT ''`);
+  }
 
   const prodCols = db.prepare(`PRAGMA table_info(products)`).all() as Array<{ name: string }>;
   if (!prodCols.some((c) => c.name === 'request_id')) {
@@ -798,6 +803,17 @@ export function initDatabase(): void {
   db.prepare(
     `UPDATE admin_config SET admin_email_hash = ?, gmail_v2_migrated = 1 WHERE id = 1 AND (admin_email_hash IS NULL OR admin_email_hash = '' OR gmail_v2_migrated = 0)`
   ).run(DEFAULT_ADMIN_EMAIL_HASH);
+
+  const secretRow = db
+    .prepare(`SELECT session_secret FROM admin_config WHERE id = 1`)
+    .get() as { session_secret?: string } | undefined;
+  let persistedSecret = typeof secretRow?.session_secret === 'string' ? secretRow.session_secret.trim() : '';
+  if (persistedSecret.length < 32) {
+    persistedSecret = crypto.randomBytes(32).toString('hex');
+    db.prepare(`UPDATE admin_config SET session_secret = ? WHERE id = 1`).run(persistedSecret);
+    scheduleCloudSync(db, DB_PATH);
+  }
+  setPersistedFallbackSecret(persistedSecret);
 
   seedInitialData();
 }

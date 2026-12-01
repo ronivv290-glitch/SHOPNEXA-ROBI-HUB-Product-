@@ -87,6 +87,79 @@ type AdminTab =
   | 'social'
   | 'settings';
 
+const PENDING_ADMIN_FLOW_KEY = 'shopnexa_pending_admin_flow';
+
+interface PendingAdminLoginFlow {
+  loginStep: 2 | 3 | 4;
+  stepToken: string;
+  verifiedGmailForSession: string;
+  step4Info: {
+    verificationType?: 'gmail_otp' | 'secret_code';
+    emailConfigured: boolean;
+    emailSent: boolean;
+    emailProvider: string;
+    deliveryError?: string;
+    hasRecoveryCodes: boolean;
+    unusedRecoveryCodesCount: number;
+    hasEnvRecoveryKey: boolean;
+  } | null;
+  recoveryMode: boolean;
+  expiresAt: number;
+}
+
+function clearPendingAdminFlow(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(PENDING_ADMIN_FLOW_KEY);
+    window.localStorage.removeItem(PENDING_ADMIN_FLOW_KEY);
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function loadPendingAdminFlow(): PendingAdminLoginFlow | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw =
+      window.sessionStorage.getItem(PENDING_ADMIN_FLOW_KEY) ||
+      window.localStorage.getItem(PENDING_ADMIN_FLOW_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingAdminLoginFlow>;
+    if (
+      (parsed.loginStep !== 2 && parsed.loginStep !== 3 && parsed.loginStep !== 4) ||
+      typeof parsed.stepToken !== 'string' ||
+      !parsed.stepToken.trim() ||
+      typeof parsed.expiresAt !== 'number' ||
+      parsed.expiresAt <= Date.now()
+    ) {
+      clearPendingAdminFlow();
+      return null;
+    }
+    return {
+      loginStep: parsed.loginStep,
+      stepToken: parsed.stepToken,
+      verifiedGmailForSession: typeof parsed.verifiedGmailForSession === 'string' ? parsed.verifiedGmailForSession : '',
+      step4Info: parsed.step4Info ?? null,
+      recoveryMode: Boolean(parsed.recoveryMode),
+      expiresAt: parsed.expiresAt,
+    };
+  } catch {
+    clearPendingAdminFlow();
+    return null;
+  }
+}
+
+function savePendingAdminFlow(flow: PendingAdminLoginFlow): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const serialized = JSON.stringify(flow);
+    window.sessionStorage.setItem(PENDING_ADMIN_FLOW_KEY, serialized);
+    window.localStorage.setItem(PENDING_ADMIN_FLOW_KEY, serialized);
+  } catch {
+    // ignore storage failures
+  }
+}
+
 export function AdminDashboard() {
   const {
     adminToken,
@@ -113,15 +186,27 @@ export function AdminDashboard() {
     emailProvider?: string;
     hasRecoveryCodes?: boolean;
   } | null>(null);
+  const initialPendingFlowRef = useRef<PendingAdminLoginFlow | null | undefined>(undefined);
+  if (initialPendingFlowRef.current === undefined) {
+    initialPendingFlowRef.current = loadPendingAdminFlow();
+  }
+  const initialPendingFlow = initialPendingFlowRef.current;
+
   const [adminUsername, setAdminUsername] = useState('');
   const [passcode, setPasscode] = useState('');
   const [gmailInput, setGmailInput] = useState('');
-  const [verifiedGmailForSession, setVerifiedGmailForSession] = useState('');
+  const [verifiedGmailForSession, setVerifiedGmailForSession] = useState(
+    () => initialPendingFlow?.verifiedGmailForSession || ''
+  );
   const [otpInput, setOtpInput] = useState('');
   const [secretCodeInput, setSecretCodeInput] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [stepToken, setStepToken] = useState('');
-  const [loginStep, setLoginStep] = useState<1 | 2 | 3 | 4>(1);
+  const [stepToken, setStepToken] = useState(() => initialPendingFlow?.stepToken || '');
+  const [stepExpiresAt, setStepExpiresAt] = useState<number>(() => initialPendingFlow?.expiresAt || 0);
+  const [stepRemainingSec, setStepRemainingSec] = useState<number>(() =>
+    initialPendingFlow?.expiresAt ? Math.max(0, Math.floor((initialPendingFlow.expiresAt - Date.now()) / 1000)) : 0
+  );
+  const [loginStep, setLoginStep] = useState<1 | 2 | 3 | 4>(() => initialPendingFlow?.loginStep || 1);
   const [stepError, setStepError] = useState('');
   const [step4Info, setStep4Info] = useState<{
     verificationType?: 'gmail_otp' | 'secret_code';
@@ -132,8 +217,8 @@ export function AdminDashboard() {
     hasRecoveryCodes: boolean;
     unusedRecoveryCodesCount: number;
     hasEnvRecoveryKey: boolean;
-  } | null>(null);
-  const [recoveryMode, setRecoveryMode] = useState(false);
+  } | null>(() => initialPendingFlow?.step4Info ?? null);
+  const [recoveryMode, setRecoveryMode] = useState(() => Boolean(initialPendingFlow?.recoveryMode));
   const [recoveryCodeInput, setRecoveryCodeInput] = useState('');
   const [bootstrapConfirmPassword, setBootstrapConfirmPassword] = useState('');
   const [freshRecoveryCodes, setFreshRecoveryCodes] = useState<string[] | null>(null);
@@ -312,6 +397,35 @@ export function AdminDashboard() {
     return () => window.clearTimeout(timer);
   }, [resendCooldown]);
 
+  useEffect(() => {
+    if (adminToken || loginStep === 1 || !stepToken || stepExpiresAt <= Date.now()) {
+      clearPendingAdminFlow();
+      return;
+    }
+    savePendingAdminFlow({
+      loginStep,
+      stepToken,
+      verifiedGmailForSession,
+      step4Info,
+      recoveryMode,
+      expiresAt: stepExpiresAt,
+    });
+  }, [adminToken, loginStep, stepToken, verifiedGmailForSession, step4Info, recoveryMode, stepExpiresAt]);
+
+  useEffect(() => {
+    if (adminToken || loginStep === 1 || stepExpiresAt <= 0) {
+      setStepRemainingSec(0);
+      return;
+    }
+    const updateRemaining = () => {
+      const rem = Math.max(0, Math.floor((stepExpiresAt - Date.now()) / 1000));
+      setStepRemainingSec(rem);
+    };
+    updateRemaining();
+    const timer = window.setInterval(updateRemaining, 1000);
+    return () => window.clearInterval(timer);
+  }, [adminToken, loginStep, stepExpiresAt]);
+
   const loadAllAdminData = useCallback(async () => {
     if (!adminToken) return;
     const headers = { Authorization: `Bearer ${adminToken}` };
@@ -393,8 +507,11 @@ export function AdminDashboard() {
   }, [adminProducts]);
 
   const resetLoginFlow = (keepBlocked = false) => {
+    clearPendingAdminFlow();
     setLoginStep(1);
     setStepToken('');
+    setStepExpiresAt(0);
+    setStepRemainingSec(0);
     setPasscode('');
     setGmailInput('');
     setVerifiedGmailForSession('');
@@ -414,6 +531,7 @@ export function AdminDashboard() {
     username?: string;
     recoveryCodes?: string[];
   }) => {
+    clearPendingAdminFlow();
     setBlockedNotice('');
     setStepError('');
     if (Array.isArray(data.recoveryCodes) && data.recoveryCodes.length > 0) {
@@ -422,7 +540,7 @@ export function AdminDashboard() {
     if (data.username) setAdminDisplayName(data.username);
     setAdminSession(data.token);
     resetLoginFlow();
-    showToast(tr(language, 'Gmail Admin Verification Completed', 'জিমেইল ভেরিফিকেশন সফলভাবে সম্পন্ন হয়েছে'), 'success');
+    showToast(tr(language, 'Gmail Admin Verification Completed (5-hour session active)', 'জিমেইল ভেরিফিকেশন সফল হয়েছে (৫ ঘণ্টার লগইন চালু হয়েছে)'), 'success');
   };
 
   const handleAdminAuth = async (e: React.FormEvent) => {
@@ -455,6 +573,7 @@ export function AdminDashboard() {
         setBlockedNotice('');
         const res = await fetch('/api/admin/auth/step1-username', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username: adminUsername.trim() }),
         });
@@ -468,6 +587,7 @@ export function AdminDashboard() {
           return;
         }
         setStepToken(data.stepToken);
+        setStepExpiresAt(typeof data.stepExpiresAt === 'number' ? data.stepExpiresAt : Date.now() + 30 * 60 * 1000);
         setPasscode('');
         setLoginStep(2);
         return;
@@ -476,6 +596,7 @@ export function AdminDashboard() {
       if (loginStep === 2) {
         const res = await fetch('/api/admin/auth/step2-password', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ stepToken, password: passcode }),
         });
@@ -493,6 +614,7 @@ export function AdminDashboard() {
           return;
         }
         setStepToken(data.stepToken);
+        setStepExpiresAt(typeof data.stepExpiresAt === 'number' ? data.stepExpiresAt : Date.now() + 30 * 60 * 1000);
         setPasscode('');
         setGmailInput('');
         setLoginStep(3);
@@ -503,6 +625,7 @@ export function AdminDashboard() {
         const submittedGmail = gmailInput.trim();
         const res = await fetch('/api/admin/auth/step3-gmail', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ stepToken, gmail: submittedGmail }),
         });
@@ -525,6 +648,7 @@ export function AdminDashboard() {
           return;
         }
         setStepToken(data.stepToken);
+        setStepExpiresAt(typeof data.stepExpiresAt === 'number' ? data.stepExpiresAt : Date.now() + 30 * 60 * 1000);
         setVerifiedGmailForSession(submittedGmail);
         setGmailInput('');
         setOtpInput('');
@@ -627,12 +751,14 @@ export function AdminDashboard() {
     try {
       const res = await fetch('/api/admin/auth/step4-gmail-otp/resend', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stepToken, gmail: verifiedGmailForSession }),
       });
       const data = await res.json();
       if (data.stepToken) {
         setStepToken(data.stepToken);
+        setStepExpiresAt(typeof data.stepExpiresAt === 'number' ? data.stepExpiresAt : Date.now() + 30 * 60 * 1000);
       }
       if (!res.ok) {
         const msg =
@@ -648,7 +774,7 @@ export function AdminDashboard() {
       }
       setResendCooldown(30);
       setStep4Info((prev) => (prev ? { ...prev, emailSent: true, deliveryError: undefined } : prev));
-      showToast(tr(language, 'A new 6-digit code was sent to your Gmail', 'আপনার জিমেইলে নতুন ৬-ডিজিট কোড পাঠানো হয়েছে'), 'success');
+      showToast(tr(language, 'A new 6-digit code was sent to your Gmail (valid 30 min)', 'আপনার জিমেইলে নতুন ৬-ডিজিট কোড পাঠানো হয়েছে (৩০ মিনিট কার্যকর)'), 'success');
     } finally {
       setAuthBusy(false);
     }
@@ -1225,8 +1351,8 @@ export function AdminDashboard() {
                         {step4Info?.emailSent
                           ? tr(
                               language,
-                              'We sent a 6-digit verification code to your registered Gmail inbox. Valid for 10 minutes.',
-                              'আপনার নিবন্ধিত জিমেইল ইনবক্সে ৬-ডিজিটের একটি ভেরিফিকেশন কোড পাঠানো হয়েছে। কোডটি ১০ মিনিটের জন্য কার্যকর থাকবে।'
+                              'We sent a 6-digit verification code to your registered Gmail inbox. Valid for 30 minutes — this page stays saved while you switch to Gmail.',
+                              'আপনার নিবন্ধিত জিমেইল ইনবক্সে ৬-ডিজিটের একটি ভেরিফিকেশন কোড পাঠানো হয়েছে। কোডটি ৩০ মিনিট কার্যকর থাকবে — জিমেইল থেকে কোড কপি করে আনতে গেলেও এই ধাপ হারাবে না।'
                             )
                           : step4Info?.emailConfigured
                           ? tr(
@@ -1240,19 +1366,29 @@ export function AdminDashboard() {
                               'ব্রেভো এপিআই কী এখনো সেট করা হয়নি। নিচের বিকল্প রিকভারি কোড দিয়ে প্রবেশ করে সেটিংস থেকে ব্রেভো এপিআই কী সেট করুন।'
                             )}
                       </p>
+                      {stepRemainingSec > 0 && (
+                        <p className="text-[11px] font-mono text-[#E4C76B]">
+                          {tr(
+                            language,
+                            `Code valid for ${Math.floor(stepRemainingSec / 60)}m ${String(stepRemainingSec % 60).padStart(2, '0')}s • 5-hour session after login`,
+                            `সময় বাকি: ${Math.floor(stepRemainingSec / 60)} মি. ${String(stepRemainingSec % 60).padStart(2, '0')} সে. • লগইনের পর ৫ ঘণ্টা চালু থাকবে`
+                          )}
+                        </p>
+                      )}
                     </div>
 
                     <form onSubmit={handleStep4OtpVerify} className="space-y-3 text-left">
                       <input
                         type="text"
                         inputMode="numeric"
+                        autoComplete="one-time-code"
                         pattern="[0-9]{6}"
                         maxLength={6}
                         required
                         autoFocus
                         value={otpInput}
-                        onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        placeholder={tr(language, 'Enter 6-digit Gmail OTP', '৬-ডিজিট কোড লিখুন (যেমন: ১২৩৪৫৬)')}
+                        onChange={(e) => setOtpInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                        placeholder={tr(language, 'Enter the 6-digit code sent to Gmail', 'জিমেইলে আসা ৬-ডিজিট কোডটি লিখুন')}
                         className="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-center text-lg font-mono tracking-[0.35em] text-[#E4C76B] placeholder:text-zinc-500 placeholder:text-xs placeholder:tracking-normal focus:border-[#C9A227] focus:outline-none"
                       />
                       <button

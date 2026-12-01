@@ -260,7 +260,7 @@ export async function sendAdminVerificationEmail(params: {
 
   const textBody = params.isTest
     ? `Hello ${params.adminUsername},\n\nYour SHOPNEXA ROBI HUB Gmail verification service is working properly.\n\nTest Code: ${params.otpCode}`
-    : `Hello ${params.adminUsername},\n\nYour 6-digit Admin Login Gmail Verification Code is:\n\n${params.otpCode}\n\nThis code expires in 10 minutes. Do not share this code with anyone.\nIf you did not request this login, ignore this message and check your Admin Security Logs.`;
+    : `Hello ${params.adminUsername},\n\nYour 6-digit Admin Login Gmail Verification Code is:\n\n${params.otpCode}\n\nThis code expires in 30 minutes. Do not share this code with anyone.\nIf you did not request this login, ignore this message and check your Admin Security Logs.`;
 
   const escapeHtml = (s: string) =>
     s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
@@ -288,7 +288,7 @@ export async function sendAdminVerificationEmail(params: {
           </span>
         </div>
         <p style="color:#71717a;font-size:12px;line-height:1.5;margin:0;">
-          This verification code is valid for 10 minutes and can only be used once. Never share this code with anyone.
+          This verification code is valid for 30 minutes and can only be used once. Never share this code with anyone.
         </p>
       </div>
     </div>

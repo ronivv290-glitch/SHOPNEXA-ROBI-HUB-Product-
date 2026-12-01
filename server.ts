@@ -1232,9 +1232,9 @@ app.post('/api/admin/auth/step1-username', authLimiter, (req, res) => {
       role: 'admin_step_2',
       jti: crypto.randomBytes(12).toString('hex'),
     },
-    300
+    1800
   );
-  res.json({ stepToken, nextStep: 2 });
+  res.json({ stepToken, nextStep: 2, stepExpiresAt: Date.now() + 1800 * 1000 });
 });
 
 // Step 2: Validate Admin Password
@@ -1273,9 +1273,9 @@ app.post('/api/admin/auth/step2-password', authLimiter, (req, res) => {
       role: 'admin_step_3',
       jti: crypto.randomBytes(12).toString('hex'),
     },
-    300
+    1800
   );
-  res.json({ stepToken: nextToken, nextStep: 3 });
+  res.json({ stepToken: nextToken, nextStep: 3, stepExpiresAt: Date.now() + 1800 * 1000 });
 });
 
 // Step 3: Match Registered Gmail Address & Send 6-Digit Gmail Verification Code for Step 4
@@ -1356,11 +1356,12 @@ app.post('/api/admin/auth/step3-gmail', authLimiter, async (req, res) => {
         role: 'admin_step_4_secret',
         jti: crypto.randomBytes(12).toString('hex'),
       },
-      600
+      1800
     );
     res.json({
       stepToken: step4Token,
       nextStep: 4,
+      stepExpiresAt: Date.now() + 1800 * 1000,
       verificationType: 'secret_code',
       emailConfigured: sec.emailConfig.configured,
       emailSent: false,
@@ -1404,12 +1405,13 @@ app.post('/api/admin/auth/step3-gmail', authLimiter, async (req, res) => {
       resendCount: 0,
       lastSentAt: emailSent ? nowSec : 0,
     },
-    600
+    1800
   );
 
   res.json({
     stepToken: step4Token,
     nextStep: 4,
+    stepExpiresAt: Date.now() + 1800 * 1000,
     verificationType: 'gmail_otp',
     emailConfigured: sec.emailConfig.configured,
     emailSent,
@@ -1481,7 +1483,7 @@ app.post('/api/admin/auth/step4-gmail-otp/resend', authLimiter, async (req, res)
 
   const nowSec = Math.floor(Date.now() / 1000);
   const resendCount = Number(payload.resendCount || 0);
-  if (resendCount >= 3) {
+  if (resendCount >= 5) {
     res.status(429).json({ error: 'Maximum code resend limit reached for this session. Restart login to try again.' });
     return;
   }
@@ -1522,20 +1524,26 @@ app.post('/api/admin/auth/step4-gmail-otp/resend', authLimiter, async (req, res)
       resendCount: mailRes.sent ? resendCount + 1 : resendCount,
       lastSentAt: mailRes.sent ? nowSec : 0,
     },
-    600
+    1800
   );
 
   if (!mailRes.sent) {
     logServerError('/api/admin/auth/step4-gmail-otp/resend', mailRes.error || 'Resend failed');
     res.status(502).json({
       stepToken: nextToken,
+      stepExpiresAt: Date.now() + 1800 * 1000,
       emailSent: false,
       error: mailRes.error || 'Could not send Gmail verification code.',
     });
     return;
   }
 
-  res.json({ stepToken: nextToken, emailSent: true, emailProvider: mailRes.provider });
+  res.json({
+    stepToken: nextToken,
+    stepExpiresAt: Date.now() + 1800 * 1000,
+    emailSent: true,
+    emailProvider: mailRes.provider,
+  });
 });
 
 // Step 4D: Verify Custom Step-4 Secret Passcode

@@ -2,9 +2,17 @@ import crypto from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
+let persistedFallbackSecret = '';
+
+export function setPersistedFallbackSecret(secret: string): void {
+  const cleaned = typeof secret === 'string' ? secret.trim() : '';
+  if (cleaned.length >= 32) {
+    persistedFallbackSecret = cleaned;
+  }
+}
 
 function getSigningSecret(): string {
-  return process.env.SESSION_SECRET || EPHEMERAL_SECRET;
+  return process.env.SESSION_SECRET || persistedFallbackSecret || EPHEMERAL_SECRET;
 }
 
 export function hashPassword(password: string): string {
