@@ -111,12 +111,22 @@ export function CheckoutView() {
     }
   }, [authToken]);
 
+  const getCartItemUnitPrice = (item: (typeof cart)[number]) => {
+    const varPrice = item.selected_variation && item.selected_variation.price > 0 ? item.selected_variation.price : 0;
+    const sizePrice =
+      item.selected_size && item.selected_size.price_override && item.selected_size.price_override > 0
+        ? item.selected_size.price_override
+        : 0;
+    const colorPrice =
+      item.selected_color && item.selected_color.price_override && item.selected_color.price_override > 0
+        ? item.selected_color.price_override
+        : 0;
+    const basePrice = item.product.sale_price > 0 ? item.product.sale_price : item.product.selling_price;
+    return varPrice || sizePrice || colorPrice || basePrice;
+  };
+
   const subtotal = cart.reduce((sum, item) => {
-    const unit =
-      item.selected_variation?.price ??
-      item.selected_size?.price_override ??
-      item.selected_color?.price_override ??
-      (item.product.sale_price > 0 ? item.product.sale_price : item.product.selling_price);
+    const unit = getCartItemUnitPrice(item);
     return sum + toBaseUsd(unit * item.quantity, item.product.currency || 'USD');
   }, 0);
 
@@ -129,6 +139,7 @@ export function CheckoutView() {
         district: address.district,
         area: address.area,
         subtotal,
+        items: cart.map((i) => ({ product_id: i.product_id, quantity: i.quantity })),
       }),
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -136,7 +147,7 @@ export function CheckoutView() {
         if (data) setShippingQuote(data);
       })
       .catch(() => {});
-  }, [address.country, address.district, address.area, subtotal]);
+  }, [address.country, address.district, address.area, subtotal, cart]);
 
   const isBangladesh = address.country.toLowerCase() === 'bangladesh';
 
@@ -203,7 +214,7 @@ export function CheckoutView() {
             Authorization: `Bearer ${authToken}`,
           },
           body: JSON.stringify(address),
-        });
+        }).catch(() => {});
       }
 
       const res = await fetch('/api/orders', {
@@ -1005,17 +1016,13 @@ export function CheckoutView() {
 
             <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
               {cart.map((item) => {
-                const unitPrice =
-                  item.selected_variation?.price ??
-                  item.selected_size?.price_override ??
-                  item.selected_color?.price_override ??
-                  (item.product.sale_price > 0 ? item.product.sale_price : item.product.selling_price);
+                const unitPrice = getCartItemUnitPrice(item);
                 const localizedTitle = getLocalizedProductContent(item.product, language).name;
                 return (
                   <div key={item.id} className="flex gap-3 pb-3 border-b border-zinc-800 text-xs">
                     <div className="w-14 h-14 bg-white border border-zinc-700 shrink-0 overflow-hidden">
                       <SmartImage
-                        src={item.selected_color?.images?.[0] || item.product.images[0]}
+                        src={item.selected_variation?.image_url || item.selected_color?.images?.[0] || item.product.images[0]}
                         alt={localizedTitle}
                         className="w-full h-full object-cover"
                       />

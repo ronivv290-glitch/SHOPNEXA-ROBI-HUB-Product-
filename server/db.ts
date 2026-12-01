@@ -1027,12 +1027,15 @@ export function verifyProductUpload(
     detail: `${product.variations.length}টি কাস্টম ভ্যারিয়েশন · মোট ভ্যারিয়েন্ট: ${product.total_variations}`,
   });
 
-  const stockOk = Number.isFinite(product.total_stock) && product.total_stock >= 0;
+  const zeroActiveOwnStock = product.product_type === 'own' && product.status === 'active' && product.total_stock <= 0;
+  const stockOk = Number.isFinite(product.total_stock) && product.total_stock >= 0 && !zeroActiveOwnStock;
   checks.push({
     key: 'stock_saved',
     label: '৭. স্টক পরিমাণ সংরক্ষণ',
     passed: stockOk,
-    detail: `মোট স্টক: ${product.total_stock} পিস`,
+    detail: zeroActiveOwnStock
+      ? 'মোট স্টক ০ — নিজস্ব পণ্য অর্ডারের জন্য ১ বা তার বেশি স্টক দিন'
+      : `মোট স্টক: ${product.total_stock} পিস`,
   });
 
   const statusOk =

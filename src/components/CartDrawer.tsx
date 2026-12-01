@@ -25,12 +25,22 @@ export function CartDrawer() {
 
   if (!cartOpen) return null;
 
+  const getCartItemUnitPrice = (item: (typeof cart)[number]) => {
+    const varPrice = item.selected_variation && item.selected_variation.price > 0 ? item.selected_variation.price : 0;
+    const sizePrice =
+      item.selected_size && item.selected_size.price_override && item.selected_size.price_override > 0
+        ? item.selected_size.price_override
+        : 0;
+    const colorPrice =
+      item.selected_color && item.selected_color.price_override && item.selected_color.price_override > 0
+        ? item.selected_color.price_override
+        : 0;
+    const basePrice = item.product.sale_price > 0 ? item.product.sale_price : item.product.selling_price;
+    return varPrice || sizePrice || colorPrice || basePrice;
+  };
+
   const subtotal = cart.reduce((sum, item) => {
-    const unit =
-      item.selected_variation?.price ??
-      item.selected_size?.price_override ??
-      item.selected_color?.price_override ??
-      (item.product.sale_price > 0 ? item.product.sale_price : item.product.selling_price);
+    const unit = getCartItemUnitPrice(item);
     return sum + toBaseUsd(unit * item.quantity, item.product.currency || 'USD');
   }, 0);
 
@@ -101,11 +111,7 @@ export function CartDrawer() {
             </div>
           ) : (
             cart.map((item) => {
-              const unitPrice =
-                item.selected_variation?.price ??
-                item.selected_size?.price_override ??
-                item.selected_color?.price_override ??
-                (item.product.sale_price > 0 ? item.product.sale_price : item.product.selling_price);
+              const unitPrice = getCartItemUnitPrice(item);
               const img =
                 item.selected_variation?.image_url ||
                 item.selected_color?.images?.[0] ||

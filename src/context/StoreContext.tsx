@@ -215,6 +215,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>([]);
+  const cartRef = useRef<CartItem[]>([]);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistIds, setWishlistIds] = useState<number[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -521,6 +525,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     showToast(tr(language, 'Signed out of Admin Console', 'অ্যাডমিন কনসোল থেকে সাইন আউট হয়েছে'), 'info');
   }, [adminToken, language, showToast]);
 
+  const resolveSelectionMaxStock = useCallback(
+    (
+      product: Product,
+      selectedColor: Product['colors'][number] | null,
+      selectedSize: Product['sizes'][number] | null,
+      selectedVar: Product['variations'][number] | null
+    ): number => {
+      if (product.status === 'draft') return 0;
+      if (selectedVar && selectedVar.is_available === false) return 0;
+      if (selectedColor && selectedColor.is_available === false) return 0;
+      if (selectedSize && selectedSize.is_available === false) return 0;
+
+      const hasExplicitVarStock = product.variations.some((v) => v.stock > 0);
+      const hasExplicitColorStock = product.colors.some((c) => c.stock > 0);
+      const hasExplicitSizeStock = product.sizes.some((s) => s.stock > 0);
+
+      const stockLimits = [
+        selectedVar && hasExplicitVarStock ? selectedVar.stock : null,
+        selectedColor && hasExplicitColorStock ? selectedColor.stock : null,
+        selectedSize && hasExplicitSizeStock ? selectedSize.stock : null,
+      ].filter((val): val is number => val !== null);
+
+      return stockLimits.length > 0 ? Math.min(...stockLimits) : product.total_stock;
+    },
+    []
+  );
+
   const addToCart = useCallback(
     (
       product: Product,
@@ -542,75 +573,63 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const selectedSize = sizeId ? product.sizes.find((s) => s.id === sizeId) || null : null;
       const selectedVar = variationId ? product.variations.find((v) => v.id === variationId) || null : null;
 
-      const hasExplicitVarStock = product.variations.some((v) => v.stock > 0);
-      const hasExplicitColorStock = product.colors.some((c) => c.stock > 0);
-      const hasExplicitSizeStock = product.sizes.some((s) => s.stock > 0);
-
-      const stockLimits = [
-        selectedVar && hasExplicitVarStock ? selectedVar.stock : null,
-        selectedColor && hasExplicitColorStock ? selectedColor.stock : null,
-        selectedSize && hasExplicitSizeStock ? selectedSize.stock : null,
-      ].filter((val): val is number => val !== null);
-
-      const maxStock = stockLimits.length > 0 ? Math.min(...stockLimits) : product.total_stock;
+      const maxStock = resolveSelectionMaxStock(product, selectedColor, selectedSize, selectedVar);
 
       if (maxStock <= 0) {
         showToast(tr(language, 'This variation is currently out of stock.', 'এই ভ্যারিয়েশনটি বর্তমানে স্টকে নেই।'), 'error');
         return { ok: false, error: tr(language, 'Out of stock', 'স্টক শেষ') };
       }
 
-      let updatedCart: CartItem[] = [];
-      let blocked = false;
+      const currentCart = cartRef.current;
+      const existingIdx = currentCart.findIndex(
+        (i) =>
+          i.product_id === product.id &&
+          i.color_id === colorId &&
+          i.size_id === sizeId &&
+          i.variation_id === variationId
+      );
 
-      setCart((prev) => {
-        const existingIdx = prev.findIndex(
-          (i) =>
-            i.product_id === product.id &&
-            i.color_id === colorId &&
-            i.size_id === sizeId &&
-            i.variation_id === variationId
-        );
-        if (existingIdx >= 0) {
-          const nextQty = prev[existingIdx].quantity + qty;
-          if (nextQty > maxStock) {
-            blocked = true;
-            return prev;
-          }
-          updatedCart = prev.map((item, idx) =>
-            idx === existingIdx ? { ...item, quantity: nextQty } : item
+      let updatedCart: CartItem[];
+      if (existingIdx >= 0) {
+        const nextQty = currentCart[existingIdx].quantity + qty;
+        if (nextQty > maxStock) {
+          showToast(
+            tr(language, `Only ${maxStock} units available in stock for this selection.`, `এই সিলেকশনের জন্য মাত্র ${maxStock}টি পণ্য স্টকে আছে।`),
+            'error'
           );
-        } else {
-          if (qty > maxStock) {
-            blocked = true;
-            return prev;
-          }
-          updatedCart = [
-            ...prev,
-            {
-              id: Date.now() + Math.floor(Math.random() * 1000),
-              product_id: product.id,
-              color_id: colorId,
-              size_id: sizeId,
-              variation_id: variationId,
-              quantity: qty,
-              product,
-              selected_color: selectedColor,
-              selected_size: selectedSize,
-              selected_variation: selectedVar,
-            },
-          ];
+          return { ok: false, error: tr(language, 'Exceeds stock', 'স্টক সীমা অতিক্রম করেছে') };
         }
-        void syncCartToServer(updatedCart);
-        return updatedCart;
-      });
-
-      if (blocked) {
-        showToast(
-          tr(language, `Only ${maxStock} units available in stock for this selection.`, `এই সিলেকশনের জন্য মাত্র ${maxStock}টি পণ্য স্টকে আছে।`),
-          'error'
+        updatedCart = currentCart.map((item, idx) =>
+          idx === existingIdx ? { ...item, quantity: nextQty } : item
         );
-        return { ok: false, error: tr(language, 'Exceeds stock', 'স্টক সীমা অতিক্রম করেছে') };
+      } else {
+        if (qty > maxStock) {
+          showToast(
+            tr(language, `Only ${maxStock} units available in stock for this selection.`, `এই সিলেকশনের জন্য মাত্র ${maxStock}টি পণ্য স্টকে আছে।`),
+            'error'
+          );
+          return { ok: false, error: tr(language, 'Exceeds stock', 'স্টক সীমা অতিক্রম করেছে') };
+        }
+        updatedCart = [
+          ...currentCart,
+          {
+            id: Date.now() + Math.floor(Math.random() * 1000),
+            product_id: product.id,
+            color_id: colorId,
+            size_id: sizeId,
+            variation_id: variationId,
+            quantity: qty,
+            product,
+            selected_color: selectedColor,
+            selected_size: selectedSize,
+            selected_variation: selectedVar,
+          },
+        ];
       }
+
+      cartRef.current = updatedCart;
+      setCart(updatedCart);
+      void syncCartToServer(updatedCart);
 
       const displayProductName =
         product.translations?.[language]?.name ||
@@ -619,32 +638,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setCartOpen(true);
       return { ok: true };
     },
-    [language, showToast, syncCartToServer]
+    [language, resolveSelectionMaxStock, showToast, syncCartToServer]
   );
 
   const updateCartQuantity = useCallback(
     (cartItemId: number, quantity: number) => {
-      setCart((prev) => {
-        const next = prev
-          .map((item) => {
-            if (item.id !== cartItemId) return item;
-            const maxStock = item.selected_variation
-              ? item.selected_variation.stock
-              : item.selected_color && item.selected_size
-              ? Math.min(item.selected_color.stock, item.selected_size.stock)
-              : item.selected_color
-              ? item.selected_color.stock
-              : item.selected_size
-              ? item.selected_size.stock
-              : item.product.total_stock;
-            const clamped = Math.min(Math.max(1, quantity), Math.max(1, maxStock));
-            return { ...item, quantity: clamped };
-          });
-        void syncCartToServer(next);
-        return next;
+      const next = cartRef.current.map((item) => {
+        if (item.id !== cartItemId) return item;
+        const maxStock = resolveSelectionMaxStock(
+          item.product,
+          item.selected_color || null,
+          item.selected_size || null,
+          item.selected_variation || null
+        );
+        const clamped = Math.min(Math.max(1, quantity), Math.max(1, maxStock));
+        return { ...item, quantity: clamped };
       });
+      cartRef.current = next;
+      setCart(next);
+      void syncCartToServer(next);
     },
-    [syncCartToServer]
+    [resolveSelectionMaxStock, syncCartToServer]
   );
 
   const removeFromCart = useCallback(

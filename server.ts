@@ -2380,26 +2380,75 @@ function findMatchingShippingZone(
   );
 }
 
+function calculateOrderShippingUsd(
+  zones: any[],
+  country: string,
+  normalizedDistrict: string,
+  area: unknown,
+  subtotalUsd: number,
+  cartProducts: Array<{ shipping_cost?: number; currency?: string }>
+): { shippingCharge: number; estimatedDelivery: string; zoneName: string; freeShippingThreshold: number } {
+  const matched = findMatchingShippingZone(zones, country, normalizedDistrict, area);
+  const freeThreshold = matched ? Number(matched.free_shipping_threshold || 0) : 0;
+  const zoneCharge = matched
+    ? freeThreshold > 0 && subtotalUsd >= freeThreshold
+      ? 0
+      : Number(matched.base_fee || 0)
+    : 0;
+  const estimatedDelivery = matched?.estimated_days || '3–7 Business Days';
+  const zoneName = matched?.name || 'Standard';
+
+  let maxProductOverrideUsd = 0;
+  for (const prod of cartProducts) {
+    const rawOverride = Number(prod.shipping_cost || 0);
+    if (rawOverride > 0) {
+      const converted = convertCurrencyServer(rawOverride, prod.currency || 'USD', 'USD');
+      if (converted > maxProductOverrideUsd) {
+        maxProductOverrideUsd = converted;
+      }
+    }
+  }
+
+  let shippingCharge = zoneCharge;
+  if (maxProductOverrideUsd > 0) {
+    const overrideRounded = Number(maxProductOverrideUsd.toFixed(2));
+    if (freeThreshold > 0 && subtotalUsd >= freeThreshold) {
+      shippingCharge = 0;
+    } else if (country.toLowerCase() === 'bangladesh' || !matched) {
+      shippingCharge = overrideRounded;
+    } else {
+      shippingCharge = Math.max(zoneCharge, overrideRounded);
+    }
+  }
+
+  return { shippingCharge, estimatedDelivery, zoneName, freeShippingThreshold: freeThreshold };
+}
+
 app.post('/api/shipping/calculate', (req, res) => {
   const country = normalizeCountryName(req.body.country);
   const normalizedDistrict = normalizeDistrictName(req.body.district);
   const subtotal = Number(req.body.subtotal || 0);
+  const reqItems = Array.isArray(req.body.items) ? req.body.items : [];
 
-  const zones = db.prepare(`SELECT * FROM shipping_zones WHERE is_active = 1`).all() as any[];
-  const matched = findMatchingShippingZone(zones, country, normalizedDistrict, req.body.area);
-
-  if (!matched) {
-    res.json({ shipping_charge: 0, estimated_days: '3–7 Business Days', zone_name: 'Standard' });
-    return;
+  const cartProducts: Array<{ shipping_cost?: number; currency?: string }> = [];
+  for (const item of reqItems) {
+    const pid = Number(item?.product_id);
+    if (Number.isInteger(pid) && pid > 0) {
+      const row = db
+        .prepare(`SELECT shipping_cost, currency FROM products WHERE id = ?`)
+        .get(pid) as { shipping_cost?: number; currency?: string } | undefined;
+      if (row) cartProducts.push(row);
+    }
   }
 
-  const freeThreshold = Number(matched.free_shipping_threshold || 0);
-  const charge = freeThreshold > 0 && subtotal >= freeThreshold ? 0 : Number(matched.base_fee || 0);
+  const zones = db.prepare(`SELECT * FROM shipping_zones WHERE is_active = 1`).all() as any[];
+  const quote = calculateOrderShippingUsd(zones, country, normalizedDistrict, req.body.area, subtotal, cartProducts);
+
   res.json({
-    shipping_charge: charge,
-    estimated_days: matched.estimated_days,
-    zone_name: matched.name,
-    free_shipping_threshold: freeThreshold,
+    shipping_charge: quote.shippingCharge,
+    estimated_days: quote.estimatedDelivery,
+    zone_name: quote.zoneName,
+    free_shipping_threshold: quote.freeShippingThreshold,
   });
 });
 
@@ -2459,6 +2508,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
 
     const txResult = db.transaction(() => {
       let subtotal = 0;
+      const orderedProducts: Array<{ shipping_cost?: number; currency?: string }> = [];
       const preparedItems: Array<{
         productId: number;
         name: string;
@@ -2473,6 +2523,10 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
         colorId: number | null;
         sizeId: number | null;
         variationId: number | null;
+        deductVar: boolean;
+        deductColor: boolean;
+        deductSize: boolean;
+        deductTotal: boolean;
       }> = [];
 
       for (const reqItem of items) {
@@ -2483,7 +2537,10 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
         if (prod.product_type !== 'own') {
           throw new Error(`${prod.name} is a trusted partner product and cannot be ordered via SHOPNEXA ROBI HUB checkout.`);
         }
-        const qty = Math.max(1, Number(reqItem.quantity || 1));
+        if (prod.status === 'draft') {
+          throw new Error(`${prod.name} is currently unavailable.`);
+        }
+        const qty = Math.max(1, Math.round(Number(reqItem.quantity || 1)));
 
         const selectedColor = reqItem.color_id ? prod.colors.find((c) => c.id === Number(reqItem.color_id)) : undefined;
         const selectedSize = reqItem.size_id ? prod.sizes.find((s) => s.id === Number(reqItem.size_id)) : undefined;
@@ -2491,29 +2548,50 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
           ? prod.variations.find((v) => v.id === Number(reqItem.variation_id))
           : undefined;
 
-        const availableStock = selectedVar
-          ? selectedVar.stock
-          : selectedColor && selectedSize
-          ? Math.min(selectedColor.stock, selectedSize.stock)
-          : selectedColor
-          ? selectedColor.stock
-          : selectedSize
-          ? selectedSize.stock
-          : prod.total_stock;
+        if (
+          (selectedVar && selectedVar.is_available === false) ||
+          (selectedColor && selectedColor.is_available === false) ||
+          (selectedSize && selectedSize.is_available === false)
+        ) {
+          throw new Error(`Insufficient stock for ${prod.name}. Available: 0`);
+        }
+
+        const hasExplicitVarStock = prod.variations.some((v) => v.stock > 0);
+        const hasExplicitColorStock = prod.colors.some((c) => c.stock > 0);
+        const hasExplicitSizeStock = prod.sizes.some((s) => s.stock > 0);
+
+        const deductVar = Boolean(selectedVar && hasExplicitVarStock);
+        const deductColor = Boolean(selectedColor && hasExplicitColorStock);
+        const deductSize = Boolean(selectedSize && hasExplicitSizeStock);
+
+        const stockLimits = [
+          deductVar ? selectedVar!.stock : null,
+          deductColor ? selectedColor!.stock : null,
+          deductSize ? selectedSize!.stock : null,
+        ].filter((val): val is number => val !== null);
+
+        const availableStock = stockLimits.length > 0 ? Math.min(...stockLimits) : prod.total_stock;
 
         if (availableStock < qty) {
           throw new Error(`Insufficient stock for ${prod.name}. Available: ${availableStock}`);
         }
 
-        const rawUnitPrice =
-          selectedVar?.price ??
-          selectedSize?.price_override ??
-          selectedColor?.price_override ??
-          (prod.sale_price > 0 ? prod.sale_price : prod.selling_price);
+        const varPrice = selectedVar && selectedVar.price > 0 ? selectedVar.price : 0;
+        const sizePrice =
+          selectedSize && selectedSize.price_override && selectedSize.price_override > 0
+            ? selectedSize.price_override
+            : 0;
+        const colorPrice =
+          selectedColor && selectedColor.price_override && selectedColor.price_override > 0
+            ? selectedColor.price_override
+            : 0;
+        const baseUnitPrice = prod.sale_price > 0 ? prod.sale_price : prod.selling_price;
+        const rawUnitPrice = varPrice || sizePrice || colorPrice || baseUnitPrice;
 
         const unitPrice = convertCurrencyServer(rawUnitPrice, prod.currency || 'USD', 'USD');
         const lineTotal = Number((unitPrice * qty).toFixed(2));
         subtotal += lineTotal;
+        orderedProducts.push(prod);
 
         preparedItems.push({
           productId: prod.id,
@@ -2529,6 +2607,10 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
           colorId: selectedColor?.id ?? null,
           sizeId: selectedSize?.id ?? null,
           variationId: selectedVar?.id ?? null,
+          deductVar,
+          deductColor,
+          deductSize,
+          deductTotal: !deductVar && !deductColor && !deductSize,
         });
       }
 
@@ -2552,13 +2634,10 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
       }
 
       const zones = db.prepare(`SELECT * FROM shipping_zones WHERE is_active = 1`).all() as any[];
-      const zone = findMatchingShippingZone(zones, country, normalizedDistrict, address.area);
+      const quote = calculateOrderShippingUsd(zones, country, normalizedDistrict, address.area, subtotal, orderedProducts);
 
-      const shippingCharge =
-        zone && (zone.free_shipping_threshold === 0 || subtotal < zone.free_shipping_threshold)
-          ? Number(zone.base_fee || 0)
-          : 0;
-      const estimatedDelivery = zone?.estimated_days || '3–7 Business Days';
+      const shippingCharge = quote.shippingCharge;
+      const estimatedDelivery = quote.estimatedDelivery;
       const taxAmount = 0;
       const finalTotal = Number(Math.max(0, subtotal - discountAmount + shippingCharge + taxAmount).toFixed(2));
       const orderNumber = `SNX-${Date.now().toString().slice(-6)}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
@@ -2614,25 +2693,25 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
           pItem.unitPrice,
           pItem.lineTotal
         );
-        if (pItem.variationId) {
+        if (pItem.deductVar && pItem.variationId) {
           db.prepare(`UPDATE product_variations SET stock = MAX(0, stock - ?) WHERE id = ?`).run(
             pItem.quantity,
             pItem.variationId
           );
         }
-        if (pItem.colorId) {
+        if (pItem.deductColor && pItem.colorId) {
           db.prepare(`UPDATE product_colors SET stock = MAX(0, stock - ?) WHERE id = ?`).run(
             pItem.quantity,
             pItem.colorId
           );
         }
-        if (pItem.sizeId) {
+        if (pItem.deductSize && pItem.sizeId) {
           db.prepare(`UPDATE product_sizes SET stock = MAX(0, stock - ?) WHERE id = ?`).run(
             pItem.quantity,
             pItem.sizeId
           );
         }
-        if (!pItem.variationId && !pItem.colorId && !pItem.sizeId) {
+        if (pItem.deductTotal) {
           db.prepare(`UPDATE products SET total_stock = MAX(0, total_stock - ?) WHERE id = ?`).run(
             pItem.quantity,
             pItem.productId
@@ -2697,6 +2776,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
 
     checkpointDatabase('PASSIVE');
     invalidateStoreCache();
+    void syncDatabaseToCloudNow(db, DB_PATH);
     const createdOrder = hydrateOrder(db.prepare(`SELECT * FROM orders WHERE id = ?`).get(txResult.orderId));
     res.status(201).json({ order: createdOrder, verification });
   } catch (err: any) {
@@ -3527,11 +3607,19 @@ function validateProductInput(
     0
   );
   const rawWholesale = parseSafeNumber(
-    b.wholesale_price !== undefined && b.wholesale_price !== '' ? b.wholesale_price : existingProduct?.wholesale_price ?? 0,
+    b.wholesale_price !== undefined
+      ? b.wholesale_price === ''
+        ? 0
+        : b.wholesale_price
+      : existingProduct?.wholesale_price ?? 0,
     0
   );
   const rawShipping = parseSafeNumber(
-    b.shipping_cost !== undefined && b.shipping_cost !== '' ? b.shipping_cost : existingProduct?.shipping_cost ?? 0,
+    b.shipping_cost !== undefined
+      ? b.shipping_cost === ''
+        ? 0
+        : b.shipping_cost
+      : existingProduct?.shipping_cost ?? 0,
     0
   );
 
@@ -3626,7 +3714,11 @@ function validateProductInput(
   }
 
   const totalStock = parseSafeNumber(
-    b.total_stock !== undefined && b.total_stock !== '' ? b.total_stock : existingProduct?.total_stock ?? 0,
+    b.total_stock !== undefined
+      ? b.total_stock === ''
+        ? 0
+        : b.total_stock
+      : existingProduct?.total_stock ?? 0,
     0
   );
   if (Number.isNaN(totalStock) || totalStock < 0) {
@@ -3687,6 +3779,24 @@ function validateProductInput(
       stock: Math.max(0, Math.round(parseSafeNumber(v.stock, 0) || 0)),
       is_available: v.is_available !== false,
     }));
+
+  if (status === 'active' && productType === 'own') {
+    const hasEffectiveStock =
+      Math.round(totalStock) > 0 ||
+      colors.some((c: any) => Number(c.stock || 0) > 0) ||
+      sizes.some((s: any) => Number(s.stock || 0) > 0) ||
+      variations.some((v: any) => Number(v.stock || 0) > 0);
+    if (!hasEffectiveStock) {
+      return {
+        ok: false,
+        status: 400,
+        field: 'total_stock',
+        code: 'ACTIVE_STOCK_REQUIRED',
+        error: 'নিজস্ব পণ্য মূল পেজে চালু করতে অন্তত ১টি স্টক সংখ্যা লিখতে হবে।',
+        fixHint: 'মোট স্টক সংখ্যা ঘরে ১ বা তার বেশি লিখুন, অথবা রঙ/সাইজ/ভ্যারিয়েশনে স্টক দিন, অথবা স্ট্যাটাস "খসড়া" করুন।',
+      };
+    }
+  }
 
   const hasValidityInput = b.validity_unit !== undefined || b.validity_value !== undefined;
   let validityUnit: 'none' | 'months' | 'years' = 'none';
@@ -4234,7 +4344,7 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/admin/products/:id/client-translation', requireAdmin, (req, res) => {
+app.post('/api/admin/products/:id/client-translation', requireAdmin, async (req, res) => {
   try {
     const pid = Number(req.params.id);
     if (!Number.isInteger(pid) || pid <= 0) {
@@ -4291,9 +4401,10 @@ app.post('/api/admin/products/:id/client-translation', requireAdmin, (req, res) 
     };
 
     saveProductTranslation(pid, lang, cleanTr);
+    checkpointDatabase('PASSIVE');
     invalidateStoreCache({ productId: pid });
-    scheduleCloudSync(db, DB_PATH);
-    res.json({ ok: true, id: pid, lang, translation: cleanTr });
+    const cloudSynced = await syncDatabaseToCloudNow(db, DB_PATH);
+    res.json({ ok: true, id: pid, lang, translation: cleanTr, cloud_synced: cloudSynced });
   } catch (err) {
     logServerError('/api/admin/products/:id/client-translation', err);
     res.status(500).json({ ok: false, error: 'Failed to save translation' });
@@ -4522,6 +4633,7 @@ app.put('/api/admin/orders/:id', requireAdmin, (req, res) => {
   );
 
   checkpointDatabase('PASSIVE');
+  scheduleCloudSync(db, DB_PATH);
   res.json(hydrateOrder(db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id)));
 });
 

@@ -1357,6 +1357,30 @@ export function AdminProductEditor({
           stock: Math.max(0, Math.round(parseNum(v.stock, 0) || 0)),
         }));
 
+      const hasEffectiveOwnStock =
+        Math.round(parsedStock) > 0 ||
+        committedColors.some((c) => Math.max(0, Math.round(parseNum(c.stock, 0) || 0)) > 0) ||
+        committedSizes.some((s) => Math.max(0, Math.round(parseNum(s.stock, 0) || 0)) > 0) ||
+        committedVariations.some((v) => v.stock > 0);
+
+      if (productType === 'own' && status === 'active' && !hasEffectiveOwnStock) {
+        setSaving(false);
+        reportError(
+          'total_stock',
+          tr(
+            language,
+            'Active own products need at least 1 unit in stock so customers can order.',
+            'নিজস্ব পণ্য মূল পেজে চালু করতে অন্তত ১টি স্টক সংখ্যা লিখতে হবে (নইলে ক্রেতা অর্ডার করতে পারবেন না)।'
+          ),
+          tr(
+            language,
+            'Enter Total Stock Quantity (e.g. 20) or add stock to colors/sizes/variations, or set Status to Draft.',
+            'মোট স্টক সংখ্যা ঘরে ১ বা তার বেশি লিখুন (যেমন: ২০), অথবা রঙ/সাইজ/ভ্যারিয়েশনে স্টক দিন, অথবা স্ট্যাটাস "খসড়া" করুন।'
+          )
+        );
+        return;
+      }
+
       const payload = {
         request_id: requestIdRef.current,
         product_type: productType,
@@ -2875,13 +2899,19 @@ export function AdminProductEditor({
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
                     {tr(language, 'Total Stock Quantity', 'মোট স্টক সংখ্যা')}
+                    {productType === 'own' && status === 'active' ? ' *' : ''}
                   </label>
                   <input
                     type="text"
                     inputMode="numeric"
                     value={totalStock}
                     onChange={(e) => setTotalStock(e.target.value)}
-                    className="w-full border border-zinc-700 bg-zinc-900 text-white px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
+                    placeholder={
+                      productType === 'own'
+                        ? tr(language, 'e.g. 20 (1+ required if active)', 'যেমন: ২০ (পণ্য চালু রাখতে ১+ দিন)')
+                        : tr(language, 'Optional', 'ঐচ্ছিক')
+                    }
+                    className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
                   />
                 </div>
 
@@ -3389,8 +3419,8 @@ export function AdminProductEditor({
                   <input
                     type="text"
                     inputMode="decimal"
-                    placeholder={`${tr(language, 'Price', 'দাম')} (${getCurrencyLabel(productCurrency, language)})`}
-                    value={v.price}
+                    placeholder={`${tr(language, 'Price (optional)', 'দাম (ঐচ্ছিক)')} (${getCurrencyLabel(productCurrency, language)})`}
+                    value={v.price > 0 ? v.price : ''}
                     onChange={(e) =>
                       setVariations((p) =>
                         p.map((x, i) => (i === idx ? { ...x, price: Number(normalizeNumericInput(e.target.value) || 0) } : x))

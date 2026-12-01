@@ -935,6 +935,8 @@ const EXACT_API_BN_TO_EN: Record<string, string> = {
   'দয়া করে আপনার ডিভাইস থেকে একটি ছবি বাছাই করুন।': 'Please select an image from your device.',
   'ছবিটি সার্ভারে সঠিকভাবে সেভ হয়নি।': 'The file could not be saved properly on the server.',
   'অনুগ্রহ করে আবার ছবিটি আপলোড করুন।': 'Please upload the image again.',
+  'নিজস্ব পণ্য মূল পেজে চালু করতে অন্তত ১টি স্টক সংখ্যা লিখতে হবে।': 'Active own products require at least 1 unit in stock.',
+  'মোট স্টক সংখ্যা ঘরে ১ বা তার বেশি লিখুন, অথবা রঙ/সাইজ/ভ্যারিয়েশনে স্টক দিন, অথবা স্ট্যাটাস "খসড়া" করুন।': 'Enter 1 or more in Total Stock, add stock to colors/sizes/variations, or set Status to Draft.',
 };
 
 export function translateApiMessage(raw: string | undefined | null, lang: LanguageCode): string {
