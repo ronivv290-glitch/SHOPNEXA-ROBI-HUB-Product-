@@ -695,15 +695,21 @@ app.post('/api/products/translate-batch', async (req, res) => {
     }
 
     const translations: Record<number, ProductBnTranslation> = {};
+    const pendingIds: number[] = [];
     for (const pid of ids) {
       const prod = getProductById(pid);
       if (!prod || prod.status === 'draft') continue;
       const result = await translateAndPersistProductLang(pid, lang);
       if (result) {
         translations[pid] = result;
+        if (result.source_hash === 'retry_pending') {
+          pendingIds.push(pid);
+        }
+      } else {
+        pendingIds.push(pid);
       }
     }
-    res.json({ ok: true, lang, translations });
+    res.json({ ok: true, lang, translations, pendingIds });
   } catch (err) {
     logServerError('/api/products/translate-batch', err);
     res.status(500).json({ ok: false, error: 'Batch translation failed' });
@@ -4228,6 +4234,72 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
   }
 });
 
+app.post('/api/admin/products/:id/client-translation', requireAdmin, (req, res) => {
+  try {
+    const pid = Number(req.params.id);
+    if (!Number.isInteger(pid) || pid <= 0) {
+      res.status(404).json({ ok: false, error: 'Product not found' });
+      return;
+    }
+    const prod = getProductById(pid);
+    if (!prod) {
+      res.status(404).json({ ok: false, error: 'Product not found' });
+      return;
+    }
+    const lang = parseRequestedTranslationLang(req.body?.lang, 'bn');
+    const trBody = req.body?.translation;
+    if (!trBody || typeof trBody !== 'object') {
+      res.status(400).json({ ok: false, error: 'Translation payload required' });
+      return;
+    }
+
+    const cleanSpecs: Record<string, string> = {};
+    if (trBody.specs && typeof trBody.specs === 'object' && !Array.isArray(trBody.specs)) {
+      for (const [k, v] of Object.entries(trBody.specs)) {
+        const cleanK = sanitizeString(String(k), 120);
+        const cleanV = sanitizeString(String(v), 500);
+        if (cleanK) cleanSpecs[cleanK] = cleanV;
+      }
+    }
+
+    const cleanTr: ProductBnTranslation = {
+      name: sanitizeString(trBody.name, 500) || prod.name,
+      subcategory: sanitizeString(trBody.subcategory, 200),
+      collection_tag: sanitizeString(trBody.collection_tag, 200),
+      short_description: sanitizeString(trBody.short_description, 2000),
+      full_description: sanitizeString(trBody.full_description, 30000),
+      highlights: Array.isArray(trBody.highlights)
+        ? trBody.highlights.map((h: any) => sanitizeString(String(h), 500)).filter(Boolean)
+        : prod.highlights,
+      tax_info: sanitizeString(trBody.tax_info, 500),
+      package_contents: sanitizeString(trBody.package_contents, 1000),
+      included_accessories: sanitizeString(trBody.included_accessories, 1000),
+      shipping_info: sanitizeString(trBody.shipping_info, 2000),
+      return_policy: sanitizeString(trBody.return_policy, 2000),
+      color_names: Array.isArray(trBody.color_names)
+        ? trBody.color_names.map((n: any, idx: number) => sanitizeString(String(n), 120) || prod.colors[idx]?.name || '')
+        : undefined,
+      variation_names: Array.isArray(trBody.variation_names)
+        ? trBody.variation_names.map(
+            (n: any, idx: number) =>
+              sanitizeString(String(n), 160) || prod.variations[idx]?.variant_name || prod.variations[idx]?.model_name || ''
+          )
+        : undefined,
+      specs: cleanSpecs,
+      source_hash: trBody.source_hash === 'retry_pending' ? 'retry_pending' : computeProductTranslationHash(prod),
+      updated_at: new Date().toISOString(),
+    };
+
+    saveProductTranslation(pid, lang, cleanTr);
+    invalidateStoreCache({ productId: pid });
+    scheduleCloudSync(db, DB_PATH);
+    res.json({ ok: true, id: pid, lang, translation: cleanTr });
+  } catch (err) {
+    logServerError('/api/admin/products/:id/client-translation', err);
+    res.status(500).json({ ok: false, error: 'Failed to save translation' });
+  }
+});
+
 app.post('/api/admin/products/bulk-status', requireAdmin, (req, res) => {
   try {
     const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
@@ -5584,15 +5656,23 @@ async function startServer(): Promise<void> {
   }, 60_000);
   expiryTimer.unref();
 
-  // Warm up all 4 supported languages (bn, es, en, ar) for existing products so switching menu languages is instant
+  // Gently warm up missing translations (prioritizing bn -> es -> en -> ar) with pacing to avoid provider 429 bursts
   setTimeout(() => {
     void (async () => {
       try {
         const activeProducts = getAllProducts({ excludeDrafts: true });
+        let consecutivePending = 0;
         for (const lang of ['bn', 'es', 'en', 'ar'] as const) {
           for (const p of activeProducts) {
             if (needsLangTranslationRefresh(p, lang)) {
-              await translateAndPersistProductLang(p.id, lang);
+              const res = await translateAndPersistProductLang(p.id, lang);
+              if (!res || res.source_hash === 'retry_pending') {
+                consecutivePending += 1;
+                if (consecutivePending >= 3) return;
+              } else {
+                consecutivePending = 0;
+              }
+              await new Promise((r) => setTimeout(r, 1500));
             }
           }
         }
@@ -5600,7 +5680,7 @@ async function startServer(): Promise<void> {
         console.warn('[Translate Warmup]', err instanceof Error ? err.message : err);
       }
     })();
-  }, 1500).unref();
+  }, 4000).unref();
 
   const gracefulShutdown = async () => {
     if (keepAliveTimer) clearInterval(keepAliveTimer);

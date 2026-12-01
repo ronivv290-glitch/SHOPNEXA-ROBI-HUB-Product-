@@ -16,6 +16,11 @@ import type { LanguageCode } from '../i18n.ts';
 import { formatCurrency, convertCurrency, tr } from '../i18n.ts';
 import { detectClientLocale, SUPPORTED_CURRENCY_CODES, type VisitorLocaleProfile } from '../localeDetection.ts';
 import { needsProductLangFetch } from '../utils/productText.ts';
+import {
+  loadClientTranslationCache,
+  translateProductInBrowser,
+  saveClientTranslationToServer,
+} from '../utils/browserTranslate.ts';
 
 export type ActiveRoute =
   | { page: 'home'; section?: string }
@@ -324,7 +329,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const data = await bootRes.json();
         setSettings(data.settings);
         setCategories(data.categories);
-        setProducts(data.products);
+        const hydratedProducts = (data.products as Product[]).map((p) => {
+          const nextTranslations = { ...(p.translations || {}) };
+          for (const code of ['bn', 'es', 'en', 'ar'] as const) {
+            const candidate: Product = { ...p, translations: nextTranslations };
+            if (needsProductLangFetch(candidate, code)) {
+              const cached = loadClientTranslationCache(p.id, code, p.updated_at || '');
+              if (cached) {
+                nextTranslations[code] = cached;
+              }
+            }
+          }
+          return {
+            ...p,
+            bn_translation: nextTranslations.bn || p.bn_translation,
+            translations: nextTranslations,
+          };
+        });
+        setProducts(hydratedProducts);
         setPaymentSettings(data.paymentSettings);
         setShippingZones(data.shippingZones);
         setReviews(data.reviews);
@@ -766,19 +788,65 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const matched = currentProducts.find((x) => x.id === id);
           translateRetryCooldownRef.current.set(`${id}:${language}:${matched?.updated_at || ''}`, Date.now());
         }
+
+        let serverMap: Record<number, ProductBnTranslation> = {};
         try {
           const res = await fetch('/api/products/translate-batch', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ lang: language, ids: chunkIds }),
           });
-          if (!res.ok) continue;
-          const data = await res.json();
-          if (!cancelled && data?.ok && data.translations && typeof data.translations === 'object') {
-            mergeProductTranslations(language, data.translations as Record<number, ProductBnTranslation>);
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.ok && data.translations && typeof data.translations === 'object') {
+              serverMap = data.translations as Record<number, ProductBnTranslation>;
+            }
           }
         } catch {
-          // continue next chunk cleanly
+          // fall through to browser fallback cleanly
+        }
+
+        if (cancelled) break;
+
+        const validServerMap: Record<number, ProductBnTranslation> = {};
+        const needsBrowserIds: number[] = [];
+
+        for (const pid of chunkIds) {
+          const baseProd = productsRef.current.find((x) => x.id === pid) || currentProducts.find((x) => x.id === pid);
+          if (!baseProd) continue;
+          const trItem = serverMap[pid];
+          if (trItem && trItem.source_hash !== 'retry_pending') {
+            const candidate: Product = {
+              ...baseProd,
+              bn_translation: language === 'bn' ? trItem : baseProd.bn_translation,
+              translations: { ...(baseProd.translations || {}), [language]: trItem },
+            };
+            if (!needsProductLangFetch(candidate, language)) {
+              validServerMap[pid] = trItem;
+              continue;
+            }
+          }
+          if (trItem && trItem.source_hash !== 'retry_pending') {
+            validServerMap[pid] = trItem;
+          }
+          needsBrowserIds.push(pid);
+        }
+
+        if (!cancelled && Object.keys(validServerMap).length > 0) {
+          mergeProductTranslations(language, validServerMap);
+        }
+
+        for (const pid of needsBrowserIds) {
+          if (cancelled) break;
+          const baseProd = productsRef.current.find((x) => x.id === pid) || currentProducts.find((x) => x.id === pid);
+          if (!baseProd) continue;
+          const browserTr = await translateProductInBrowser(baseProd, language);
+          if (!cancelled && browserTr) {
+            mergeProductTranslations(language, { [pid]: browserTr });
+            if (adminToken) {
+              void saveClientTranslationToServer(pid, language, browserTr, adminToken);
+            }
+          }
         }
       }
     })();
@@ -786,7 +854,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [language, products, mergeProductTranslations]);
+  }, [language, products, adminToken, mergeProductTranslations]);
 
   const contextValue = useMemo<StoreContextValue>(
     () => ({

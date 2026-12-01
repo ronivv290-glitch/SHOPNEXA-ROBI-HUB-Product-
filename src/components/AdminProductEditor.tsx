@@ -39,6 +39,8 @@ import {
   translateProductVerifyLabel,
   type LanguageCode,
 } from '../i18n.ts';
+import { needsProductLangFetch } from '../utils/productText.ts';
+import { translateProductInBrowser, saveClientTranslationToServer } from '../utils/browserTranslate.ts';
 import { optimizeProductImage } from '../utils/imageOptimizer.ts';
 import { copyTextToClipboard, getProductDirectUrl } from '../utils/productUrl.ts';
 import { calculateExactDiscount, formatDiscountPercent } from '../utils/pricing.ts';
@@ -1530,7 +1532,36 @@ export function AdminProductEditor({
       setResetValidity(false);
 
       if (resolvedProductId > 0 && typeof data.name === 'string') {
-        upsertProductInStore(data as Product);
+        const savedProd = data as Product;
+        upsertProductInStore(savedProd);
+
+        const fillMissingLang = async (langCode: 'bn' | 'es' | 'en' | 'ar') => {
+          if (!needsProductLangFetch(savedProd, langCode)) return;
+          const browserTr = await translateProductInBrowser(savedProd, langCode);
+          if (!browserTr) return;
+          const persisted = await saveClientTranslationToServer(savedProd.id, langCode, browserTr, adminToken);
+          const finalTr = persisted || browserTr;
+          savedProd.translations = { ...(savedProd.translations || {}), [langCode]: finalTr };
+          if (langCode === 'bn') {
+            savedProd.bn_translation = finalTr;
+          }
+          upsertProductInStore({ ...savedProd });
+        };
+
+        // Ensure Bengali & Spanish complete promptly (up to 6s) before modal finishes, then warm English & Arabic in background
+        await Promise.race([
+          (async () => {
+            await fillMissingLang('bn');
+            await fillMissingLang('es');
+          })(),
+          new Promise<void>((resolve) => setTimeout(resolve, 6000)),
+        ]);
+        void (async () => {
+          await fillMissingLang('bn');
+          await fillMissingLang('es');
+          await fillMissingLang('en');
+          await fillMissingLang('ar');
+        })();
       }
 
       try {

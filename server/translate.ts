@@ -172,7 +172,12 @@ function splitTextIntoChunks(text: string, maxChars = 450): string[] {
   return chunks;
 }
 
-async function fetchJsonWithTimeout(url: string, timeoutMs = 8000): Promise<any | null> {
+let googleRateLimitedUntil = 0;
+
+async function fetchJsonWithTimeout(
+  url: string,
+  timeoutMs = 8000
+): Promise<{ ok: boolean; status: number; data: any | null }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -184,10 +189,11 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 8000): Promise<any 
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0.0.0 Safari/537.36',
       },
     });
-    if (!res.ok) return null;
-    return await res.json();
+    if (!res.ok) return { ok: false, status: res.status, data: null };
+    const data = await res.json();
+    return { ok: true, status: res.status, data };
   } catch {
-    return null;
+    return { ok: false, status: 0, data: null };
   } finally {
     clearTimeout(timer);
   }
@@ -207,8 +213,14 @@ async function translateViaClients5(
   targetLang: SupportedTranslationLang,
   sl: string = 'auto'
 ): Promise<string | null> {
+  if (Date.now() < googleRateLimitedUntil) return null;
   const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${sl}&tl=${targetLang}&q=${encodeURIComponent(text)}`;
-  const json = await fetchJsonWithTimeout(url);
+  const res = await fetchJsonWithTimeout(url);
+  if (res.status === 429 || res.status === 403) {
+    googleRateLimitedUntil = Date.now() + 60_000;
+    return null;
+  }
+  const json = res.data;
   if (!json) return null;
   if (Array.isArray(json)) {
     if (typeof json[0] === 'string' && json[0].trim()) {
@@ -228,8 +240,14 @@ async function translateViaGtx(
   targetLang: SupportedTranslationLang,
   sl: string = 'auto'
 ): Promise<string | null> {
+  if (Date.now() < googleRateLimitedUntil) return null;
   const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${targetLang}&dt=t&q=${encodeURIComponent(text)}`;
-  const json = await fetchJsonWithTimeout(url);
+  const res = await fetchJsonWithTimeout(url);
+  if (res.status === 429 || res.status === 403) {
+    googleRateLimitedUntil = Date.now() + 60_000;
+    return null;
+  }
+  const json = res.data;
   if (Array.isArray(json?.[0])) {
     const joined = json[0]
       .map((seg: any) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
@@ -239,19 +257,51 @@ async function translateViaGtx(
   return null;
 }
 
+function getMyMemoryContactEmail(): string {
+  const raw = (process.env.BREVO_FROM || process.env.SMTP_FROM || 'shopnexamarketplace@gmail.com').trim();
+  const match = raw.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+  return match ? match[0] : 'shopnexamarketplace@gmail.com';
+}
+
+async function translateSingleViaMyMemory(
+  chunk: string,
+  targetLang: SupportedTranslationLang,
+  sourceHint: 'bn' | 'ar' | 'en'
+): Promise<string | null> {
+  if (!chunk.trim() || chunk.length > 460 || sourceHint === targetLang) return null;
+  const de = encodeURIComponent(getMyMemoryContactEmail());
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${sourceHint}|${targetLang}&de=${de}`;
+  const res = await fetchJsonWithTimeout(url);
+  const json = res.data;
+  if (!json || json?.quotaFinished) return null;
+  const translated = json?.responseData?.translatedText;
+  if (
+    typeof translated === 'string' &&
+    translated.trim() &&
+    !/QUERY LENGTH LIMIT|MYMEMORY WARNING|INVALID LANGUAGE PAIR|PLEASE SELECT TWO DISTINCT LANGUAGES/i.test(translated)
+  ) {
+    return translated;
+  }
+  return null;
+}
+
 async function translateViaMyMemory(
   text: string,
   targetLang: SupportedTranslationLang,
   sourceHint: 'bn' | 'ar' | 'en'
 ): Promise<string | null> {
-  if (text.length > 480 || sourceHint === targetLang) return null;
-  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sourceHint}|${targetLang}`;
-  const json = await fetchJsonWithTimeout(url);
-  const translated = json?.responseData?.translatedText;
-  if (typeof translated === 'string' && translated.trim() && !/QUERY LENGTH LIMIT|MYMEMORY WARNING|INVALID LANGUAGE PAIR/i.test(translated)) {
-    return translated;
+  if (!text.trim() || sourceHint === targetLang) return null;
+  if (text.length <= 420) {
+    return translateSingleViaMyMemory(text, targetLang, sourceHint);
   }
-  return null;
+  const subChunks = splitTextIntoChunks(text, 420);
+  const translatedParts: string[] = [];
+  for (const part of subChunks) {
+    const piece = await translateSingleViaMyMemory(part, targetLang, sourceHint);
+    if (!piece) return null;
+    translatedParts.push(piece);
+  }
+  return translatedParts.join('\n');
 }
 
 function isResultValidForTargetLang(output: string, targetLang: SupportedTranslationLang, inputText = ''): boolean {

@@ -71,24 +71,30 @@ export function needsProductLangFetch(product: Product, language: LanguageCode):
   if (tr.manual) return false;
   if (tr.source_hash === 'retry_pending') return true;
 
-  const rawName = (product.name || '').trim();
-  const trName = (tr.name || '').trim();
-  if (!trName) return true;
-
-  if (trName.toLowerCase() === rawName.toLowerCase()) {
-    if (language === 'bn' && /[A-Za-z]{3,}/.test(rawName) && !/[\u0980-\u09FF]/.test(rawName)) {
+  const matchesEnglishEcho = (src: string, trVal: string): boolean => {
+    const cleanSrc = src.trim();
+    const cleanDst = trVal.trim();
+    if (!cleanSrc) return false;
+    if (!cleanDst) return true;
+    if (cleanDst.toLowerCase() !== cleanSrc.toLowerCase()) return false;
+    if (language === 'bn' && /[A-Za-z]{3,}/.test(cleanSrc) && !/[\u0980-\u09FF]/.test(cleanSrc)) {
       return true;
     }
-    if (language === 'ar' && /[A-Za-z\u0980-\u09FF]{3,}/.test(rawName) && !/[\u0600-\u06FF]/.test(rawName)) {
+    if (language === 'ar' && /[A-Za-z\u0980-\u09FF]{3,}/.test(cleanSrc) && !/[\u0600-\u06FF]/.test(cleanSrc)) {
       return true;
     }
-    if (language === 'en' && /[\u0980-\u09FF\u0600-\u06FF]/.test(rawName)) {
+    if (language === 'en' && /[\u0980-\u09FF\u0600-\u06FF]/.test(cleanSrc)) {
       return true;
     }
     if (language === 'es') {
-      const latinWords = rawName.match(/[A-Za-z]{3,}/g) || [];
+      const latinWords = cleanSrc.match(/[A-Za-z]{3,}/g) || [];
       if (latinWords.length >= 3) return true;
     }
-  }
+    return false;
+  };
+
+  if (matchesEnglishEcho(product.name || '', tr.name || '')) return true;
+  if (matchesEnglishEcho(product.short_description || '', tr.short_description || '')) return true;
+  if (matchesEnglishEcho(product.full_description || '', tr.full_description || '')) return true;
   return false;
 }
