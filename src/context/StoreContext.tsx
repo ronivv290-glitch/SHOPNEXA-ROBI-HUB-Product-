@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type {
   Category,
   Product,
@@ -15,6 +15,7 @@ import type {
 import type { LanguageCode } from '../i18n.ts';
 import { formatCurrency, convertCurrency, tr } from '../i18n.ts';
 import { detectClientLocale, SUPPORTED_CURRENCY_CODES, type VisitorLocaleProfile } from '../localeDetection.ts';
+import { needsProductLangFetch } from '../utils/productText.ts';
 
 export type ActiveRoute =
   | { page: 'home'; section?: string }
@@ -715,27 +716,50 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [mergeProductTranslations]
   );
 
+  const translateRetryCooldownRef = useRef<Map<string, number>>(new Map());
+  const productsRef = useRef<Product[]>(products);
+  productsRef.current = products;
+
   useEffect(() => {
-    if (products.length === 0) return;
-    const missingIds = products
-      .filter((p) => !p.translations?.[language] && !(language === 'bn' && p.bn_translation))
-      .slice(0, 20)
+    const currentProducts = productsRef.current;
+    if (currentProducts.length === 0) return;
+
+    const now = Date.now();
+    const missingIds = currentProducts
+      .filter((p) => {
+        if (!needsProductLangFetch(p, language)) return false;
+        const lastTry = translateRetryCooldownRef.current.get(`${p.id}:${language}`) || 0;
+        return now - lastTry > 15_000;
+      })
       .map((p) => p.id);
+
     if (missingIds.length === 0) return;
 
     let cancelled = false;
-    fetch('/api/products/translate-batch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lang: language, ids: missingIds }),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!cancelled && data?.ok && data.translations && typeof data.translations === 'object') {
-          mergeProductTranslations(language, data.translations as Record<number, ProductBnTranslation>);
+    void (async () => {
+      const CHUNK_SIZE = 2;
+      for (let i = 0; i < missingIds.length; i += CHUNK_SIZE) {
+        if (cancelled) break;
+        const chunkIds = missingIds.slice(i, i + CHUNK_SIZE);
+        for (const id of chunkIds) {
+          translateRetryCooldownRef.current.set(`${id}:${language}`, Date.now());
         }
-      })
-      .catch(() => null);
+        try {
+          const res = await fetch('/api/products/translate-batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lang: language, ids: chunkIds }),
+          });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (!cancelled && data?.ok && data.translations && typeof data.translations === 'object') {
+            mergeProductTranslations(language, data.translations as Record<number, ProductBnTranslation>);
+          }
+        } catch {
+          // continue next chunk cleanly
+        }
+      }
+    })();
 
     return () => {
       cancelled = true;

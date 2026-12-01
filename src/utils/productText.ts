@@ -64,3 +64,31 @@ export function getLocalizedProductContent(product: Product, language: LanguageC
         : (product.variations || []).map((v) => v.variant_name || v.model_name || ''),
   };
 }
+
+export function needsProductLangFetch(product: Product, language: LanguageCode): boolean {
+  const tr = product.translations?.[language] || (language === 'bn' ? product.bn_translation : null);
+  if (!tr) return true;
+  if (tr.manual) return false;
+  if (tr.source_hash === 'retry_pending') return true;
+
+  const rawName = (product.name || '').trim();
+  const trName = (tr.name || '').trim();
+  if (!trName) return true;
+
+  if (trName.toLowerCase() === rawName.toLowerCase()) {
+    if (language === 'bn' && /[A-Za-z]{3,}/.test(rawName) && !/[\u0980-\u09FF]/.test(rawName)) {
+      return true;
+    }
+    if (language === 'ar' && /[A-Za-z\u0980-\u09FF]{3,}/.test(rawName) && !/[\u0600-\u06FF]/.test(rawName)) {
+      return true;
+    }
+    if (language === 'en' && /[\u0980-\u09FF\u0600-\u06FF]/.test(rawName)) {
+      return true;
+    }
+    if (language === 'es') {
+      const latinWords = rawName.match(/[A-Za-z]{3,}/g) || [];
+      if (latinWords.length >= 3) return true;
+    }
+  }
+  return false;
+}

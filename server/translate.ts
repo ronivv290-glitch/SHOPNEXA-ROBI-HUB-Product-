@@ -8,7 +8,7 @@ const inFlightTranslations = new Map<string, Promise<ProductBnTranslation | null
 let translationQueueTail: Promise<void> = Promise.resolve();
 let lastExternalCallAt = 0;
 
-async function runSerializedExternal<T>(fn: () => Promise<T>, minGapMs = 350): Promise<T> {
+async function runSerializedExternal<T>(fn: () => Promise<T>, minGapMs = 180): Promise<T> {
   const prev = translationQueueTail;
   let release!: () => void;
   translationQueueTail = new Promise<void>((resolve) => {
@@ -193,8 +193,21 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 8000): Promise<any 
   }
 }
 
-async function translateViaClients5(text: string, targetLang: SupportedTranslationLang): Promise<string | null> {
-  const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=${targetLang}&q=${encodeURIComponent(text)}`;
+function detectTextSourceScript(text: string, fallback: 'bn' | 'ar' | 'en' = 'en'): 'bn' | 'ar' | 'en' | 'auto' {
+  const clean = text.trim();
+  if (!clean) return fallback;
+  if (/[\u0980-\u09FF]/.test(clean) && isMostlyBengali(clean)) return 'bn';
+  if (/[\u0600-\u06FF]/.test(clean) && isMostlyArabic(clean)) return 'ar';
+  if (!/[\u0980-\u09FF\u0600-\u06FF]/.test(clean) && isMostlyLatin(clean)) return 'en';
+  return fallback || 'auto';
+}
+
+async function translateViaClients5(
+  text: string,
+  targetLang: SupportedTranslationLang,
+  sl: string = 'auto'
+): Promise<string | null> {
+  const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${sl}&tl=${targetLang}&q=${encodeURIComponent(text)}`;
   const json = await fetchJsonWithTimeout(url);
   if (!json) return null;
   if (Array.isArray(json)) {
@@ -210,8 +223,12 @@ async function translateViaClients5(text: string, targetLang: SupportedTranslati
   return null;
 }
 
-async function translateViaGtx(text: string, targetLang: SupportedTranslationLang): Promise<string | null> {
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(text)}`;
+async function translateViaGtx(
+  text: string,
+  targetLang: SupportedTranslationLang,
+  sl: string = 'auto'
+): Promise<string | null> {
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${targetLang}&dt=t&q=${encodeURIComponent(text)}`;
   const json = await fetchJsonWithTimeout(url);
   if (Array.isArray(json?.[0])) {
     const joined = json[0]
@@ -237,12 +254,20 @@ async function translateViaMyMemory(
   return null;
 }
 
-function isResultValidForTargetLang(output: string, targetLang: SupportedTranslationLang): boolean {
+function isResultValidForTargetLang(output: string, targetLang: SupportedTranslationLang, inputText = ''): boolean {
   if (!output.trim()) return false;
   if (targetLang === 'bn') return /[\u0980-\u09FF]/.test(output) || isMostlyBengali(output);
   if (targetLang === 'ar') return /[\u0600-\u06FF]/.test(output) || isMostlyArabic(output);
   if (targetLang === 'en') return isMostlyLatin(output) && !/[\u0980-\u09FF\u0600-\u06FF]/.test(output);
-  return isMostlyLatin(output) && !/[\u0980-\u09FF\u0600-\u06FF]/.test(output);
+  // Spanish ('es'): must be Latin AND must not echo a multi-word English sentence verbatim
+  if (!isMostlyLatin(output) || /[\u0980-\u09FF\u0600-\u06FF]/.test(output)) return false;
+  const cleanIn = inputText.replace(/\[\s*#?\s*\d+\s*\]/g, '').trim().toLowerCase();
+  const cleanOut = output.replace(/\[\s*#?\s*\d+\s*\]/g, '').trim().toLowerCase();
+  const alphaWords = cleanIn.match(/[a-z]{3,}/g) || [];
+  if (alphaWords.length >= 3 && cleanIn === cleanOut) {
+    return false;
+  }
+  return true;
 }
 
 async function translateChunkWithProviders(
@@ -255,25 +280,29 @@ async function translateChunkWithProviders(
     return { text, translatedOk: true };
   }
 
+  const detected = detectTextSourceScript(clean, sourceHint);
+  const effectiveSl = detected !== targetLang ? detected : 'auto';
+  const myMemSource: 'bn' | 'ar' | 'en' = detected === 'bn' || detected === 'ar' || detected === 'en' ? detected : sourceHint;
   const { masked, restore } = protectBrandText(text);
 
   return runSerializedExternal(async () => {
     const attempts = [
-      () => translateViaClients5(masked, targetLang),
-      () => translateViaGtx(masked, targetLang),
-      () => translateViaMyMemory(masked, targetLang, sourceHint),
+      () => translateViaClients5(masked, targetLang, effectiveSl),
+      () => translateViaGtx(masked, targetLang, effectiveSl),
+      () => translateViaClients5(masked, targetLang, 'auto'),
+      () => translateViaMyMemory(masked, targetLang, myMemSource),
     ];
     for (const run of attempts) {
       const result = await run();
       if (result && result.trim()) {
         const restored = restore(result);
-        if (isResultValidForTargetLang(restored, targetLang)) {
+        if (isResultValidForTargetLang(restored, targetLang, text)) {
           return { text: restored, translatedOk: true };
         }
       }
     }
     return { text, translatedOk: false };
-  }, 350);
+  }, 180);
 }
 
 async function translateTextResilient(
@@ -287,7 +316,7 @@ async function translateTextResilient(
     return { text: raw, translatedOk: true };
   }
 
-  const chunks = splitTextIntoChunks(raw, 450);
+  const chunks = splitTextIntoChunks(raw, 1150);
   const translatedChunks: string[] = [];
   let allOk = true;
   for (const chunk of chunks) {
@@ -357,7 +386,7 @@ async function translateShortItemsBatch(
 
   for (const idx of pendingIndices) {
     const lineEst = items[idx].length + 10;
-    if (group.length > 0 && groupLen + lineEst > 420) {
+    if (group.length > 0 && groupLen + lineEst > 1100) {
       await flushGroup(group);
       group = [];
       groupLen = 0;
@@ -663,6 +692,13 @@ export function needsLangTranslationRefresh(product: Product, targetLang: Suppor
   const expectedHash = computeProductTranslationHash(product);
   if (current.source_hash !== expectedHash) return true;
 
+  if (targetLang === 'es') {
+    const words = (product.name || '').trim().match(/[A-Za-z]{3,}/g) || [];
+    if (words.length >= 3 && (current.name || '').trim().toLowerCase() === (product.name || '').trim().toLowerCase()) {
+      return true;
+    }
+  }
+
   if (targetLang === 'bn' || targetLang === 'ar' || targetLang === 'en') {
     if (product.name && !isTextAlreadyInLang(product.name, targetLang) && (!current.name || !isTextAlreadyInLang(current.name, targetLang))) {
       return true;
@@ -722,7 +758,14 @@ export async function ensureProductTranslationForLang(
   const task = (async () => {
     try {
       const translated = await translateProductFieldsToLang(product, targetLang);
-      saveFn(product.id, targetLang, translated);
+      const completelyUntranslated =
+        translated.source_hash === 'retry_pending' &&
+        (translated.name || '').trim() === (product.name || '').trim() &&
+        (translated.short_description || '').trim() === (product.short_description || '').trim() &&
+        (targetLang === 'es' || !isTextAlreadyInLang(product.name || '', targetLang));
+      if (!completelyUntranslated) {
+        saveFn(product.id, targetLang, translated);
+      }
       return translated;
     } catch (err) {
       console.error(`[Translate:${targetLang}] Failed for product #${product.id}:`, err);

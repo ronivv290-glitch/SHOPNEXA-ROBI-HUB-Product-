@@ -25,7 +25,7 @@ import { BrandWordmark } from './BrandWordmark.tsx';
 import { t, tr, translateApiMessage, translateCategory, translateColorName, translateCountry, translateEstimatedDelivery } from '../i18n.ts';
 import { copyTextToClipboard, getProductDirectUrl } from '../utils/productUrl.ts';
 import { calculateExactDiscount, formatDiscountPercent } from '../utils/pricing.ts';
-import { getLocalizedProductContent } from '../utils/productText.ts';
+import { getLocalizedProductContent, needsProductLangFetch } from '../utils/productText.ts';
 
 export function ProductDetailView({ productId }: { productId: number }) {
   const {
@@ -108,10 +108,8 @@ export function ProductDetailView({ productId }: { productId: number }) {
   }, [product, localized]);
 
   useEffect(() => {
-    const hasCurrentLang = Boolean(
-      product && (product.translations?.[language] || (language === 'bn' && product.bn_translation))
-    );
-    if (!product || hasCurrentLang) {
+    const needsFetch = Boolean(product && needsProductLangFetch(product, language));
+    if (!product || !needsFetch) {
       setTranslatingLang(false);
       return;
     }

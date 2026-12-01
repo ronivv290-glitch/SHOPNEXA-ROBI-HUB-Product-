@@ -74,7 +74,7 @@ export function ShopCatalogView({
       }
       return b.id - a.id;
     });
-  }, [products, filter, categoryId, search, sortBy, toBaseUsd]);
+  }, [products, filter, categoryId, search, sortBy, toBaseUsd, language]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / CATALOG_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);

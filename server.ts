@@ -614,18 +614,20 @@ async function ensureProductUploadPrimaryTranslations(pid: number): Promise<void
       (async () => {
         await translateAndPersistProductLang(pid, 'bn');
         await translateAndPersistProductLang(pid, 'en');
+        await translateAndPersistProductLang(pid, 'es');
       })(),
-      new Promise<void>((resolve) => setTimeout(resolve, 9000)),
+      new Promise<void>((resolve) => setTimeout(resolve, 22000)),
     ]);
   } catch {
     // Non-blocking fallback
   }
-  // Warm up Arabic & Spanish in background immediately after upload
+  // Warm up Arabic (and retry any skipped language) in background immediately after upload
   setTimeout(() => {
     void (async () => {
       try {
-        await translateAndPersistProductLang(pid, 'ar');
-        await translateAndPersistProductLang(pid, 'es');
+        for (const lang of ['bn', 'es', 'en', 'ar'] as const) {
+          await translateAndPersistProductLang(pid, lang);
+        }
       } catch {
         // Ignore background errors
       }
@@ -5575,17 +5577,16 @@ async function startServer(): Promise<void> {
   }, 60_000);
   expiryTimer.unref();
 
-  // Warm up Bengali & English translations for existing products in the background so switching languages is instant
+  // Warm up all 4 supported languages (bn, es, en, ar) for existing products so switching menu languages is instant
   setTimeout(() => {
     void (async () => {
       try {
         const activeProducts = getAllProducts({ excludeDrafts: true });
-        for (const p of activeProducts) {
-          if (needsLangTranslationRefresh(p, 'bn')) {
-            await translateAndPersistProductLang(p.id, 'bn');
-          }
-          if (needsLangTranslationRefresh(p, 'en')) {
-            await translateAndPersistProductLang(p.id, 'en');
+        for (const lang of ['bn', 'es', 'en', 'ar'] as const) {
+          for (const p of activeProducts) {
+            if (needsLangTranslationRefresh(p, lang)) {
+              await translateAndPersistProductLang(p.id, lang);
+            }
           }
         }
       } catch (err) {

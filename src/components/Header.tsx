@@ -305,7 +305,7 @@ export function Header() {
             </select>
           </div>
 
-          <div className="hidden xl:flex items-center gap-1 border border-zinc-800 bg-zinc-900 px-2 py-1">
+          <div className="hidden md:flex items-center gap-1 border border-zinc-800 bg-zinc-900 px-2 py-1">
             <Globe className="w-3.5 h-3.5 text-[#C9A227]" />
             <select
               aria-label={tr(language, 'Select Language', 'ভাষা নির্বাচন করুন')}
@@ -313,10 +313,10 @@ export function Header() {
               onChange={(e) => setLanguage(e.target.value as LanguageCode)}
               className="bg-transparent text-xs text-zinc-200 focus:outline-none cursor-pointer"
             >
-              <option value="en" className="bg-zinc-950 text-white">{tr(language, 'EN', 'ইংরেজি')}</option>
-              <option value="bn" className="bg-zinc-950 text-white">বাংলা</option>
-              <option value="ar" className="bg-zinc-950 text-white">{tr(language, 'AR', 'আরবি')}</option>
-              <option value="es" className="bg-zinc-950 text-white">{tr(language, 'ES', 'স্প্যানিশ')}</option>
+              <option value="en" className="bg-zinc-950 text-white">English (EN)</option>
+              <option value="bn" className="bg-zinc-950 text-white">বাংলা (BN)</option>
+              <option value="ar" className="bg-zinc-950 text-white">العربية (AR)</option>
+              <option value="es" className="bg-zinc-950 text-white">Español (ES)</option>
             </select>
           </div>
 

@@ -63,6 +63,7 @@ import {
   translateProductVerifyLabel,
   getCurrencyLabel,
   formatDetailedAddress,
+  type LanguageCode,
 } from '../i18n.ts';
 import { AdminProductEditor } from './AdminProductEditor.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
@@ -92,6 +93,7 @@ export function AdminDashboard() {
     setAdminSession,
     logoutAdmin,
     categories,
+    products: storeProducts,
     settings,
     formatPrice,
     refreshStore,
@@ -364,6 +366,22 @@ export function AdminDashboard() {
   useEffect(() => {
     void loadAllAdminData();
   }, [loadAllAdminData]);
+
+  useEffect(() => {
+    if (storeProducts.length === 0) return;
+    const byId = new Map(storeProducts.map((p) => [p.id, p]));
+    setAdminProducts((prev) =>
+      prev.map((ap) => {
+        const sp = byId.get(ap.id);
+        if (!sp) return ap;
+        return {
+          ...ap,
+          bn_translation: sp.bn_translation || ap.bn_translation,
+          translations: { ...(ap.translations || {}), ...(sp.translations || {}) },
+        };
+      })
+    );
+  }, [storeProducts]);
 
   useEffect(() => {
     setProdPage(1);
@@ -1672,15 +1690,20 @@ export function AdminDashboard() {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setLanguage(language === 'en' ? 'bn' : 'en')}
-            className="px-3 py-2 border border-zinc-700 hover:border-[#C9A227] text-xs font-semibold text-[#E4C76B] flex items-center gap-1.5 transition-colors"
-            title={tr(language, 'Switch to Bengali', 'ইংরেজিতে পরিবর্তন করুন')}
-          >
-            <Globe className="w-3.5 h-3.5" />
-            <span>{language === 'en' ? 'বাংলা' : 'ইংরেজি'}</span>
-          </button>
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 border border-zinc-700 bg-zinc-900 text-xs font-semibold text-[#E4C76B]">
+            <Globe className="w-3.5 h-3.5 shrink-0" />
+            <select
+              aria-label={tr(language, 'Select Language', 'ভাষা নির্বাচন করুন')}
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+              className="bg-transparent text-xs font-semibold text-[#E4C76B] focus:outline-none cursor-pointer"
+            >
+              <option value="en" className="bg-zinc-950 text-white">English (EN)</option>
+              <option value="bn" className="bg-zinc-950 text-white">বাংলা (BN)</option>
+              <option value="ar" className="bg-zinc-950 text-white">العربية (AR)</option>
+              <option value="es" className="bg-zinc-950 text-white">Español (ES)</option>
+            </select>
+          </div>
           <button
             type="button"
             onClick={() => navigate({ page: 'home', section: 'all' })}

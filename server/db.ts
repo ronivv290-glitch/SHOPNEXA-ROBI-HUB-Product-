@@ -1362,15 +1362,38 @@ function mapProductRow(
     bn_translation: (() => {
       const bn = safeParseJson<ProductBnTranslation | null>(row.bn_translation_json, null);
       const map = safeParseJson<Partial<Record<SupportedTranslationLang, ProductBnTranslation>>>(row.translations_json, {});
-      return bn || map.bn || null;
+      const chosen = bn || map.bn || null;
+      if (
+        chosen &&
+        !chosen.manual &&
+        chosen.source_hash === 'retry_pending' &&
+        (chosen.name || '').trim() === String(row.name || '').trim() &&
+        (chosen.short_description || '').trim() === String(row.short_description || '').trim()
+      ) {
+        return null;
+      }
+      return chosen;
     })(),
     translations: (() => {
       const bn = safeParseJson<ProductBnTranslation | null>(row.bn_translation_json, null);
-      const map = safeParseJson<Partial<Record<SupportedTranslationLang, ProductBnTranslation>>>(row.translations_json, {});
-      if (bn && !map.bn) {
-        map.bn = bn;
+      const rawMap = safeParseJson<Partial<Record<SupportedTranslationLang, ProductBnTranslation>>>(row.translations_json, {});
+      if (bn && !rawMap.bn) {
+        rawMap.bn = bn;
       }
-      return map;
+      const cleanMap: Partial<Record<SupportedTranslationLang, ProductBnTranslation>> = {};
+      for (const langKey of ['en', 'bn', 'ar', 'es'] as const) {
+        const entry = rawMap[langKey];
+        if (!entry) continue;
+        const isEchoedFailure =
+          !entry.manual &&
+          entry.source_hash === 'retry_pending' &&
+          (entry.name || '').trim() === String(row.name || '').trim() &&
+          (entry.short_description || '').trim() === String(row.short_description || '').trim();
+        if (!isEchoedFailure) {
+          cleanMap[langKey] = entry;
+        }
+      }
+      return cleanMap;
     })(),
   };
 }
