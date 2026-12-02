@@ -2204,7 +2204,7 @@ export function AdminDashboard() {
                     </p>
                     <p className="text-[10px] text-emerald-400">
                       {storageStats?.active_products ?? adminProducts.filter((x) => x.status !== 'draft').length} {tr(language, 'Live', 'লাইভ')} ·{' '}
-                      {tr(language, 'No Expiry', 'সময়সীমা নেই')}
+                      {tr(language, 'Permanent / Timed', 'স্থায়ী বা নির্ধারিত মেয়াদ')}
                     </p>
                   </div>
                 </div>
@@ -2228,7 +2228,7 @@ export function AdminDashboard() {
                   <div>
                     <p className="text-[11px] text-zinc-400">{tr(language, 'Product Lifetime Policy', 'পণ্য সংরক্ষণ নিয়ম')}</p>
                     <p className="font-mono font-semibold text-emerald-400">
-                      {tr(language, 'Permanent · Manual Only', 'স্থায়ী · আজীবন থাকবে')}
+                      {tr(language, 'Permanent or Scheduled', 'স্থায়ী অথবা নির্ধারিত মেয়াদ')}
                     </p>
                     <p className="text-[10px] text-zinc-400">
                       {tr(language, `DB: ${formatBytes(storageStats?.db_bytes)} · WAL Sync`, `ডাটাবেজ: ${formatBytes(storageStats?.db_bytes)}`)}
@@ -2583,7 +2583,7 @@ export function AdminDashboard() {
                                   {getProductDirectPath(p.id)}
                                 </span>
                               </div>
-                              {p.expires_at && (
+                              {p.expires_at ? (
                                 <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-950/60 border border-amber-700/60 text-[10px] text-amber-300 font-medium">
                                   <Clock className="w-2.5 h-2.5 shrink-0" />
                                   <span>
@@ -2619,6 +2619,11 @@ export function AdminDashboard() {
                                       }`
                                     )}
                                   </span>
+                                </div>
+                              ) : (
+                                <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 bg-emerald-950/40 border border-emerald-800/50 text-[10px] text-emerald-300 font-medium">
+                                  <Clock className="w-2.5 h-2.5 shrink-0" />
+                                  <span>{tr(language, 'Validity: Permanent', 'মেয়াদ: স্থায়ী')}</span>
                                 </div>
                               )}
                             </td>
@@ -3008,7 +3013,7 @@ export function AdminDashboard() {
                               <td className="px-3 py-2.5 font-mono text-zinc-400">{p.product_code}</td>
                               <td className="px-3 py-2.5">
                                 <div className="font-semibold text-white">{getLocalizedProductContent(p, language).name}</div>
-                                {p.expires_at && (
+                                {p.expires_at ? (
                                   <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-950/60 border border-amber-700/60 text-[10px] text-amber-300 font-medium">
                                     <Clock className="w-2.5 h-2.5 shrink-0" />
                                     <span>
@@ -3026,6 +3031,11 @@ export function AdminDashboard() {
                                         })}`
                                       )}
                                     </span>
+                                  </div>
+                                ) : (
+                                  <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 bg-emerald-950/40 border border-emerald-800/50 text-[10px] text-emerald-300 font-medium">
+                                    <Clock className="w-2.5 h-2.5 shrink-0" />
+                                    <span>{tr(language, 'Validity: Permanent', 'মেয়াদ: স্থায়ী')}</span>
                                   </div>
                                 )}
                               </td>

@@ -341,18 +341,30 @@ export function AdminProductEditor({
     }
   };
 
-  const DRAFT_KEY = 'shopnexa_product_editor_draft_v1';
+  const getDraftKey = (mode: 'own' | 'affiliate') => `shopnexa_product_editor_draft_${mode}_v1`;
+  const hasRestoredDraftRef = useRef(false);
 
-  // Restore unsaved draft automatically for brand new uploads if user had a connection/page reload
+  // Restore unsaved draft automatically for brand new uploads (strictly scoped by opened product type)
   useEffect(() => {
-    if (initialProduct || cloneSource) return;
+    if (initialProduct || cloneSource || hasRestoredDraftRef.current) return;
+    hasRestoredDraftRef.current = true;
     try {
-      const raw = localStorage.getItem(DRAFT_KEY);
+      const targetKey = getDraftKey(defaultType);
+      let raw = localStorage.getItem(targetKey);
+      if (!raw) {
+        const legacyRaw = localStorage.getItem('shopnexa_product_editor_draft_v1');
+        if (legacyRaw) {
+          const legacyParsed = JSON.parse(legacyRaw);
+          if (legacyParsed?.productType === defaultType) {
+            raw = legacyRaw;
+          }
+        }
+      }
       if (!raw) return;
       const d = JSON.parse(raw);
       if (!d || typeof d !== 'object') return;
+      if (d.productType && d.productType !== defaultType) return;
       if (typeof d.name === 'string' && d.name) setName(d.name);
-      if (d.productType === 'own' || d.productType === 'affiliate') setProductType(d.productType);
       if (typeof d.productCode === 'string') setProductCode(d.productCode);
       if (typeof d.sku === 'string') setSku(d.sku);
       if (typeof d.brand === 'string') setBrand(d.brand);
@@ -424,7 +436,7 @@ export function AdminProductEditor({
     }
     try {
       localStorage.setItem(
-        DRAFT_KEY,
+        getDraftKey(productType),
         JSON.stringify({
           productType,
           name,
@@ -535,7 +547,8 @@ export function AdminProductEditor({
 
   const clearSavedDraft = () => {
     try {
-      localStorage.removeItem(DRAFT_KEY);
+      localStorage.removeItem(getDraftKey(productType));
+      localStorage.removeItem('shopnexa_product_editor_draft_v1');
     } catch {
       // ignore
     }
@@ -2007,8 +2020,8 @@ export function AdminProductEditor({
                   <BrandWordmark
                     text={tr(
                       language,
-                      'Own SHOPNEXA ROBI HUB Product: Live on Website. Customers add to bag & purchase through SHOPNEXA ROBI HUB Direct Checkout.',
-                      'নিজস্ব SHOPNEXA ROBI HUB পণ্য: ওয়েবসাইটে লাইভ দেখাবে এবং ক্রেতা আপনার নিজের SHOPNEXA ROBI HUB চেকআউটে অর্ডার করবেন।'
+                      'Own SHOPNEXA ROBI HUB Product: Live on Website. Customers purchase via direct checkout, and you can set optional validity (months/years or permanent).',
+                      'নিজস্ব SHOPNEXA ROBI HUB পণ্য: ওয়েবসাইটে লাইভ দেখাবে, ক্রেতা সরাসরি চেকআউটে অর্ডার করবেন এবং চাইলে নিচে মেয়াদ (মাস/বছর বা স্থায়ী) সেট করতে পারবেন।'
                     )}
                   />
                 </span>
@@ -2167,6 +2180,213 @@ export function AdminProductEditor({
                   </p>
                 </div>
               )}
+
+              {/* Prominent Product Validity & Auto-Delete Timer (Same for Own Products & Trusted Partner Products) */}
+              {(() => {
+                const parsedValidityNum = validityValue.trim() ? Math.round(parseNum(validityValue, Number.NaN)) : 0;
+                const hasValidDuration =
+                  validityUnit !== 'none' && Number.isInteger(parsedValidityNum) && parsedValidityNum >= 1;
+                const keepExistingExpiry =
+                  Boolean(initialProduct?.expires_at) &&
+                  !resetValidity &&
+                  initialProduct?.validity_unit === validityUnit &&
+                  Number(initialProduct?.validity_value || 0) === parsedValidityNum;
+                const previewDate = hasValidDuration
+                  ? keepExistingExpiry && initialProduct?.expires_at
+                    ? new Date(initialProduct.expires_at)
+                    : computePreviewExpiryDate(new Date(), parsedValidityNum, validityUnit)
+                  : null;
+
+                return (
+                  <div
+                    className={`bg-zinc-900 border p-4 space-y-3 ${
+                      productType === 'own' ? 'border-emerald-600/45' : 'border-[#C9A227]/45'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Clock className="w-4 h-4 text-[#E4C76B] shrink-0" />
+                        <span className="font-semibold text-white">
+                          {tr(
+                            language,
+                            'Product Validity & Auto-Delete Timer (Optional)',
+                            'পণ্যের মেয়াদ ও স্বয়ংক্রিয় ডিলিট সময় (ঐচ্ছিক)'
+                          )}
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono uppercase px-2 py-0.5 border ${
+                            productType === 'own'
+                              ? 'border-emerald-500/60 bg-emerald-950/50 text-emerald-300'
+                              : 'border-[#C9A227]/60 bg-[#C9A227]/15 text-[#E4C76B]'
+                          }`}
+                        >
+                          {productType === 'own'
+                            ? tr(language, 'Own Product', 'নিজস্ব পণ্য')
+                            : tr(language, 'Trusted Partner', 'বিশ্বস্ত পার্টনার')}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-zinc-400">
+                        {tr(
+                          language,
+                          'Choose how many months or years this product stays live before auto-deletion.',
+                          'পণ্যটি কত মাস বা বছর চলবে তা নিজে সেট করুন — সময় শেষ হলে স্বয়ংক্রিয়ভাবে ডিলিট হয়ে যাবে।'
+                        )}
+                      </span>
+                    </div>
+
+                    {/* Quick Presets */}
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { unit: 'none' as const, val: '', en: 'No Expiry (Permanent)', bn: 'মেয়াদ নেই (স্থায়ী)' },
+                        { unit: 'months' as const, val: '1', en: '1 Month', bn: '১ মাস' },
+                        { unit: 'months' as const, val: '3', en: '3 Months', bn: '৩ মাস' },
+                        { unit: 'months' as const, val: '6', en: '6 Months', bn: '৬ মাস' },
+                        { unit: 'years' as const, val: '1', en: '1 Year', bn: '১ বছর' },
+                        { unit: 'years' as const, val: '2', en: '2 Years', bn: '২ বছর' },
+                      ].map((preset) => {
+                        const isSelected =
+                          preset.unit === 'none'
+                            ? validityUnit === 'none'
+                            : validityUnit === preset.unit &&
+                              String(Math.round(parseNum(validityValue, 0))) === preset.val;
+                        return (
+                          <button
+                            key={`${preset.unit}-${preset.val || 'none'}`}
+                            type="button"
+                            onClick={() => {
+                              setValidityUnit(preset.unit);
+                              setValidityValue(preset.val);
+                              if (preset.unit === 'none') setResetValidity(false);
+                            }}
+                            className={`px-3 py-1.5 border text-[11px] font-medium transition-colors ${
+                              isSelected
+                                ? 'bg-[#C9A227] text-black border-[#C9A227] font-semibold'
+                                : 'bg-zinc-950 text-zinc-300 border-zinc-700 hover:border-[#C9A227]'
+                            }`}
+                          >
+                            {tr(language, preset.en, preset.bn)}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Custom Duration Controls */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                      <div>
+                        <label className="block font-medium text-zinc-300 mb-1">
+                          {tr(language, 'Validity Unit', 'সময়ের একক')}
+                        </label>
+                        <select
+                          value={validityUnit}
+                          onChange={(e) => {
+                            const nextUnit = e.target.value as ProductValidityUnit;
+                            setValidityUnit(nextUnit);
+                            if (nextUnit === 'none') {
+                              setValidityValue('');
+                              setResetValidity(false);
+                            } else if (!validityValue.trim()) {
+                              setValidityValue('1');
+                            }
+                          }}
+                          className="w-full border border-zinc-700 bg-zinc-950 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none"
+                        >
+                          <option value="none" className="bg-zinc-950 text-white">
+                            {tr(language, 'No Expiry (Keep Permanently)', 'মেয়াদ নেই (আজীবন স্থায়ী থাকবে)')}
+                          </option>
+                          <option value="months" className="bg-zinc-950 text-white">
+                            {tr(language, 'Months', 'মাস')}
+                          </option>
+                          <option value="years" className="bg-zinc-950 text-white">
+                            {tr(language, 'Years', 'বছর')}
+                          </option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block font-medium text-zinc-300 mb-1">
+                          {validityUnit === 'years'
+                            ? tr(language, 'Number of Years *', 'কত বছর চলবে *')
+                            : validityUnit === 'months'
+                            ? tr(language, 'Number of Months *', 'কত মাস চলবে *')
+                            : tr(language, 'Duration Number', 'সংখ্যা (মাস / বছর)')}
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          disabled={validityUnit === 'none'}
+                          value={validityValue}
+                          onChange={(e) => setValidityValue(e.target.value)}
+                          placeholder={
+                            validityUnit === 'none'
+                              ? tr(language, 'Select Months or Years', 'মাস বা বছর নির্বাচন করুন')
+                              : validityUnit === 'years'
+                              ? tr(language, 'e.g. 1 or 2', 'যেমন: ১ অথবা ২')
+                              : tr(language, 'e.g. 3 or 6', 'যেমন: ৩ অথবা ৬')
+                          }
+                          className="w-full border border-zinc-700 bg-zinc-950 disabled:opacity-50 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="bg-zinc-950 border border-zinc-800 px-3 py-2 min-h-[38px] flex items-center">
+                        {validityUnit === 'none' ? (
+                          <span className="text-[11px] text-emerald-300 font-medium">
+                            {tr(
+                              language,
+                              'Permanent: Stays live until you manually delete it.',
+                              'স্থায়ী: আপনি নিজে ডিলিট না করা পর্যন্ত থাকবে।'
+                            )}
+                          </span>
+                        ) : previewDate && hasValidDuration ? (
+                          <span className="text-[11px] text-[#E4C76B] font-medium">
+                            {tr(
+                              language,
+                              `Auto-deletes on ${previewDate.toLocaleDateString('en-US', {
+                                year: 'numeric',
+                                month: 'short',
+                                day: 'numeric',
+                              })} (${formatValidityPeriodText(parsedValidityNum, validityUnit, 'en')})`,
+                              `স্বয়ংক্রিয় ডিলিট: ${previewDate.toLocaleDateString('bn-BD', {
+                                year: 'numeric',
+                                month: 'long',
+                                day: 'numeric',
+                              })} (${formatValidityPeriodText(parsedValidityNum, validityUnit, 'bn')})`
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-amber-300">
+                            {tr(
+                              language,
+                              'Enter a whole number (1 or higher).',
+                              '১ বা তার বেশি পূর্ণ সংখ্যা লিখুন।'
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {initialProduct?.expires_at &&
+                      validityUnit !== 'none' &&
+                      initialProduct.validity_unit === validityUnit &&
+                      Number(initialProduct.validity_value || 0) === parsedValidityNum && (
+                        <label className="inline-flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer pt-1">
+                          <input
+                            type="checkbox"
+                            checked={resetValidity}
+                            onChange={(e) => setResetValidity(e.target.checked)}
+                            className="accent-[#C9A227]"
+                          />
+                          <span>
+                            {tr(
+                              language,
+                              'Restart countdown timer from today',
+                              'আজকের তারিখ থেকে নতুন করে মেয়াদ গণনা শুরু করুন'
+                            )}
+                          </span>
+                        </label>
+                      )}
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
@@ -2374,198 +2594,6 @@ export function AdminProductEditor({
                   />
                 </div>
               </div>
-
-              {/* Admin-Controlled Product Validity & Auto-Delete Timer */}
-              {(() => {
-                const parsedValidityNum = validityValue.trim() ? Math.round(parseNum(validityValue, Number.NaN)) : 0;
-                const hasValidDuration =
-                  validityUnit !== 'none' && Number.isInteger(parsedValidityNum) && parsedValidityNum >= 1;
-                const keepExistingExpiry =
-                  Boolean(initialProduct?.expires_at) &&
-                  !resetValidity &&
-                  initialProduct?.validity_unit === validityUnit &&
-                  Number(initialProduct?.validity_value || 0) === parsedValidityNum;
-                const previewDate = hasValidDuration
-                  ? keepExistingExpiry && initialProduct?.expires_at
-                    ? new Date(initialProduct.expires_at)
-                    : computePreviewExpiryDate(new Date(), parsedValidityNum, validityUnit)
-                  : null;
-
-                return (
-                  <div className="bg-zinc-900 border border-[#C9A227]/40 p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Clock className="w-4 h-4 text-[#E4C76B] shrink-0" />
-                        <span className="font-semibold text-white">
-                          {tr(
-                            language,
-                            'Product Validity & Auto-Delete Timer (Optional)',
-                            'পণ্যের মেয়াদ ও স্বয়ংক্রিয় ডিলিট সময় (ঐচ্ছিক)'
-                          )}
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-zinc-400">
-                        {tr(
-                          language,
-                          'Choose how many months or years this product stays live before auto-deletion.',
-                          'পণ্যটি কত মাস বা বছর চলবে তা নিজে সেট করুন — সময় শেষ হলে স্বয়ংক্রিয়ভাবে ডিলিট হয়ে যাবে।'
-                        )}
-                      </span>
-                    </div>
-
-                    {/* Quick Presets */}
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { unit: 'none' as const, val: '', en: 'No Expiry (Permanent)', bn: 'মেয়াদ নেই (স্থায়ী)' },
-                        { unit: 'months' as const, val: '1', en: '1 Month', bn: '১ মাস' },
-                        { unit: 'months' as const, val: '3', en: '3 Months', bn: '৩ মাস' },
-                        { unit: 'months' as const, val: '6', en: '6 Months', bn: '৬ মাস' },
-                        { unit: 'years' as const, val: '1', en: '1 Year', bn: '১ বছর' },
-                        { unit: 'years' as const, val: '2', en: '2 Years', bn: '২ বছর' },
-                      ].map((preset) => {
-                        const isSelected =
-                          preset.unit === 'none'
-                            ? validityUnit === 'none'
-                            : validityUnit === preset.unit &&
-                              String(Math.round(parseNum(validityValue, 0))) === preset.val;
-                        return (
-                          <button
-                            key={`${preset.unit}-${preset.val || 'none'}`}
-                            type="button"
-                            onClick={() => {
-                              setValidityUnit(preset.unit);
-                              setValidityValue(preset.val);
-                              if (preset.unit === 'none') setResetValidity(false);
-                            }}
-                            className={`px-3 py-1.5 border text-[11px] font-medium transition-colors ${
-                              isSelected
-                                ? 'bg-[#C9A227] text-black border-[#C9A227] font-semibold'
-                                : 'bg-zinc-950 text-zinc-300 border-zinc-700 hover:border-[#C9A227]'
-                            }`}
-                          >
-                            {tr(language, preset.en, preset.bn)}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Custom Duration Controls */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                      <div>
-                        <label className="block font-medium text-zinc-300 mb-1">
-                          {tr(language, 'Validity Unit', 'সময়ের একক')}
-                        </label>
-                        <select
-                          value={validityUnit}
-                          onChange={(e) => {
-                            const nextUnit = e.target.value as ProductValidityUnit;
-                            setValidityUnit(nextUnit);
-                            if (nextUnit === 'none') {
-                              setValidityValue('');
-                              setResetValidity(false);
-                            } else if (!validityValue.trim()) {
-                              setValidityValue('1');
-                            }
-                          }}
-                          className="w-full border border-zinc-700 bg-zinc-950 text-white px-3 py-2 focus:border-[#C9A227] focus:outline-none"
-                        >
-                          <option value="none" className="bg-zinc-950 text-white">
-                            {tr(language, 'No Expiry (Keep Permanently)', 'মেয়াদ নেই (আজীবন স্থায়ী থাকবে)')}
-                          </option>
-                          <option value="months" className="bg-zinc-950 text-white">
-                            {tr(language, 'Months', 'মাস')}
-                          </option>
-                          <option value="years" className="bg-zinc-950 text-white">
-                            {tr(language, 'Years', 'বছর')}
-                          </option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block font-medium text-zinc-300 mb-1">
-                          {validityUnit === 'years'
-                            ? tr(language, 'Number of Years *', 'কত বছর চলবে *')
-                            : validityUnit === 'months'
-                            ? tr(language, 'Number of Months *', 'কত মাস চলবে *')
-                            : tr(language, 'Duration Number', 'সংখ্যা (মাস / বছর)')}
-                        </label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          disabled={validityUnit === 'none'}
-                          value={validityValue}
-                          onChange={(e) => setValidityValue(e.target.value)}
-                          placeholder={
-                            validityUnit === 'none'
-                              ? tr(language, 'Select Months or Years', 'মাস বা বছর নির্বাচন করুন')
-                              : validityUnit === 'years'
-                              ? tr(language, 'e.g. 1 or 2', 'যেমন: ১ অথবা ২')
-                              : tr(language, 'e.g. 3 or 6', 'যেমন: ৩ অথবা ৬')
-                          }
-                          className="w-full border border-zinc-700 bg-zinc-950 disabled:opacity-50 text-white placeholder:text-zinc-500 px-3 py-2 font-mono focus:border-[#C9A227] focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="bg-zinc-950 border border-zinc-800 px-3 py-2 min-h-[38px] flex items-center">
-                        {validityUnit === 'none' ? (
-                          <span className="text-[11px] text-emerald-300 font-medium">
-                            {tr(
-                              language,
-                              'Permanent: Stays live until you manually delete it.',
-                              'স্থায়ী: আপনি নিজে ডিলিট না করা পর্যন্ত থাকবে।'
-                            )}
-                          </span>
-                        ) : previewDate && hasValidDuration ? (
-                          <span className="text-[11px] text-[#E4C76B] font-medium">
-                            {tr(
-                              language,
-                              `Auto-deletes on ${previewDate.toLocaleDateString('en-US', {
-                                year: 'numeric',
-                                month: 'short',
-                                day: 'numeric',
-                              })} (${formatValidityPeriodText(parsedValidityNum, validityUnit, 'en')})`,
-                              `স্বয়ংক্রিয় ডিলিট: ${previewDate.toLocaleDateString('bn-BD', {
-                                year: 'numeric',
-                                month: 'long',
-                                day: 'numeric',
-                              })} (${formatValidityPeriodText(parsedValidityNum, validityUnit, 'bn')})`
-                            )}
-                          </span>
-                        ) : (
-                          <span className="text-[11px] text-amber-300">
-                            {tr(
-                              language,
-                              'Enter a whole number (1 or higher).',
-                              '১ বা তার বেশি পূর্ণ সংখ্যা লিখুন।'
-                            )}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {initialProduct?.expires_at &&
-                      validityUnit !== 'none' &&
-                      initialProduct.validity_unit === validityUnit &&
-                      Number(initialProduct.validity_value || 0) === parsedValidityNum && (
-                        <label className="inline-flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer pt-1">
-                          <input
-                            type="checkbox"
-                            checked={resetValidity}
-                            onChange={(e) => setResetValidity(e.target.checked)}
-                            className="accent-[#C9A227]"
-                          />
-                          <span>
-                            {tr(
-                              language,
-                              'Restart countdown timer from today',
-                              'আজকের তারিখ থেকে নতুন করে মেয়াদ গণনা শুরু করুন'
-                            )}
-                          </span>
-                        </label>
-                      )}
-                  </div>
-                );
-              })()}
 
               <div className="bg-zinc-900 border border-zinc-800 p-3 space-y-2">
                 <p className="text-[11px] font-semibold text-[#E4C76B]">

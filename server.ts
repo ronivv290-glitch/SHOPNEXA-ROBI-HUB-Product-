@@ -290,10 +290,26 @@ function logServerError(route: string, err: unknown): void {
   }
 }
 
+function resolveValidUserId(reqOrUserId: AuthenticatedRequest | number | null | undefined): number | null {
+  const candidate =
+    typeof reqOrUserId === 'number'
+      ? reqOrUserId
+      : reqOrUserId && typeof reqOrUserId === 'object'
+      ? reqOrUserId.auth?.userId
+      : null;
+  if (typeof candidate !== 'number' || !Number.isInteger(candidate) || candidate <= 0) {
+    return null;
+  }
+  const row = db.prepare(`SELECT id FROM users WHERE id = ?`).get(candidate) as { id: number } | undefined;
+  return row ? row.id : null;
+}
+
 function createNotification(userId: number | null, type: string, title: string, message: string): void {
   try {
+    const validUserId = userId === null ? null : resolveValidUserId(userId);
+    if (userId !== null && validUserId === null) return;
     db.prepare(`INSERT INTO notifications (user_id, type, title, message) VALUES (?, ?, ?, ?)`).run(
-      userId,
+      validUserId,
       type,
       title,
       message
@@ -1986,6 +2002,11 @@ app.get('/api/addresses', requireAuth, (req: AuthenticatedRequest, res) => {
 });
 
 app.post('/api/addresses', requireAuth, (req: AuthenticatedRequest, res) => {
+  const validUserId = resolveValidUserId(req);
+  if (!validUserId) {
+    res.status(401).json({ error: 'Customer account required to save address.' });
+    return;
+  }
   const b = req.body || {};
   const fullName = sanitizeString(b.full_name, 500);
   const mobile = sanitizeString(b.mobile, 100);
@@ -1995,7 +2016,7 @@ app.post('/api/addresses', requireAuth, (req: AuthenticatedRequest, res) => {
     return;
   }
   if (b.is_default) {
-    db.prepare(`UPDATE addresses SET is_default = 0 WHERE user_id = ?`).run(req.auth!.userId);
+    db.prepare(`UPDATE addresses SET is_default = 0 WHERE user_id = ?`).run(validUserId);
   }
   const result = db
     .prepare(
@@ -2007,7 +2028,7 @@ app.post('/api/addresses', requireAuth, (req: AuthenticatedRequest, res) => {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
-      req.auth!.userId,
+      validUserId,
       sanitizeString(b.label || 'Home', 200),
       b.is_default ? 1 : 0,
       fullName,
@@ -2105,36 +2126,51 @@ app.get('/api/wishlist', requireAuth, (req: AuthenticatedRequest, res) => {
 });
 
 app.post('/api/wishlist/toggle', requireAuth, (req: AuthenticatedRequest, res) => {
+  const validUserId = resolveValidUserId(req);
+  if (!validUserId) {
+    res.status(401).json({ error: 'Customer account required.' });
+    return;
+  }
   const productId = Number(req.body.productId);
   const existing = db
     .prepare(`SELECT id FROM wishlist_items WHERE user_id = ? AND product_id = ?`)
-    .get(req.auth!.userId, productId);
+    .get(validUserId, productId);
   if (existing) {
-    db.prepare(`DELETE FROM wishlist_items WHERE user_id = ? AND product_id = ?`).run(req.auth!.userId, productId);
+    db.prepare(`DELETE FROM wishlist_items WHERE user_id = ? AND product_id = ?`).run(validUserId, productId);
     res.json({ wishlisted: false });
   } else {
-    db.prepare(`INSERT INTO wishlist_items (user_id, product_id) VALUES (?, ?)`).run(req.auth!.userId, productId);
+    db.prepare(`INSERT INTO wishlist_items (user_id, product_id) VALUES (?, ?)`).run(validUserId, productId);
     res.json({ wishlisted: true });
   }
 });
 
 // ---------- CART PERSISTENCE (DB-backed for signed-in customers) ----------
 app.get('/api/cart', requireAuth, (req: AuthenticatedRequest, res) => {
-  const rows = db.prepare(`SELECT * FROM cart_items WHERE user_id = ?`).all(req.auth!.userId) as any[];
+  const validUserId = resolveValidUserId(req);
+  if (!validUserId) {
+    res.json([]);
+    return;
+  }
+  const rows = db.prepare(`SELECT * FROM cart_items WHERE user_id = ?`).all(validUserId) as any[];
   res.json(rows);
 });
 
 app.post('/api/cart/sync', requireAuth, (req: AuthenticatedRequest, res) => {
+  const validUserId = resolveValidUserId(req);
+  if (!validUserId) {
+    res.json({ success: true });
+    return;
+  }
   const items = Array.isArray(req.body.items) ? req.body.items : [];
   const tx = db.transaction(() => {
-    db.prepare(`DELETE FROM cart_items WHERE user_id = ?`).run(req.auth!.userId);
+    db.prepare(`DELETE FROM cart_items WHERE user_id = ?`).run(validUserId);
     const ins = db.prepare(
       `INSERT INTO cart_items (user_id, product_id, color_id, size_id, variation_id, quantity) VALUES (?, ?, ?, ?, ?, ?)`
     );
     for (const item of items) {
       if (item.product_id && item.quantity > 0) {
         ins.run(
-          req.auth!.userId,
+          validUserId,
           Number(item.product_id),
           item.color_id ? Number(item.color_id) : null,
           item.size_id ? Number(item.size_id) : null,
@@ -2167,7 +2203,7 @@ app.post('/api/affiliate/track', (req: AuthenticatedRequest, res) => {
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run(
     product.id,
-    req.auth?.userId ?? null,
+    resolveValidUserId(req),
     sanitizeString(req.body?.selected_color, 80),
     sanitizeString(req.body?.selected_size, 80),
     sanitizeString(req.body?.selected_model, 120),
@@ -2196,7 +2232,7 @@ app.get('/api/affiliate/go/:id', (req: AuthenticatedRequest, res) => {
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run(
     product.id,
-    req.auth?.userId ?? null,
+    resolveValidUserId(req),
     sanitizeString(req.query.color, 80),
     sanitizeString(req.query.size, 80),
     sanitizeString(req.query.model, 120),
@@ -2660,6 +2696,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
       const finalTotal = Number(Math.max(0, subtotal - discountAmount + shippingCharge + taxAmount).toFixed(2));
       const orderNumber = `SNX-${Date.now().toString().slice(-6)}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
 
+      const validUserId = resolveValidUserId(req);
       const orderRes = db
         .prepare(
           `INSERT INTO orders (
@@ -2671,7 +2708,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
         )
         .run(
           orderNumber,
-          req.auth?.userId ?? null,
+          validUserId,
           customerName,
           customerEmail,
           customerPhone,
@@ -2753,10 +2790,10 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
          VALUES (?, ?, ?, ?, 'USD', 'pending', ?)`
       ).run(orderId, paymentMethod, transactionId, finalTotal, 'Order placed via SHOPNEXA ROBI HUB checkout');
 
-      if (req.auth?.userId) {
-        db.prepare(`DELETE FROM cart_items WHERE user_id = ?`).run(req.auth.userId);
+      if (validUserId) {
+        db.prepare(`DELETE FROM cart_items WHERE user_id = ?`).run(validUserId);
         createNotification(
-          req.auth.userId,
+          validUserId,
           'order',
           `Order ${orderNumber} Placed`,
           `Thank you ${customerName}. Your order total is $${finalTotal.toFixed(2)} via ${paymentMethod.toUpperCase()}.`
@@ -2919,15 +2956,16 @@ app.post('/api/reviews', (req: AuthenticatedRequest, res) => {
     return;
   }
 
+  const validReviewUserId = resolveValidUserId(req);
   let isVerifiedPurchase = 0;
-  if (req.auth?.userId) {
+  if (validReviewUserId) {
     const purchased = db
       .prepare(
         `SELECT o.id FROM orders o
          JOIN order_items oi ON oi.order_id = o.id
          WHERE o.user_id = ? AND oi.product_id = ?`
       )
-      .get(req.auth.userId, productId);
+      .get(validReviewUserId, productId);
     if (purchased) isVerifiedPurchase = 1;
   }
 
@@ -2941,7 +2979,7 @@ app.post('/api/reviews', (req: AuthenticatedRequest, res) => {
     )
     .run(
       productId,
-      req.auth?.userId ?? null,
+      validReviewUserId,
       authorName,
       rating,
       sanitizeString(b.title, 120),
