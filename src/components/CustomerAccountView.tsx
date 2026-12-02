@@ -759,9 +759,8 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                       </select>
                       <input
                         type="text"
-                        required
                         list="bd-account-districts"
-                        placeholder={tr(language, 'District *', 'জেলা *')}
+                        placeholder={tr(language, 'District', 'জেলা')}
                         value={newAddr.district || ''}
                         onChange={(e) => setNewAddr({ ...newAddr, district: e.target.value })}
                         className={addrInputCls}
@@ -789,16 +788,14 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                       />
                       <input
                         type="text"
-                        required
-                        placeholder={tr(language, 'Post Office *', 'ডাকঘর *')}
+                        placeholder={tr(language, 'Post Office', 'ডাকঘর')}
                         value={newAddr.post_office || ''}
                         onChange={(e) => setNewAddr({ ...newAddr, post_office: e.target.value })}
                         className={addrInputCls}
                       />
                       <input
                         type="text"
-                        required
-                        placeholder={tr(language, 'Postal Code *', 'পোস্টাল কোড *')}
+                        placeholder={tr(language, 'Postal Code', 'পোস্টাল কোড')}
                         value={newAddr.postal_code || ''}
                         onChange={(e) => setNewAddr({ ...newAddr, postal_code: e.target.value })}
                         className={addrInputCls}
@@ -826,8 +823,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                       />
                       <input
                         type="text"
-                        required
-                        placeholder={tr(language, 'Area / Sector *', 'এলাকা / বাজার *')}
+                        placeholder={tr(language, 'Area / Sector', 'এলাকা / বাজার')}
                         value={newAddr.area || ''}
                         onChange={(e) => setNewAddr({ ...newAddr, area: e.target.value })}
                         className={addrInputCls}
@@ -886,32 +882,28 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     <>
                       <input
                         type="text"
-                        required
-                        placeholder={tr(language, 'State / Province *', 'স্টেট / প্রদেশ *')}
+                        placeholder={tr(language, 'State / Province', 'স্টেট / প্রদেশ')}
                         value={newAddr.state_province || ''}
                         onChange={(e) => setNewAddr({ ...newAddr, state_province: e.target.value })}
                         className={addrInputCls}
                       />
                       <input
                         type="text"
-                        required
-                        placeholder={tr(language, 'City *', 'শহর *')}
+                        placeholder={tr(language, 'City', 'শহর')}
                         value={newAddr.city || ''}
                         onChange={(e) => setNewAddr({ ...newAddr, city: e.target.value, district: e.target.value })}
                         className={addrInputCls}
                       />
                       <input
                         type="text"
-                        required
-                        placeholder={tr(language, 'Postal / ZIP Code *', 'পোস্টাল / জিপ কোড *')}
+                        placeholder={tr(language, 'Postal / ZIP Code', 'পোস্টাল / জিপ কোড')}
                         value={newAddr.postal_code || ''}
                         onChange={(e) => setNewAddr({ ...newAddr, postal_code: e.target.value })}
                         className={addrInputCls}
                       />
                       <input
                         type="text"
-                        required
-                        placeholder={tr(language, 'Street Address *', 'বিস্তারিত ঠিকানা *')}
+                        placeholder={tr(language, 'Street Address', 'বিস্তারিত ঠিকানা')}
                         value={newAddr.street_address || ''}
                         onChange={(e) => setNewAddr({ ...newAddr, street_address: e.target.value })}
                         className={`sm:col-span-2 ${addrInputCls}`}

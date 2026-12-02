@@ -3262,9 +3262,13 @@ export function AdminDashboard() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <p className="font-semibold text-white">{tr(language, 'Detailed Delivery Address', 'বিস্তারিত ডেলিভারি ঠিকানা')}</p>
+                      <p className="font-semibold text-white">{tr(language, 'Customer & Delivery Address', 'ক্রেতা ও বিস্তারিত ডেলিভারি ঠিকানা')}</p>
+                      <p className="text-zinc-200 font-semibold">
+                        {selectedOrder.customer_name} · <span className="font-mono text-[#E4C76B]">{selectedOrder.customer_phone}</span>
+                        {selectedOrder.alt_phone ? ` (${tr(language, 'Alt:', 'বিকল্প:')} ${selectedOrder.alt_phone})` : ''}
+                      </p>
                       <p className="text-zinc-300 leading-relaxed">
-                        {formatDetailedAddress(selectedOrder.address, language)}
+                        {formatDetailedAddress(selectedOrder.address, language) || tr(language, 'No address details provided', 'ঠিকানার বিস্তারিত দেওয়া হয়নি')}
                       </p>
                       {selectedOrder.address.landmark && (
                         <p className="text-zinc-400">
@@ -3276,10 +3280,31 @@ export function AdminDashboard() {
                           {tr(language, 'Delivery Note:', 'ডেলিভারি নির্দেশনা:')} {selectedOrder.address.instructions}
                         </p>
                       )}
+                      {selectedOrder.notes && (
+                        <p className="text-zinc-400">
+                          {tr(language, 'Order Note:', 'অর্ডার নোট:')} {selectedOrder.notes}
+                        </p>
+                      )}
                       {selectedOrder.transaction_id && (
                         <p className="font-mono text-[#E4C76B] mt-1">
                           {tr(language, 'Transaction ID:', 'ট্রানজেকশন আইডি:')} {selectedOrder.transaction_id}
                         </p>
+                      )}
+                      {selectedOrder.items && selectedOrder.items.length > 0 && (
+                        <div className="mt-2 pt-2 border-t border-zinc-800 space-y-1">
+                          <p className="font-semibold text-zinc-200">{tr(language, 'Ordered Products', 'অর্ডারকৃত পণ্যসমূহ')}</p>
+                          {selectedOrder.items.map((item) => (
+                            <div key={item.id} className="flex items-center justify-between gap-2 text-[11px] text-zinc-300">
+                              <span className="truncate">
+                                {item.product_name} × {item.quantity}
+                                {[item.color_name, item.size_label, item.model_name].filter(Boolean).length > 0
+                                  ? ` (${[item.color_name, item.size_label, item.model_name].filter(Boolean).join(' / ')})`
+                                  : ''}
+                              </span>
+                              <span className="font-mono text-white shrink-0">{formatPrice(item.line_total)}</span>
+                            </div>
+                          ))}
+                        </div>
                       )}
                     </div>
                     <div className="grid grid-cols-2 gap-2">

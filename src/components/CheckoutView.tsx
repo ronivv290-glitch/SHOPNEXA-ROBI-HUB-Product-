@@ -31,8 +31,8 @@ const EMPTY_ADDRESS: CustomerAddress = {
   alt_phone: '',
   email: '',
   country: 'Bangladesh',
-  division: 'Rangpur',
-  district: 'Rangpur',
+  division: '',
+  district: '',
   upazila: '',
   thana: '',
   post_office: '',
@@ -51,6 +51,27 @@ const EMPTY_ADDRESS: CustomerAddress = {
   landmark: '',
   instructions: '',
 };
+
+const CHECKOUT_DRAFT_KEY = 'shopnexa_checkout_draft_v1';
+
+interface CheckoutDraft {
+  address?: Partial<CustomerAddress>;
+  paymentMethod?: PaymentMethod;
+  transactionId?: string;
+  couponCode?: string;
+  orderNotes?: string;
+}
+
+function loadCheckoutDraft(): CheckoutDraft | null {
+  try {
+    const raw = localStorage.getItem(CHECKOUT_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as CheckoutDraft) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function CheckoutView() {
   const {
@@ -74,29 +95,47 @@ export function CheckoutView() {
     ? detectedCountry
     : 'International';
 
+  const [initialDraft] = useState<CheckoutDraft | null>(() => loadCheckoutDraft());
   const [savedAddresses, setSavedAddresses] = useState<CustomerAddress[]>([]);
-  const [address, setAddress] = useState<CustomerAddress>({
+  const [address, setAddress] = useState<CustomerAddress>(() => ({
     ...EMPTY_ADDRESS,
     country: defaultCountry,
-    division: defaultCountry === 'Bangladesh' ? 'Rangpur' : '',
-    district: defaultCountry === 'Bangladesh' ? 'Rangpur' : '',
+    division: '',
+    district: '',
     full_name: user?.name || '',
     mobile: user?.phone || '',
-    email: user?.email || '',
-  });
+    email: '',
+    ...(initialDraft?.address || {}),
+  }));
   const [saveAddressToAccount, setSaveAddressToAccount] = useState(true);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
-  const [transactionId, setTransactionId] = useState('');
-  const [couponCode, setCouponCode] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(() => initialDraft?.paymentMethod || 'cod');
+  const [transactionId, setTransactionId] = useState(() => initialDraft?.transactionId || '');
+  const [couponCode, setCouponCode] = useState(() => initialDraft?.couponCode || '');
   const [appliedDiscount, setAppliedDiscount] = useState<{ code: string; amount: number } | null>(null);
   const [shippingQuote, setShippingQuote] = useState<{
     shipping_charge: number;
     estimated_days: string;
     zone_name: string;
   }>({ shipping_charge: 0, estimated_days: '2–5 Business Days', zone_name: 'Standard' });
-  const [orderNotes, setOrderNotes] = useState('');
+  const [orderNotes, setOrderNotes] = useState(() => initialDraft?.orderNotes || '');
   const [submitting, setSubmitting] = useState(false);
   const [copiedWallet, setCopiedWallet] = useState(false);
+
+  // Auto-save form draft continuously so customers never lose progress even if they switch apps/tabs to check district/address
+  useEffect(() => {
+    try {
+      const payload: CheckoutDraft = {
+        address,
+        paymentMethod,
+        transactionId,
+        couponCode,
+        orderNotes,
+      };
+      localStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [address, paymentMethod, transactionId, couponCode, orderNotes]);
 
   useEffect(() => {
     if (authToken) {
@@ -105,7 +144,19 @@ export function CheckoutView() {
         .then((list: CustomerAddress[]) => {
           setSavedAddresses(list);
           const def = list.find((a) => a.is_default) || list[0];
-          if (def) setAddress({ ...EMPTY_ADDRESS, ...def });
+          if (def) {
+            setAddress((prev) => {
+              const hasTypedInput = Boolean(
+                prev.full_name?.trim() ||
+                  prev.mobile?.trim() ||
+                  prev.district?.trim() ||
+                  prev.upazila?.trim() ||
+                  prev.area?.trim() ||
+                  prev.street_address?.trim()
+              );
+              return hasTypedInput ? prev : { ...EMPTY_ADDRESS, ...def, email: '' };
+            });
+          }
         })
         .catch(() => {});
     }
@@ -224,7 +275,7 @@ export function CheckoutView() {
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
         body: JSON.stringify({
-          address,
+          address: { ...address, email: '' },
           payment_method: paymentMethod,
           transaction_id: transactionId.trim(),
           coupon_code: appliedDiscount?.code || '',
@@ -246,6 +297,11 @@ export function CheckoutView() {
 
       setLastCompletedOrder(data.order);
       clearCart();
+      try {
+        localStorage.removeItem(CHECKOUT_DRAFT_KEY);
+      } catch {
+        // ignore storage errors
+      }
       await refreshStore(true);
       showToast(
         tr(
@@ -311,7 +367,9 @@ export function CheckoutView() {
               <p className="font-semibold text-[#E4C76B]">{tr(language, 'Customer', 'ক্রেতার তথ্য')}</p>
               <p className="text-white">{lastCompletedOrder.customer_name}</p>
               <p className="text-zinc-300">{lastCompletedOrder.customer_phone}</p>
-              <p className="text-zinc-300">{lastCompletedOrder.customer_email}</p>
+              {lastCompletedOrder.customer_email ? (
+                <p className="text-zinc-300">{lastCompletedOrder.customer_email}</p>
+              ) : null}
             </div>
             <div className="space-y-1">
               <p className="font-semibold text-[#E4C76B]">{tr(language, 'Delivery Address', 'ডেলিভারির ঠিকানা')}</p>
@@ -511,28 +569,15 @@ export function CheckoutView() {
                   className={inputCls}
                 />
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <label className="block font-medium text-zinc-300 mb-1">
-                  {tr(language, 'Alternative Phone Number', 'বিকল্প মোবাইল নম্বর')}
+                  {tr(language, 'Alternative Phone Number (Optional)', 'বিকল্প মোবাইল নম্বর (যদি থাকে)')}
                 </label>
                 <input
                   type="tel"
                   value={address.alt_phone}
                   onChange={(e) => setAddress({ ...address, id: undefined, alt_phone: e.target.value })}
                   placeholder={tr(language, 'Optional backup phone', 'বিকল্প নম্বর (যদি থাকে)')}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block font-medium text-zinc-300 mb-1">
-                  {tr(language, 'Email Address *', 'ইমেইল ঠিকানা *')}
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={address.email}
-                  onChange={(e) => setAddress({ ...address, id: undefined, email: e.target.value })}
-                  placeholder="name@example.com"
                   className={inputCls}
                 />
               </div>
@@ -564,13 +609,16 @@ export function CheckoutView() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Division *', 'বিভাগ *')}
+                    {tr(language, 'Division', 'বিভাগ')}
                   </label>
                   <select
                     value={address.division}
                     onChange={(e) => setAddress({ ...address, id: undefined, division: e.target.value })}
                     className={inputCls}
                   >
+                    <option value="" className="bg-zinc-950 text-zinc-400">
+                      {tr(language, 'Select Division (Optional)', 'বিভাগ বেছে নিন (ঐচ্ছিক)')}
+                    </option>
                     {BD_DIVISIONS.map((d) => (
                       <option key={d.value} value={d.value} className="bg-zinc-950 text-white">
                         {language === 'bn' ? d.bn : d.en}
@@ -580,15 +628,14 @@ export function CheckoutView() {
                 </div>
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'District *', 'জেলা *')}
+                    {tr(language, 'District', 'জেলা')}
                   </label>
                   <input
                     type="text"
-                    required
                     list="bd-checkout-districts"
                     value={address.district}
                     onChange={(e) => setAddress({ ...address, id: undefined, district: e.target.value })}
-                    placeholder={tr(language, 'e.g. Dhaka, Rangpur, Chattogram', 'যেমন: ঢাকা, রংপুর, চট্টগ্রাম')}
+                    placeholder={tr(language, 'Type any district (e.g. Dhaka, Rangpur)', 'যেকোনো জেলার নাম লিখুন (যেমন: ঢাকা, রংপুর)')}
                     className={inputCls}
                   />
                   <datalist id="bd-checkout-districts">
@@ -625,11 +672,10 @@ export function CheckoutView() {
                 </div>
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Post Office *', 'ডাকঘর *')}
+                    {tr(language, 'Post Office', 'ডাকঘর')}
                   </label>
                   <input
                     type="text"
-                    required
                     value={address.post_office || ''}
                     onChange={(e) => setAddress({ ...address, id: undefined, post_office: e.target.value })}
                     placeholder={tr(language, 'Post Office name', 'ডাকঘরের নাম লিখুন')}
@@ -638,11 +684,10 @@ export function CheckoutView() {
                 </div>
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Postal Code *', 'পোস্টাল কোড *')}
+                    {tr(language, 'Postal Code', 'পোস্টাল কোড')}
                   </label>
                   <input
                     type="text"
-                    required
                     value={address.postal_code}
                     onChange={(e) => setAddress({ ...address, id: undefined, postal_code: e.target.value })}
                     placeholder={tr(language, 'e.g. 5400', 'যেমন: ৫৪০০')}
@@ -699,11 +744,10 @@ export function CheckoutView() {
                 </div>
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Area / Sector / Bazar *', 'এলাকা / সেক্টর / বাজার *')}
+                    {tr(language, 'Area / Sector / Bazar', 'এলাকা / সেক্টর / বাজার')}
                   </label>
                   <input
                     type="text"
-                    required
                     value={address.area}
                     onChange={(e) => setAddress({ ...address, id: undefined, area: e.target.value })}
                     placeholder={tr(language, 'e.g. Jahaj Company More, Gulshan-2', 'যেমন: জাহাজ কোম্পানি মোড়, গুলশান-২')}
@@ -799,11 +843,10 @@ export function CheckoutView() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'State / Province / Region *', 'স্টেট / প্রদেশ *')}
+                    {tr(language, 'State / Province / Region', 'স্টেট / প্রদেশ')}
                   </label>
                   <input
                     type="text"
-                    required
                     value={address.state_province}
                     onChange={(e) => setAddress({ ...address, id: undefined, state_province: e.target.value })}
                     className={inputCls}
@@ -811,11 +854,10 @@ export function CheckoutView() {
                 </div>
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'City *', 'শহর *')}
+                    {tr(language, 'City', 'শহর')}
                   </label>
                   <input
                     type="text"
-                    required
                     value={address.city}
                     onChange={(e) => setAddress({ ...address, id: undefined, city: e.target.value })}
                     className={inputCls}
@@ -834,11 +876,10 @@ export function CheckoutView() {
                 </div>
                 <div>
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Postal / ZIP Code *', 'পোস্টাল / জিপ কোড *')}
+                    {tr(language, 'Postal / ZIP Code', 'পোস্টাল / জিপ কোড')}
                   </label>
                   <input
                     type="text"
-                    required
                     value={address.postal_code}
                     onChange={(e) => setAddress({ ...address, id: undefined, postal_code: e.target.value })}
                     className={inputCls}
@@ -846,11 +887,10 @@ export function CheckoutView() {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block font-medium text-zinc-300 mb-1">
-                    {tr(language, 'Street Address *', 'বিস্তারিত সড়ক ঠিকানা *')}
+                    {tr(language, 'Street Address', 'বিস্তারিত সড়ক ঠিকানা')}
                   </label>
                   <input
                     type="text"
-                    required
                     value={address.street_address}
                     onChange={(e) => setAddress({ ...address, id: undefined, street_address: e.target.value })}
                     className={inputCls}

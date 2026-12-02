@@ -830,6 +830,7 @@ const EXACT_API_EN_TO_BN: Record<string, string> = {
   'Gmail verification or recovery codes are already configured. Use those to sign in.': 'জিমেইল যাচাইকরণ অথবা রিকভারি কোড আগে থেকেই চালু আছে। অনুগ্রহ করে সেগুলো দিয়ে প্রবেশ করুন।',
   'Administrator password confirmation is incorrect.': 'নিশ্চিতকরণ অ্যাডমিন পাসওয়ার্ডটি সঠিক নয়।',
   'Full name and mobile number are required.': 'পুরো নাম এবং মোবাইল নম্বর দেওয়া আবশ্যক।',
+  'Customer name and mobile number are required.': 'ক্রেতার নাম এবং মোবাইল নম্বর দেওয়া আবশ্যক।',
   'Customer name, email, and mobile number are required.': 'ক্রেতার নাম, ইমেইল এবং মোবাইল নম্বর দেওয়া আবশ্যক।',
   'District and Postal Code are required for Bangladesh delivery.': 'বাংলাদেশে ডেলিভারির জন্য জেলা ও পোস্টাল কোড দেওয়া আবশ্যক।',
   'Select bKash, Nagad, or Cash on Delivery for Bangladesh orders.': 'বাংলাদেশি অর্ডারের জন্য বিকাশ, নগদ অথবা ক্যাশ অন ডেলিভারি নির্বাচন করুন।',

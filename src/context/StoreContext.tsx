@@ -67,7 +67,7 @@ interface StoreContextValue {
   setCartOpen: (open: boolean) => void;
   addToCart: (
     product: Product,
-    opts?: { colorId?: number | null; sizeId?: number | null; variationId?: number | null; quantity?: number }
+    opts?: { colorId?: number | null; sizeId?: number | null; variationId?: number | null; quantity?: number; openDrawer?: boolean }
   ) => { ok: boolean; error?: string };
   updateCartQuantity: (cartItemId: number, quantity: number) => void;
   removeFromCart: (cartItemId: number) => void;
@@ -129,6 +129,12 @@ function parseInitialRoute(): ActiveRoute {
         filter: params.get('filter') || undefined,
         search: params.get('search') || undefined,
       };
+    }
+    if (pageParam === 'checkout' || pathname === '/checkout') {
+      return { page: 'checkout' };
+    }
+    if (pageParam === 'account' || pathname === '/account') {
+      return { page: 'account', tab: params.get('tab') || undefined };
     }
     if (pageParam === 'track' || pathname === '/track') {
       return { page: 'track', orderNumber: params.get('order') || undefined };
@@ -214,15 +220,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
 
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const cartRef = useRef<CartItem[]>([]);
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('shopnexa_cart_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed as CartItem[];
+      }
+    } catch {
+      // ignore invalid stored cart
+    }
+    return [];
+  });
+  const cartRef = useRef<CartItem[]>(cart);
   useEffect(() => {
     cartRef.current = cart;
+    try {
+      if (cart.length > 0) {
+        localStorage.setItem('shopnexa_cart_v1', JSON.stringify(cart));
+      } else {
+        localStorage.removeItem('shopnexa_cart_v1');
+      }
+    } catch {
+      // ignore storage quota errors
+    }
   }, [cart]);
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistIds, setWishlistIds] = useState<number[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [lastCompletedOrder, setLastCompletedOrderState] = useState<Order | null>(null);
+  const [lastCompletedOrder, setLastCompletedOrderState] = useState<Order | null>(() => {
+    try {
+      const saved = sessionStorage.getItem('shopnexa_last_order_v1');
+      return saved ? (JSON.parse(saved) as Order) : null;
+    } catch {
+      return null;
+    }
+  });
   const [hasPurchasedProduct, setHasPurchasedProduct] = useState<boolean>(() => {
     try {
       return localStorage.getItem('shopnexa_buyer_verified') === '1';
@@ -248,6 +281,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const setLastCompletedOrder = useCallback(
     (order: Order | null) => {
       setLastCompletedOrderState(order);
+      try {
+        if (order) {
+          sessionStorage.setItem('shopnexa_last_order_v1', JSON.stringify(order));
+        } else {
+          sessionStorage.removeItem('shopnexa_last_order_v1');
+        }
+      } catch {
+        // ignore storage errors
+      }
       if (order) {
         markBuyerVerified();
       }
@@ -284,6 +326,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (next.search) nextParams.set('search', next.search);
         } else if (next.page === 'product') {
           nextParams.set('product', String(next.productId));
+        } else if (next.page === 'checkout') {
+          nextParams.set('page', 'checkout');
+        } else if (next.page === 'account') {
+          nextParams.set('page', 'account');
+          if (next.tab) nextParams.set('tab', next.tab);
         } else if (next.page === 'track') {
           nextParams.set('page', 'track');
           if (next.orderNumber) nextParams.set('order', next.orderNumber);
@@ -555,7 +602,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addToCart = useCallback(
     (
       product: Product,
-      opts?: { colorId?: number | null; sizeId?: number | null; variationId?: number | null; quantity?: number }
+      opts?: { colorId?: number | null; sizeId?: number | null; variationId?: number | null; quantity?: number; openDrawer?: boolean }
     ): { ok: boolean; error?: string } => {
       if (product.product_type !== 'own') {
         return {
@@ -635,7 +682,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         product.translations?.[language]?.name ||
         (language === 'bn' && product.bn_translation?.name ? product.bn_translation.name : product.name);
       showToast(tr(language, `${displayProductName} added to bag`, `${displayProductName} শপিং ব্যাগে যোগ হয়েছে`), 'success');
-      setCartOpen(true);
+      if (opts?.openDrawer !== false) {
+        setCartOpen(true);
+      }
       return { ok: true };
     },
     [language, resolveSelectionMaxStock, showToast, syncCartToServer]

@@ -1987,9 +1987,9 @@ app.get('/api/addresses', requireAuth, (req: AuthenticatedRequest, res) => {
 
 app.post('/api/addresses', requireAuth, (req: AuthenticatedRequest, res) => {
   const b = req.body || {};
-  const fullName = sanitizeString(b.full_name, 120);
-  const mobile = sanitizeString(b.mobile, 40);
-  const country = sanitizeString(b.country || 'Bangladesh', 80);
+  const fullName = sanitizeString(b.full_name, 500);
+  const mobile = sanitizeString(b.mobile, 100);
+  const country = sanitizeString(b.country || 'Bangladesh', 200);
   if (!fullName || !mobile) {
     res.status(400).json({ error: 'Full name and mobile number are required.' });
     return;
@@ -2008,32 +2008,32 @@ app.post('/api/addresses', requireAuth, (req: AuthenticatedRequest, res) => {
     )
     .run(
       req.auth!.userId,
-      sanitizeString(b.label || 'Home', 40),
+      sanitizeString(b.label || 'Home', 200),
       b.is_default ? 1 : 0,
       fullName,
       mobile,
-      sanitizeString(b.alt_phone, 40),
-      sanitizeString(b.email, 160),
+      sanitizeString(b.alt_phone, 100),
+      sanitizeString(b.email, 320),
       country,
-      sanitizeString(b.division, 80),
-      sanitizeString(b.district, 80),
-      sanitizeString(b.upazila, 80),
-      sanitizeString(b.thana, 80),
-      sanitizeString(b.post_office, 100),
-      sanitizeString(b.union_name, 80),
-      sanitizeString(b.municipality, 80),
-      sanitizeString(b.city, 80),
-      sanitizeString(b.village, 80),
-      sanitizeString(b.area, 120),
-      sanitizeString(b.road_number, 60),
-      sanitizeString(b.house_number, 60),
-      sanitizeString(b.apartment_number, 60),
-      sanitizeString(b.floor_number, 40),
-      sanitizeString(b.state_province, 80),
-      sanitizeString(b.street_address, 240),
-      sanitizeString(b.postal_code, 30),
-      sanitizeString(b.landmark, 160),
-      sanitizeString(b.instructions, 300)
+      sanitizeString(b.division, 500),
+      sanitizeString(b.district, 2000),
+      sanitizeString(b.upazila, 2000),
+      sanitizeString(b.thana, 2000),
+      sanitizeString(b.post_office, 2000),
+      sanitizeString(b.union_name, 2000),
+      sanitizeString(b.municipality, 2000),
+      sanitizeString(b.city, 2000),
+      sanitizeString(b.village, 2000),
+      sanitizeString(b.area, 2000),
+      sanitizeString(b.road_number, 1000),
+      sanitizeString(b.house_number, 1000),
+      sanitizeString(b.apartment_number, 1000),
+      sanitizeString(b.floor_number, 500),
+      sanitizeString(b.state_province, 1000),
+      sanitizeString(b.street_address, 5000),
+      sanitizeString(b.postal_code, 200),
+      sanitizeString(b.landmark, 2000),
+      sanitizeString(b.instructions, 5000)
     );
   const created = db.prepare(`SELECT * FROM addresses WHERE id = ?`).get(result.lastInsertRowid) as any;
   res.status(201).json({ ...created, is_default: created.is_default === 1 });
@@ -2058,32 +2058,32 @@ app.put('/api/addresses/:id', requireAuth, (req: AuthenticatedRequest, res) => {
       state_province = ?, street_address = ?, postal_code = ?, landmark = ?, instructions = ?
     WHERE id = ? AND user_id = ?`
   ).run(
-    sanitizeString(b.label || 'Home', 40),
+    sanitizeString(b.label || 'Home', 200),
     b.is_default ? 1 : 0,
-    sanitizeString(b.full_name, 120),
-    sanitizeString(b.mobile, 40),
-    sanitizeString(b.alt_phone, 40),
-    sanitizeString(b.email, 160),
-    sanitizeString(b.country || 'Bangladesh', 80),
-    sanitizeString(b.division, 80),
-    sanitizeString(b.district, 80),
-    sanitizeString(b.upazila, 80),
-    sanitizeString(b.thana, 80),
-    sanitizeString(b.post_office, 100),
-    sanitizeString(b.union_name, 80),
-    sanitizeString(b.municipality, 80),
-    sanitizeString(b.city, 80),
-    sanitizeString(b.village, 80),
-    sanitizeString(b.area, 120),
-    sanitizeString(b.road_number, 60),
-    sanitizeString(b.house_number, 60),
-    sanitizeString(b.apartment_number, 60),
-    sanitizeString(b.floor_number, 40),
-    sanitizeString(b.state_province, 80),
-    sanitizeString(b.street_address, 240),
-    sanitizeString(b.postal_code, 30),
-    sanitizeString(b.landmark, 160),
-    sanitizeString(b.instructions, 300),
+    sanitizeString(b.full_name, 500),
+    sanitizeString(b.mobile, 100),
+    sanitizeString(b.alt_phone, 100),
+    sanitizeString(b.email, 320),
+    sanitizeString(b.country || 'Bangladesh', 200),
+    sanitizeString(b.division, 500),
+    sanitizeString(b.district, 2000),
+    sanitizeString(b.upazila, 2000),
+    sanitizeString(b.thana, 2000),
+    sanitizeString(b.post_office, 2000),
+    sanitizeString(b.union_name, 2000),
+    sanitizeString(b.municipality, 2000),
+    sanitizeString(b.city, 2000),
+    sanitizeString(b.village, 2000),
+    sanitizeString(b.area, 2000),
+    sanitizeString(b.road_number, 1000),
+    sanitizeString(b.house_number, 1000),
+    sanitizeString(b.apartment_number, 1000),
+    sanitizeString(b.floor_number, 500),
+    sanitizeString(b.state_province, 1000),
+    sanitizeString(b.street_address, 5000),
+    sanitizeString(b.postal_code, 200),
+    sanitizeString(b.landmark, 2000),
+    sanitizeString(b.instructions, 5000),
     id,
     req.auth!.userId
   );
@@ -2336,12 +2336,12 @@ const BD_DISTRICT_BN_TO_EN: Record<string, string> = {
 };
 
 function normalizeCountryName(raw: unknown): string {
-  const clean = sanitizeString(raw || 'Bangladesh', 80) || 'Bangladesh';
+  const clean = sanitizeString(raw || 'Bangladesh', 200) || 'Bangladesh';
   return COUNTRY_ALIAS_MAP[clean] || clean;
 }
 
 function normalizeDistrictName(raw: unknown): string {
-  const clean = sanitizeString(raw, 80);
+  const clean = sanitizeString(raw, 2000);
   if (!clean) return '';
   return (BD_DISTRICT_BN_TO_EN[clean] || clean).toLowerCase();
 }
@@ -2462,33 +2462,51 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
       return;
     }
 
-    const address = b.address || {};
-    const customerName = sanitizeString(address.full_name || b.customer_name, 120);
-    const customerEmail = sanitizeString(address.email || b.customer_email, 160);
-    const customerPhone = sanitizeString(address.mobile || b.customer_phone, 40);
-    const country = normalizeCountryName(address.country);
+    const rawAddress = b.address && typeof b.address === 'object' ? b.address : {};
+    const customerName = sanitizeString(rawAddress.full_name || b.customer_name, 500);
+    const customerEmail = sanitizeString(rawAddress.email || b.customer_email, 320);
+    const customerPhone = sanitizeString(rawAddress.mobile || b.customer_phone, 100);
+    const country = normalizeCountryName(rawAddress.country);
+    const address = {
+      label: sanitizeString(rawAddress.label || 'Home', 200),
+      full_name: customerName,
+      mobile: customerPhone,
+      alt_phone: sanitizeString(rawAddress.alt_phone, 100),
+      email: customerEmail,
+      country,
+      division: sanitizeString(rawAddress.division, 500),
+      district: sanitizeString(rawAddress.district, 5000),
+      upazila: sanitizeString(rawAddress.upazila, 5000),
+      thana: sanitizeString(rawAddress.thana, 5000),
+      post_office: sanitizeString(rawAddress.post_office, 5000),
+      union_name: sanitizeString(rawAddress.union_name, 5000),
+      municipality: sanitizeString(rawAddress.municipality, 5000),
+      city: sanitizeString(rawAddress.city, 5000),
+      village: sanitizeString(rawAddress.village, 5000),
+      area: sanitizeString(rawAddress.area, 5000),
+      road_number: sanitizeString(rawAddress.road_number, 2000),
+      house_number: sanitizeString(rawAddress.house_number, 2000),
+      apartment_number: sanitizeString(rawAddress.apartment_number, 2000),
+      floor_number: sanitizeString(rawAddress.floor_number, 1000),
+      state_province: sanitizeString(rawAddress.state_province, 2000),
+      street_address: sanitizeString(rawAddress.street_address, 5000),
+      postal_code: sanitizeString(rawAddress.postal_code, 500),
+      landmark: sanitizeString(rawAddress.landmark, 5000),
+      instructions: sanitizeString(rawAddress.instructions, 5000),
+    };
     const normalizedDistrict = normalizeDistrictName(address.district);
     const paymentMethod = sanitizeString(b.payment_method, 40) as PaymentMethod;
-    const transactionId = sanitizeString(b.transaction_id, 120);
-    const couponCode = sanitizeString(b.coupon_code, 40).toUpperCase();
+    const transactionId = sanitizeString(b.transaction_id, 200);
+    const couponCode = sanitizeString(b.coupon_code, 80).toUpperCase();
 
-    if (!customerName || !customerEmail || !customerPhone) {
-      res.status(400).json({ error: 'Customer name, email, and mobile number are required.' });
+    if (!customerName || !customerPhone) {
+      res.status(400).json({ error: 'Customer name and mobile number are required.' });
       return;
     }
 
     if (country.toLowerCase() === 'bangladesh') {
-      if (!address.district || !address.postal_code) {
-        res.status(400).json({ error: 'District and Postal Code are required for Bangladesh delivery.' });
-        return;
-      }
       if (!['bkash', 'nagad', 'cod'].includes(paymentMethod)) {
         res.status(400).json({ error: 'Select bKash, Nagad, or Cash on Delivery for Bangladesh orders.' });
-        return;
-      }
-    } else {
-      if (!address.city || !address.street_address || !address.postal_code) {
-        res.status(400).json({ error: 'City, street address, and postal/ZIP code are required.' });
         return;
       }
     }
@@ -2657,7 +2675,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
           customerName,
           customerEmail,
           customerPhone,
-          sanitizeString(address.alt_phone, 40),
+          sanitizeString(address.alt_phone, 100),
           JSON.stringify(address),
           country,
           paymentMethod,
@@ -2669,7 +2687,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
           taxAmount,
           finalTotal,
           estimatedDelivery,
-          sanitizeString(b.notes, 300)
+          sanitizeString(b.notes, 5000)
         );
 
       const orderId = Number(orderRes.lastInsertRowid);

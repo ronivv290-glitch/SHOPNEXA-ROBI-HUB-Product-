@@ -810,6 +810,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                     sizeId: selectedSizeId,
                     variationId: selectedVariationId,
                     quantity,
+                    openDrawer: false,
                   });
                   if (res.ok) navigate({ page: 'checkout' });
                 }}
