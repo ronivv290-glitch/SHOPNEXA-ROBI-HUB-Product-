@@ -1121,7 +1121,7 @@ function normalizeLoginVerificationMode(raw?: string | null): LoginVerificationM
   if (raw === 'password_gmail') return 'password_gmail';
   if (raw === 'secret_code') return 'secret_code';
   if (raw === 'brevo_otp') return 'brevo_otp';
-  return 'brevo_otp';
+  return 'password_gmail';
 }
 
 function getAdminVerificationState() {
@@ -1136,7 +1136,7 @@ function getAdminVerificationState() {
   const loginMode = normalizeLoginVerificationMode(envMode || cfgRow?.login_verification_mode);
   const hasSecretCode = Boolean(cfgRow?.admin_secret_number_hash?.trim());
   const effectiveMode: LoginVerificationMode =
-    loginMode === 'secret_code' && !hasSecretCode ? 'brevo_otp' : loginMode;
+    loginMode === 'secret_code' && !hasSecretCode ? 'password_gmail' : loginMode;
   return {
     emailConfig,
     loginMode: effectiveMode,
