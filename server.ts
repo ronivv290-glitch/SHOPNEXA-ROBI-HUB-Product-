@@ -80,8 +80,25 @@ import type {
 } from './src/types.ts';
 
 initDatabase();
-if (getCloudStatus().configured && !getCloudStatus().restoredOnBoot) {
-  void syncDatabaseToCloudNow(db, DB_PATH);
+try {
+  const adminCols = db.prepare(`PRAGMA table_info(admin_config)`).all() as Array<{ name: string }>;
+  if (!adminCols.some((c) => c.name === 'otp_paused_v1_migrated')) {
+    db.exec(`ALTER TABLE admin_config ADD COLUMN otp_paused_v1_migrated INTEGER NOT NULL DEFAULT 0`);
+  }
+  const bootOtpPause = db
+    .prepare(
+      `UPDATE admin_config
+       SET login_verification_mode = 'password_gmail',
+           otp_paused_v1_migrated = 1,
+           updated_at = datetime('now')
+       WHERE id = 1 AND COALESCE(otp_paused_v1_migrated, 0) = 0`
+    )
+    .run();
+  if (getCloudStatus().configured && (!getCloudStatus().restoredOnBoot || bootOtpPause.changes > 0)) {
+    await syncDatabaseToCloudNow(db, DB_PATH);
+  }
+} catch (err) {
+  console.warn('[Boot Auth Sync]', err instanceof Error ? err.message : err);
 }
 
 const app = express();
@@ -1133,7 +1150,7 @@ function getAdminVerificationState() {
     .get() as { login_verification_mode?: string; admin_secret_number_hash?: string } | undefined;
   const emailConfig = getEmailConfigStatus();
   const envMode = process.env.ADMIN_LOGIN_MODE?.trim();
-  const loginMode = normalizeLoginVerificationMode(envMode || cfgRow?.login_verification_mode);
+  const loginMode = normalizeLoginVerificationMode(cfgRow?.login_verification_mode || envMode);
   const hasSecretCode = Boolean(cfgRow?.admin_secret_number_hash?.trim());
   const effectiveMode: LoginVerificationMode =
     loginMode === 'secret_code' && !hasSecretCode ? 'password_gmail' : loginMode;
