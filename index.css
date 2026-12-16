@@ -2,6 +2,7 @@
 
 @theme {
   --font-display: "Cormorant Garamond", "Noto Sans Bengali", Georgia, serif;
+  --font-brand: "Barlow Condensed", "Noto Sans Bengali", "Plus Jakarta Sans", sans-serif;
   --font-sans: "Plus Jakarta Sans", "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
@@ -16,6 +17,7 @@
 @layer base {
   html, body {
     font-family: var(--font-sans);
+    line-height: 1.55;
     scroll-behavior: smooth;
     overflow-x: clip;
     max-width: 100%;

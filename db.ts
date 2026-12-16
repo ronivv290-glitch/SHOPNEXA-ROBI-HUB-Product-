@@ -3,7 +3,7 @@ import Database from 'better-sqlite3';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { hashPassword, setPersistedFallbackSecret } from './security.ts';
+import { setPersistedFallbackSecret } from './security.ts';
 import {
   restoreCloudBeforeDbOpen,
   syncDatabaseToCloudNow,
@@ -604,10 +604,7 @@ export function initDatabase(): void {
     db.exec(`ALTER TABLE admin_config ADD COLUMN brevo_from TEXT NOT NULL DEFAULT ''`);
   }
   if (!cols.some((c) => c.name === 'login_verification_mode')) {
-    db.exec(`ALTER TABLE admin_config ADD COLUMN login_verification_mode TEXT NOT NULL DEFAULT 'password_gmail'`);
-  }
-  if (!cols.some((c) => c.name === 'otp_paused_v1_migrated')) {
-    db.exec(`ALTER TABLE admin_config ADD COLUMN otp_paused_v1_migrated INTEGER NOT NULL DEFAULT 0`);
+    db.exec(`ALTER TABLE admin_config ADD COLUMN login_verification_mode TEXT NOT NULL DEFAULT 'brevo_otp'`);
   }
   if (!cols.some((c) => c.name === 'session_secret')) {
     db.exec(`ALTER TABLE admin_config ADD COLUMN session_secret TEXT NOT NULL DEFAULT ''`);
@@ -795,31 +792,17 @@ export function initDatabase(): void {
 
   const DEFAULT_ADMIN_HASH =
     'abdd686bd9bd81ff005ee6e648e84a40:c8706d9e1beeb99da442a608c2e42782cf933e1cad107840511367b8de50749921cdb92bfe9b958a119eef0ddae94eee907cf69d823663950ead673d4bb6fba9';
-  const envAdminGmail = (process.env.ADMIN_GMAIL || '').trim().toLowerCase();
-  const DEFAULT_ADMIN_EMAIL_HASH = envAdminGmail ? hashPassword(envAdminGmail) : '';
+  const DEFAULT_ADMIN_EMAIL_HASH =
+    '03b2511542c980b0f7d334ce8eca5c18:245dd8bd4de76d405577be774a6d61b96650ea37d3da515e7419783e7dd4a2484204272c40c83e94839b1566ecd99f8bce85661ef7720907d08ad869b45f4f81';
   db.prepare(
-    `INSERT OR IGNORE INTO admin_config (id, admin_username, admin_password_hash, admin_email_hash, login_verification_mode, otp_paused_v1_migrated, setup_completed, gmail_v2_migrated) VALUES (1, 'Robiul', ?, ?, 'password_gmail', 1, ?, ?)`
-  ).run(DEFAULT_ADMIN_HASH, DEFAULT_ADMIN_EMAIL_HASH, DEFAULT_ADMIN_EMAIL_HASH ? 1 : 0, DEFAULT_ADMIN_EMAIL_HASH ? 1 : 0);
-  if (DEFAULT_ADMIN_EMAIL_HASH) {
-    db.prepare(
-      `UPDATE admin_config SET admin_username = 'Robiul', admin_password_hash = ?, admin_email_hash = ?, login_verification_mode = 'password_gmail', otp_paused_v1_migrated = 1, setup_completed = 1, gmail_v2_migrated = 1 WHERE id = 1 AND setup_completed = 0`
-    ).run(DEFAULT_ADMIN_HASH, DEFAULT_ADMIN_EMAIL_HASH);
-    db.prepare(
-      `UPDATE admin_config SET admin_email_hash = ?, gmail_v2_migrated = 1 WHERE id = 1 AND (admin_email_hash IS NULL OR admin_email_hash = '')`
-    ).run(DEFAULT_ADMIN_EMAIL_HASH);
-  }
-  const otpPauseMigration = db
-    .prepare(
-      `UPDATE admin_config
-       SET login_verification_mode = 'password_gmail',
-           otp_paused_v1_migrated = 1,
-           updated_at = datetime('now')
-       WHERE id = 1 AND COALESCE(otp_paused_v1_migrated, 0) = 0`
-    )
-    .run();
-  if (otpPauseMigration.changes > 0) {
-    scheduleCloudSync(db, DB_PATH);
-  }
+    `INSERT OR IGNORE INTO admin_config (id, admin_username, admin_password_hash, admin_email_hash, setup_completed, gmail_v2_migrated) VALUES (1, 'Robiul', ?, ?, 1, 1)`
+  ).run(DEFAULT_ADMIN_HASH, DEFAULT_ADMIN_EMAIL_HASH);
+  db.prepare(
+    `UPDATE admin_config SET admin_username = 'Robiul', admin_password_hash = ?, admin_email_hash = ?, setup_completed = 1, gmail_v2_migrated = 1 WHERE id = 1 AND setup_completed = 0`
+  ).run(DEFAULT_ADMIN_HASH, DEFAULT_ADMIN_EMAIL_HASH);
+  db.prepare(
+    `UPDATE admin_config SET admin_email_hash = ?, gmail_v2_migrated = 1 WHERE id = 1 AND (admin_email_hash IS NULL OR admin_email_hash = '' OR gmail_v2_migrated = 0)`
+  ).run(DEFAULT_ADMIN_EMAIL_HASH);
 
   const secretRow = db
     .prepare(`SELECT session_secret FROM admin_config WHERE id = 1`)

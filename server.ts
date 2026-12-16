@@ -78,6 +78,7 @@ import type {
   ProductBnTranslation,
   SupportedTranslationLang,
 } from './src/types.ts';
+import { registerProductManagerRoutes } from './server/productManagerRoutes.ts';
 
 initDatabase();
 try {
@@ -5491,6 +5492,8 @@ app.delete('/api/admin/blocked-gmails/:id', requireAdmin, (req, res) => {
   }
   res.json({ deleted: true });
 });
+
+registerProductManagerRoutes(app, { invalidateStoreCache });
 
 app.get(['/health', '/api/health'], (_req, res) => {
   const cloud = getCloudStatus();
