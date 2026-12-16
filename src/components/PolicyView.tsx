@@ -96,22 +96,22 @@ export function PolicyView({ policyKey }: { policyKey: string }) {
   const entry = POLICY_MAP[policyKey] || POLICY_MAP.about_story;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-14 space-y-6 text-zinc-100">
+    <div className="max-w-3xl mx-auto px-4 py-14 space-y-6 text-zinc-800">
       <button
         type="button"
         onClick={() => navigate({ page: 'home' })}
-        className="text-xs font-semibold text-zinc-300 hover:text-[#E4C76B] transition-colors"
+        className="text-xs font-semibold text-zinc-600 hover:text-[#0B1A44] transition-colors"
       >
         ← {tr(language, 'Back to Homepage', 'হোমপেজে ফিরে যান')}
       </button>
-      <div className="border border-zinc-800 p-8 bg-zinc-900 space-y-4 shadow-xl">
-        <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
+      <div className="border border-zinc-200 p-8 bg-white space-y-4 shadow-xl">
+        <p className="text-xs font-semibold tracking-[0.18em] text-[#11245C]">
           <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB POLICY', 'SHOPNEXA ROBI HUB নীতিমালা')} />
         </p>
-        <h1 className="font-display text-3xl sm:text-4xl font-bold text-white">
+        <h1 className="font-display text-3xl sm:text-4xl font-bold text-zinc-900">
           <BrandWordmark text={entry.title} />
         </h1>
-        <p className="text-sm sm:text-[15px] text-zinc-200 leading-relaxed whitespace-pre-line">
+        <p className="text-sm sm:text-[15px] text-zinc-700 leading-relaxed whitespace-pre-line">
           <BrandWordmark text={entry.body} />
         </p>
       </div>

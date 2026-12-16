@@ -33,6 +33,7 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 export type AppTokenRole =
   | 'customer'
   | 'admin'
+  | 'product_manager'
   | 'admin_mfa_pending'
   | 'admin_step_2'
   | 'admin_step_3'
@@ -144,6 +145,8 @@ export function sanitizeString(val: unknown, maxLen = 2000): string {
 
 export const ADMIN_SESSION_TTL_SECONDS = 5 * 60 * 60; // 5 hours
 export const ADMIN_COOKIE_NAME = 'shopnexa_admin_session';
+export const PM_SESSION_TTL_SECONDS = 8 * 60 * 60; // 8 hours
+export const PM_COOKIE_NAME = 'shopnexa_pm_session';
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
@@ -198,7 +201,35 @@ export function clearAdminSessionCookie(req: Request, res: Response): void {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-function isCookieMutationAuthorized(req: Request): boolean {
+export function setPmSessionCookie(req: Request, res: Response, token: string): void {
+  const https = isHttpsRequest(req);
+  const parts = [
+    `${PM_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    `Max-Age=${PM_SESSION_TTL_SECONDS}`,
+    https ? 'Secure' : '',
+    https ? 'SameSite=None' : 'SameSite=Lax',
+    https ? 'Partitioned' : '',
+  ].filter(Boolean);
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+export function clearPmSessionCookie(req: Request, res: Response): void {
+  const https = isHttpsRequest(req);
+  const parts = [
+    `${PM_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'Max-Age=0',
+    https ? 'Secure' : '',
+    https ? 'SameSite=None' : 'SameSite=Lax',
+    https ? 'Partitioned' : '',
+  ].filter(Boolean);
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+export function isCookieMutationAuthorized(req: Request): boolean {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return true;
   if (req.headers['x-requested-with']) return true;
   const origin = String(req.headers.origin || '').trim();
@@ -242,6 +273,17 @@ export function attachOptionalAuth(req: AuthenticatedRequest, _res: Response, ne
     if (verified && verified.role === 'admin') {
       req.auth = verified;
       req.rawToken = cookieToken;
+      req.authSource = 'cookie';
+      next();
+      return;
+    }
+  }
+  const pmCookieToken = cookies[PM_COOKIE_NAME];
+  if (pmCookieToken) {
+    const verifiedPm = verifyToken(pmCookieToken);
+    if (verifiedPm && verifiedPm.role === 'product_manager') {
+      req.auth = verifiedPm;
+      req.rawToken = pmCookieToken;
       req.authSource = 'cookie';
     }
   }

@@ -1,7 +1,8 @@
-import React, { Suspense, useEffect } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { StoreProvider, useStore } from './context/StoreContext.tsx';
 import { t, tr, translateSiteDefault, translateApiMessage } from './i18n.ts';
 import { Header } from './components/Header.tsx';
+import { BottomNav } from './components/BottomNav.tsx';
 import { HomeView } from './components/HomeView.tsx';
 import { ProductDetailView } from './components/ProductDetailView.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
@@ -35,6 +36,11 @@ const AdminDashboard = React.lazy(() =>
 
 function StorefrontShell() {
   const { loading, route, settings, language, toast, isBuyerAppMode } = useStore();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [route]);
 
   useEffect(() => {
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
@@ -76,23 +82,28 @@ function StorefrontShell() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center gap-3">
-        <span className="font-sans text-3xl sm:text-4xl font-extrabold tracking-[0.14em] text-white text-center px-4">
-          <BrandWordmark text="SHOPNEXA ROBI HUB" />
+      <div className="min-h-screen bg-white text-zinc-900 flex flex-col items-center justify-center gap-3 px-4">
+        <img
+          src="/pwa-192x192.png"
+          alt="SHOPNEXA ROBI HUB"
+          className="w-16 h-16 rounded-2xl border border-zinc-200 shadow-md object-cover"
+        />
+        <span className="font-brand text-3xl sm:text-4xl font-black tracking-[0.04em] text-center">
+          <BrandWordmark text="SHOPNEXA ROBI HUB" variant="header" surface="light" />
         </span>
-        <p className="text-xs sm:text-sm font-medium tracking-[0.22em] text-zinc-200">{t(language, 'tagline')}</p>
+        <p className="text-xs sm:text-sm font-medium tracking-[0.18em] text-zinc-500">{t(language, 'tagline')}</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-zinc-950 text-zinc-100 overflow-x-clip w-full">
-      <Header />
+    <div className="min-h-screen flex flex-col bg-[#F5F7FA] text-zinc-900 overflow-x-clip w-full pb-16 lg:pb-0">
+      <Header mobileOpen={mobileMenuOpen} onMobileOpenChange={setMobileMenuOpen} />
 
       <main className="flex-1 min-w-0">
         <Suspense
           fallback={
-            <div className="min-h-[45vh] flex items-center justify-center text-sm font-medium tracking-[0.18em] text-zinc-200">
+            <div className="min-h-[45vh] flex items-center justify-center text-sm font-medium tracking-[0.12em] text-zinc-600">
               {tr(language, 'Loading...', 'লোড হচ্ছে...')}
             </div>
           }
@@ -108,7 +119,13 @@ function StorefrontShell() {
           )}
           {route.page === 'product' && <ProductDetailView productId={route.productId} />}
           {route.page === 'checkout' && <CheckoutView />}
-          {route.page === 'account' && <CustomerAccountView initialTab={route.tab} />}
+          {route.page === 'account' && (
+            <CustomerAccountView
+              initialTab={route.tab}
+              initialMode={route.mode}
+              authReason={route.reason}
+            />
+          )}
           {route.page === 'track' && <OrderTrackingView initialOrderNumber={route.orderNumber} />}
           {route.page === 'policy' && <PolicyView policyKey={route.policyKey} />}
           {route.page === 'admin' && (isBuyerAppMode ? <HomeView /> : <AdminDashboard />)}
@@ -116,6 +133,11 @@ function StorefrontShell() {
       </main>
 
       <Footer />
+      <BottomNav
+        mobileMenuOpen={mobileMenuOpen}
+        onToggleMenu={() => setMobileMenuOpen((v) => !v)}
+        onCloseMenu={() => setMobileMenuOpen(false)}
+      />
       <CartDrawer />
       <FloatingTelegramSupport />
       <OfflineIndicator />
@@ -124,12 +146,12 @@ function StorefrontShell() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-20 right-5 z-50 px-4 py-3 text-xs font-semibold shadow-xl border ${
+          className={`fixed bottom-20 lg:bottom-6 right-4 lg:right-5 z-50 px-4 py-3 rounded-xl text-xs font-semibold shadow-xl border ${
             toast.type === 'error'
-              ? 'bg-red-950 text-red-100 border-red-700'
+              ? 'bg-red-50 text-red-800 border-red-300'
               : toast.type === 'success'
-              ? 'bg-zinc-900 text-[#E4C76B] border-[#C9A227]'
-              : 'bg-zinc-900 text-zinc-100 border-zinc-700'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+              : 'bg-white text-zinc-900 border-zinc-200'
           }`}
         >
           {translateApiMessage(toast.message, language)}

@@ -79,12 +79,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   const buttonClass =
     variant === 'header'
-      ? 'flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-3 py-1 sm:py-1.5 border border-[#C9A227]/75 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0'
+      ? 'flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full border border-[#11245C]/60 hover:bg-[#11245C] text-[#11245C] hover:text-white text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0'
       : variant === 'hero-cta'
-      ? 'inline-flex items-center justify-center gap-2.5 min-h-[46px] px-7 py-3 bg-[#C9A227] hover:bg-[#E4C76B] active:scale-[0.99] text-black text-xs sm:text-sm font-semibold tracking-wide transition-all duration-200 whitespace-nowrap shrink-0 shadow-[0_8px_28px_rgba(201,162,39,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4C76B]'
+      ? 'inline-flex items-center justify-center gap-2.5 min-h-[46px] px-7 py-3 rounded-xl bg-[#11245C] hover:bg-[#0B1A44] active:scale-[0.99] text-white text-xs sm:text-sm font-semibold tracking-wide transition-all duration-200 whitespace-nowrap shrink-0 shadow-md shadow-[#11245C]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#11245C]'
       : variant === 'banner'
-      ? 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-3 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors whitespace-nowrap shrink-0'
-      : 'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 border border-[#C9A227] hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold transition-colors whitespace-nowrap shrink-0';
+      ? 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-3 rounded-xl bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0'
+      : 'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-[#11245C] hover:bg-[#11245C] text-[#11245C] hover:text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0';
 
   const iconClass = variant === 'header' ? 'w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0' : 'w-3.5 h-3.5 shrink-0';
 
@@ -106,7 +106,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
       {showGuide && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="pwa-install-title"
@@ -114,23 +114,23 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             if (e.target === e.currentTarget) setShowGuide(false);
           }}
         >
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-zinc-950 text-zinc-100 border border-[#C9A227]/40 p-6 sm:p-7 space-y-5 shadow-2xl">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white text-zinc-800 border border-zinc-200 p-6 sm:p-7 space-y-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
                 <img
                   src="/pwa-192x192.png"
                   alt={tr(language, 'SHOPNEXA ROBI HUB App Icon', 'SHOPNEXA ROBI HUB অ্যাপ আইকন')}
                   referrerPolicy="no-referrer"
-                  className="w-14 h-14 rounded-2xl border border-[#C9A227]/40 shadow-lg shrink-0 object-cover"
+                  className="w-14 h-14 rounded-2xl border border-[#11245C]/30 shadow-lg shrink-0 object-cover"
                 />
                 <div>
-                  <p className="text-[11px] font-semibold tracking-[0.18em] text-[#E4C76B]">
+                  <p className="text-[11px] font-semibold tracking-[0.18em] text-[#11245C]">
                     <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB APP', 'SHOPNEXA ROBI HUB অ্যাপ')} />
                   </p>
-                  <h3 id="pwa-install-title" className="font-display text-2xl font-bold text-white leading-tight">
+                  <h3 id="pwa-install-title" className="font-display text-2xl font-bold text-zinc-900 leading-tight">
                     {tr(language, 'Install Full Mobile & Desktop App', 'ফোনের স্ক্রিনে পরিপূর্ণ অ্যাপ যুক্ত করুন')}
                   </h3>
-                  <p className="text-xs text-zinc-200 mt-0.5">
+                  <p className="text-xs text-zinc-700 mt-0.5">
                     {includeAdminInLink || !isBuyerAppMode
                       ? tr(
                           language,
@@ -145,15 +145,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 type="button"
                 onClick={() => setShowGuide(false)}
                 aria-label={tr(language, 'Close install instructions', 'নির্দেশনা বন্ধ করুন')}
-                className="p-1.5 text-zinc-400 hover:text-white transition-colors"
+                className="p-1.5 text-zinc-500 hover:text-zinc-900 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {isInstalled && (
-              <div className="border border-emerald-800 bg-emerald-950/40 px-4 py-3 text-xs text-emerald-300 flex items-center gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-700 flex items-center gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                 <span>
                   <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB is already installed on this device with full Admin & Store access.', 'SHOPNEXA ROBI HUB ইতিমধ্যেই এই ডিভাইসে স্টোর ও অ্যাডমিন অপশনসহ ইনস্টল করা আছে।')} />
                 </span>
@@ -161,13 +161,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             )}
 
             {isInAppBrowser && androidChromeIntentUrl && !isInstalled && (
-              <div className="border border-[#C9A227]/60 bg-zinc-900 p-4 space-y-2.5 text-xs">
-                <p className="font-semibold text-[#E4C76B]">
+              <div className="border border-[#11245C]/45 bg-white p-4 space-y-2.5 text-xs">
+                <p className="font-semibold text-[#11245C]">
                   {tr(language, 'In-App Browser Detected — Open in Chrome', 'ইন-অ্যাপ ব্রাউজার থেকে গুগল ক্রোমে খুলুন')}
                 </p>
                 <a
                   href={androidChromeIntentUrl}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{tr(language, 'Open in Chrome (Add to Phone Screen)', 'ক্রোমে খুলে হোম স্ক্রিনে আনুন')}</span>
@@ -176,15 +176,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             )}
 
             {isInsideIframe && !isInstallable && !isInstalled && (
-              <div className="border border-[#C9A227]/45 bg-zinc-900 p-4 space-y-2.5 text-xs">
-                <p className="font-semibold text-[#E4C76B]">
+              <div className="border border-[#11245C]/35 bg-white p-4 space-y-2.5 text-xs">
+                <p className="font-semibold text-[#11245C]">
                   {tr(
                     language,
                     'Preview Window Detected — Open Direct Install Link',
                     'সরাসরি ফোনের স্ক্রিনে যুক্ত করতে ক্রোম/সাফারিতে খুলুন'
                   )}
                 </p>
-                <p className="text-zinc-300 leading-relaxed">
+                <p className="text-zinc-600 leading-relaxed">
                   {tr(
                     language,
                     'Click below to open the direct install link in your phone browser so 1-tap "Add to Home Screen" pops up immediately (with Store + Admin option).',
@@ -195,7 +195,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   href={targetInstallUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{tr(language, 'Open Direct Home-Screen Install Link', 'ডাউনলোড লিংক খুলুন (হোম স্ক্রিনে আনতে)')}</span>
@@ -204,7 +204,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             )}
 
             {/* Platform Selector Tabs */}
-            <div className="grid grid-cols-3 gap-1 bg-zinc-900 p-1 border border-zinc-800">
+            <div className="grid grid-cols-3 gap-1 bg-white p-1 border border-zinc-200">
               {(
                 [
                   { id: 'android', label: tr(language, 'Android', 'অ্যান্ড্রয়েড'), icon: Smartphone },
@@ -220,7 +220,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     type="button"
                     onClick={() => setActiveTab(item.id)}
                     className={`flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      active ? 'bg-[#C9A227] text-black' : 'text-zinc-300 hover:text-white'
+                      active ? 'bg-[#11245C] text-white' : 'text-zinc-600 hover:text-zinc-900'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -233,12 +233,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             {activeTab === 'android' && (
               <div className="space-y-4">
                 {apkUrl && (
-                  <div className="border border-[#C9A227]/60 bg-zinc-900 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="border border-[#11245C]/45 bg-white p-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="text-xs space-y-1">
-                      <p className="font-semibold text-[#E4C76B]">
+                      <p className="font-semibold text-[#11245C]">
                         {tr(language, 'Direct Android Installer (.APK) Ready', 'সরাসরি অ্যান্ড্রয়েড অ্যাপ ফাইল (.APK) প্রস্তুত')}
                       </p>
-                      <p className="text-zinc-200 leading-relaxed">
+                      <p className="text-zinc-700 leading-relaxed">
                         {tr(
                           language,
                           'Download the .APK file first, then tap it to install on your phone (includes full Store & Admin options).',
@@ -249,7 +249,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     <a
                       href={apkUrl}
                       download="SHOPNEXA-ROBI-HUB.apk"
-                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold transition-colors whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>{tr(language, 'Download .APK', '.APK ডাউনলোড করুন')}</span>
@@ -257,12 +257,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   </div>
                 )}
 
-                <ol className="space-y-2.5 text-xs text-zinc-300 leading-relaxed list-decimal pl-4">
+                <ol className="space-y-2.5 text-xs text-zinc-600 leading-relaxed list-decimal pl-4">
                   <li>
-                    {tr(language, 'Open this page in', 'এই পেজটি খুলুন')} <strong className="text-white">{tr(language, 'Google Chrome', 'গুগল ক্রোম')}</strong> {tr(language, 'or', 'অথবা')} <strong className="text-white">{tr(language, 'Microsoft Edge', 'মাইক্রোসফট এজ')}</strong>{language === 'bn' ? '-এ।' : '.'}
+                    {tr(language, 'Open this page in', 'এই পেজটি খুলুন')} <strong className="text-zinc-900">{tr(language, 'Google Chrome', 'গুগল ক্রোম')}</strong> {tr(language, 'or', 'অথবা')} <strong className="text-zinc-900">{tr(language, 'Microsoft Edge', 'মাইক্রোসফট এজ')}</strong>{language === 'bn' ? '-এ।' : '.'}
                   </li>
                   <li>
-                    {tr(language, 'Tap the browser menu', 'উপরে ডানের ব্রাউজার মেনুতে ট্যাপ করুন')} (<MoreVertical className="w-3.5 h-3.5 inline text-[#E4C76B]" />).
+                    {tr(language, 'Tap the browser menu', 'উপরে ডানের ব্রাউজার মেনুতে ট্যাপ করুন')} (<MoreVertical className="w-3.5 h-3.5 inline text-[#11245C]" />).
                   </li>
                   <li>
                     {tr(language, 'Select Add to Home screen → Install app (WebAPK).', 'হোম স্ক্রিনে যোগ করুন বা ইনস্টল অ্যাপ চাপুন — এতে ফোনে আসল অ্যাপের মতোই ইনস্টল হবে।')}
@@ -270,7 +270,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 </ol>
 
                 {!apkUrl && (
-                  <p className="text-xs text-zinc-200 border-t border-zinc-800 pt-3 leading-relaxed">
+                  <p className="text-xs text-zinc-700 border-t border-zinc-200 pt-3 leading-relaxed">
                     <BrandWordmark
                       text={tr(
                         language,
@@ -284,17 +284,17 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             )}
 
             {activeTab === 'ios' && (
-              <ol className="space-y-2.5 text-xs text-zinc-300 leading-relaxed list-decimal pl-4">
+              <ol className="space-y-2.5 text-xs text-zinc-600 leading-relaxed list-decimal pl-4">
                 <li>
                   <BrandWordmark text={tr(language, 'Open SHOPNEXA ROBI HUB in Safari on your iPhone or iPad.', 'আইফোন বা আইপ্যাডের সাফারি ব্রাউজারে SHOPNEXA ROBI HUB খুলুন।')} />
                 </li>
                 <li>
                   {tr(language, 'Tap the Share button on the Safari toolbar:', 'সাফারি টুলবারের শেয়ার বাটনে ট্যাপ করুন:')}{' '}
-                  <strong className="text-white inline-flex items-center gap-1"><Share className="w-3.5 h-3.5 text-[#E4C76B]" /> {tr(language, 'Share', 'শেয়ার')}</strong>
+                  <strong className="text-zinc-900 inline-flex items-center gap-1"><Share className="w-3.5 h-3.5 text-[#11245C]" /> {tr(language, 'Share', 'শেয়ার')}</strong>
                 </li>
                 <li>
                   {tr(language, 'Scroll down and tap Add to Home Screen:', 'নিচে স্ক্রল করে হোম স্ক্রিনে যোগ করুন ট্যাপ করুন:')}{' '}
-                  <strong className="text-white inline-flex items-center gap-1"><PlusSquare className="w-3.5 h-3.5 text-[#E4C76B]" /> {tr(language, 'Add to Home Screen', 'হোম স্ক্রিনে যোগ করুন')}</strong>
+                  <strong className="text-zinc-900 inline-flex items-center gap-1"><PlusSquare className="w-3.5 h-3.5 text-[#11245C]" /> {tr(language, 'Add to Home Screen', 'হোম স্ক্রিনে যোগ করুন')}</strong>
                 </li>
                 <li>
                   {tr(language, 'Tap Add in the top-right corner to save the app icon.', 'উপরে ডানের যোগ করুন বাটনে ট্যাপ করলে অ্যাপ আইকন সেভ হবে।')}
@@ -303,7 +303,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             )}
 
             {activeTab === 'desktop' && (
-              <ol className="space-y-2.5 text-xs text-zinc-300 leading-relaxed list-decimal pl-4">
+              <ol className="space-y-2.5 text-xs text-zinc-600 leading-relaxed list-decimal pl-4">
                 <li>
                   {tr(language, 'Look for the Install icon on the right side of your Chrome or Edge address bar.', 'ক্রোম বা এজ অ্যাড্রেস বারের ডান পাশে ইনস্টল আইকন দেখুন।')}
                 </li>
@@ -316,7 +316,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               </ol>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-zinc-800">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-zinc-200">
               {!isInstallable && !isInstalled ? (
                 <button
                   type="button"
@@ -336,7 +336,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                       );
                     }
                   }}
-                  className="px-4 py-2.5 border border-[#C9A227]/60 text-[#E4C76B] hover:bg-[#C9A227] hover:text-black text-xs font-semibold flex items-center gap-2 transition-colors"
+                  className="px-4 py-2.5 border border-[#11245C]/45 text-[#11245C] hover:bg-[#11245C] hover:text-white text-xs font-semibold flex items-center gap-2 transition-colors"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>{copiedUrl ? tr(language, 'Link Copied!', 'লিংক কপি হয়েছে!') : tr(language, 'Copy Link (Open in Chrome)', 'লিংক কপি করুন (ক্রোমে খুলুন)')}</span>
@@ -353,7 +353,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                       const ok = await install();
                       if (ok) setShowGuide(false);
                     }}
-                    className="px-5 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold flex items-center gap-2 transition-colors"
+                    className="px-5 py-2.5 bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold flex items-center gap-2 transition-colors"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>{tr(language, 'Install Now (One-Tap)', 'এখনই ইনস্টল করুন')}</span>
@@ -362,7 +362,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowGuide(false)}
-                  className="px-4 py-2.5 border border-zinc-700 hover:border-zinc-500 text-xs font-semibold text-zinc-300 transition-colors"
+                  className="px-4 py-2.5 border border-zinc-300 hover:border-zinc-400 text-xs font-semibold text-zinc-600 transition-colors"
                 >
                   {tr(language, 'Close', 'বন্ধ করুন')}
                 </button>

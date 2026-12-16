@@ -23,12 +23,12 @@ export function SmartImage({
   if (!src || failed) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-black text-[#C9A227]/80 p-4 text-center ${className}`}
+        className={`flex flex-col items-center justify-center bg-[#F5F7FA] text-[#11245C]/50 p-4 text-center ${className}`}
         role="img"
         aria-label={alt}
       >
         <Package className="w-8 h-8 mb-2 stroke-[1.5]" />
-        <span className="text-xs font-medium text-zinc-300 line-clamp-2 max-w-[180px]">{alt}</span>
+        <span className="text-xs font-medium text-zinc-500 line-clamp-2 max-w-[180px]">{alt}</span>
       </div>
     );
   }
@@ -45,4 +45,3 @@ export function SmartImage({
     />
   );
 }
-

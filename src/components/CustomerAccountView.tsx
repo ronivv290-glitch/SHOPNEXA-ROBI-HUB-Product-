@@ -9,6 +9,7 @@ import {
   Trash2,
   Check,
   Upload,
+  Lock,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import type { CustomerAddress, Order } from '../types.ts';
@@ -56,7 +57,15 @@ const EMPTY_SAVED_ADDR: Partial<CustomerAddress> = {
   is_default: true,
 };
 
-export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: string }) {
+export function CustomerAccountView({
+  initialTab = 'profile',
+  initialMode,
+  authReason,
+}: {
+  initialTab?: string;
+  initialMode?: 'login' | 'register';
+  authReason?: 'buy';
+}) {
   const {
     language,
     detectedCountry,
@@ -64,6 +73,8 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
     authToken,
     setCustomerSession,
     logoutCustomer,
+    pendingAfterAuthRoute,
+    setPendingAfterAuthRoute,
     products,
     wishlistIds,
     notifications,
@@ -78,7 +89,9 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
     ? detectedCountry
     : 'International';
 
-  const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot' | 'reset'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(
+    initialMode === 'register' || authReason === 'buy' ? 'register' : 'login'
+  );
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -105,6 +118,14 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    if (initialMode === 'register' || initialMode === 'login') {
+      setAuthMode(initialMode);
+    } else if (authReason === 'buy') {
+      setAuthMode('register');
+    }
+  }, [initialMode, authReason]);
 
   useEffect(() => {
     if (!authToken || !user) return;
@@ -147,6 +168,11 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
         }
         setCustomerSession(data.token, data.user);
         showToast(tr(language, `Welcome back, ${data.user.name}`, `স্বাগতম, ${data.user.name}`), 'success');
+        if (pendingAfterAuthRoute) {
+          const target = pendingAfterAuthRoute;
+          setPendingAfterAuthRoute(null);
+          navigate(target);
+        }
       } else if (authMode === 'register') {
         const res = await fetch('/api/auth/register', {
           method: 'POST',
@@ -160,6 +186,11 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
         }
         setCustomerSession(data.token, data.user);
         showToast(tr(language, 'Account created and signed in', 'অ্যাকাউন্ট তৈরি ও লগইন সফল হয়েছে'), 'success');
+        if (pendingAfterAuthRoute) {
+          const target = pendingAfterAuthRoute;
+          setPendingAfterAuthRoute(null);
+          navigate(target);
+        }
       } else if (authMode === 'forgot') {
         const res = await fetch('/api/auth/forgot-password', {
           method: 'POST',
@@ -301,17 +332,63 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
   const wishlistProducts = products.filter((p) => wishlistIds.includes(p.id));
   const isNewAddrBD = (newAddr.country || defaultCountry).toLowerCase() === 'bangladesh';
   const addrInputCls =
-    'bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none';
+    'bg-[#F5F7FA] border border-zinc-300 px-3 py-2 text-zinc-900 placeholder:text-zinc-400 focus:border-[#11245C] focus:outline-none';
 
   if (!user || !authToken) {
+    const isBuyGate = authReason === 'buy' || Boolean(pendingAfterAuthRoute);
     return (
-      <div className="max-w-lg mx-auto px-4 py-14 space-y-6 text-zinc-100">
-        <div className="border border-zinc-800 p-8 bg-zinc-900 space-y-6 shadow-xl">
+      <div className="max-w-lg mx-auto px-4 py-12 sm:py-14 space-y-6 text-zinc-800">
+        <div className="border border-zinc-200 rounded-2xl p-6 sm:p-8 bg-white space-y-5 shadow-xl shadow-zinc-900/5">
+          {isBuyGate && (
+            <div className="rounded-xl border border-[#11245C]/25 bg-[#11245C]/5 px-4 py-3 flex items-start gap-2.5 text-xs text-zinc-800">
+              <Lock className="w-4 h-4 text-[#11245C] shrink-0 mt-0.5" />
+              <div className="space-y-0.5 leading-relaxed">
+                <p className="font-bold text-[#11245C]">
+                  {tr(language, 'Account Required to Purchase', 'পণ্য কিনতে অ্যাকাউন্ট প্রয়োজন')}
+                </p>
+                <p className="text-zinc-600">
+                  {tr(
+                    language,
+                    'Please register a free account to complete your purchase. Already registered? Switch to Sign In below.',
+                    'পণ্যটি কিনতে আগে একটি ফ্রি অ্যাকাউন্ট খুলুন (রেজিস্টার করুন)। আগে থেকে অ্যাকাউন্ট থাকলে নিচে থেকে লগইন করুন।'
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {(authMode === 'login' || authMode === 'register') && (
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F5F7FA] border border-zinc-200 text-xs">
+              <button
+                type="button"
+                onClick={() => setAuthMode('register')}
+                className={`py-2 rounded-lg font-semibold transition-colors ${
+                  authMode === 'register'
+                    ? 'bg-[#11245C] text-white shadow-xs'
+                    : 'text-zinc-600 hover:text-zinc-900'
+                }`}
+              >
+                {tr(language, 'Register', 'রেজিস্টার')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthMode('login')}
+                className={`py-2 rounded-lg font-semibold transition-colors ${
+                  authMode === 'login'
+                    ? 'bg-[#11245C] text-white shadow-xs'
+                    : 'text-zinc-600 hover:text-zinc-900'
+                }`}
+              >
+                {tr(language, 'Sign In', 'লগইন')}
+              </button>
+            </div>
+          )}
+
           <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
+            <p className="text-xs font-semibold tracking-[0.18em] text-[#11245C]">
               {tr(language, 'CUSTOMER PORTAL', 'ক্রেতা পোর্টাল')}
             </p>
-            <h1 className="font-display text-3xl font-bold text-white mt-1">
+            <h1 className="font-display text-3xl font-bold text-zinc-900 mt-1">
               {authMode === 'login' && (
                 <BrandWordmark text={tr(language, 'Sign In to SHOPNEXA ROBI HUB', 'অ্যাকাউন্টে লগইন করুন')} />
               )}
@@ -325,7 +402,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
             {authMode === 'register' && (
               <>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Full Name', 'পূর্ণ নাম')}
                   </label>
                   <input
@@ -333,25 +410,25 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-white focus:border-[#C9A227] focus:outline-none"
+                    className="w-full bg-[#F5F7FA] border border-zinc-300 px-3 py-2.5 text-zinc-900 focus:border-[#11245C] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Mobile Number', 'মোবাইল নম্বর')}
                   </label>
                   <input
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-white focus:border-[#C9A227] focus:outline-none"
+                    className="w-full bg-[#F5F7FA] border border-zinc-300 px-3 py-2.5 text-zinc-900 focus:border-[#11245C] focus:outline-none"
                   />
                 </div>
               </>
             )}
 
             <div>
-              <label className="block font-medium text-zinc-300 mb-1">
+              <label className="block font-medium text-zinc-600 mb-1">
                 {tr(language, 'Email Address', 'ইমেইল ঠিকানা')}
               </label>
               <input
@@ -359,13 +436,13 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-white focus:border-[#C9A227] focus:outline-none"
+                className="w-full bg-[#F5F7FA] border border-zinc-300 px-3 py-2.5 text-zinc-900 focus:border-[#11245C] focus:outline-none"
               />
             </div>
 
             {authMode === 'reset' && (
               <div>
-                <label className="block font-medium text-zinc-300 mb-1">
+                <label className="block font-medium text-zinc-600 mb-1">
                   {tr(language, 'Reset Code', 'রিসেট কোড')}
                 </label>
                 <input
@@ -373,14 +450,14 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   required
                   value={resetCode}
                   onChange={(e) => setResetCode(e.target.value)}
-                  className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-white font-mono focus:border-[#C9A227] focus:outline-none"
+                  className="w-full bg-[#F5F7FA] border border-zinc-300 px-3 py-2.5 text-zinc-900 font-mono focus:border-[#11245C] focus:outline-none"
                 />
               </div>
             )}
 
             {authMode !== 'forgot' && (
               <div>
-                <label className="block font-medium text-zinc-300 mb-1">
+                <label className="block font-medium text-zinc-600 mb-1">
                   {authMode === 'reset'
                     ? tr(language, 'New Password', 'নতুন পাসওয়ার্ড')
                     : tr(language, 'Password', 'পাসওয়ার্ড')}
@@ -391,7 +468,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-white focus:border-[#C9A227] focus:outline-none"
+                  className="w-full bg-[#F5F7FA] border border-zinc-300 px-3 py-2.5 text-zinc-900 focus:border-[#11245C] focus:outline-none"
                 />
               </div>
             )}
@@ -399,32 +476,36 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
             <button
               type="submit"
               disabled={authLoading}
-              className="w-full py-3 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors"
+              className="w-full py-3 rounded-xl bg-[#11245C] hover:bg-[#0B1A44] text-white font-semibold transition-colors"
             >
               {authLoading
                 ? tr(language, 'Processing...', 'অপেক্ষা করুন...')
                 : authMode === 'login'
-                ? tr(language, 'Sign In', 'লগইন করুন')
+                ? isBuyGate
+                  ? tr(language, 'Sign In & Continue to Buy', 'লগইন করে কেনাকাটা চালিয়ে যান')
+                  : tr(language, 'Sign In', 'লগইন করুন')
                 : authMode === 'register'
-                ? tr(language, 'Create Account', 'অ্যাকাউন্ট তৈরি করুন')
+                ? isBuyGate
+                  ? tr(language, 'Register & Continue to Buy', 'রেজিস্টার করে কেনাকাটা চালিয়ে যান')
+                  : tr(language, 'Create Account', 'অ্যাকাউন্ট তৈরি করুন')
                 : authMode === 'forgot'
                 ? tr(language, 'Request Reset Code', 'রিসেট কোড পাঠান')
                 : tr(language, 'Reset Password', 'পাসওয়ার্ড রিসেট করুন')}
             </button>
           </form>
 
-          <div className="flex flex-wrap justify-between gap-2 pt-4 border-t border-zinc-800 text-xs">
+          <div className="flex flex-wrap justify-between gap-2 pt-4 border-t border-zinc-200 text-xs">
             {authMode === 'login' ? (
               <>
-                <button type="button" onClick={() => setAuthMode('register')} className="font-semibold text-white hover:text-[#E4C76B]">
+                <button type="button" onClick={() => setAuthMode('register')} className="font-semibold text-zinc-900 hover:text-[#0B1A44]">
                   {tr(language, 'Create an account', 'নতুন অ্যাকাউন্ট খুলুন')}
                 </button>
-                <button type="button" onClick={() => setAuthMode('forgot')} className="text-zinc-400 hover:text-[#E4C76B]">
+                <button type="button" onClick={() => setAuthMode('forgot')} className="text-zinc-500 hover:text-[#0B1A44]">
                   {tr(language, 'Forgot password?', 'পাসওয়ার্ড ভুলে গেছেন?')}
                 </button>
               </>
             ) : (
-              <button type="button" onClick={() => setAuthMode('login')} className="font-semibold text-white hover:text-[#E4C76B]">
+              <button type="button" onClick={() => setAuthMode('login')} className="font-semibold text-zinc-900 hover:text-[#0B1A44]">
                 {tr(language, 'Back to Sign In', 'লগইন পাতায় ফিরে যান')}
               </button>
             )}
@@ -432,8 +513,8 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
         </div>
 
         {wishlistProducts.length > 0 && (
-          <div className="border border-zinc-800 bg-zinc-900 p-4 sm:p-6 space-y-4">
-            <h2 className="text-sm font-semibold text-white">
+          <div className="border border-zinc-200 bg-white p-4 sm:p-6 space-y-4">
+            <h2 className="text-sm font-semibold text-zinc-900">
               {tr(language, 'Saved Wishlist', 'পছন্দের তালিকা')} ({wishlistProducts.length})
             </h2>
             <div className="grid grid-cols-2 gap-3 sm:gap-4">
@@ -448,10 +529,10 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 text-zinc-100">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800 pb-6 mb-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 text-zinc-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-6 mb-8">
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 bg-zinc-900 text-[#E4C76B] flex items-center justify-center font-display text-2xl font-semibold overflow-hidden border border-[#C9A227]">
+          <div className="w-14 h-14 bg-white text-[#11245C] flex items-center justify-center font-display text-2xl font-semibold overflow-hidden border border-[#11245C]">
             {user.avatar_url ? (
               <img src={user.avatar_url} alt={user.name} className="w-full h-full object-cover" />
             ) : (
@@ -459,8 +540,8 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
             )}
           </div>
           <div>
-            <h1 className="font-display text-3xl font-semibold text-white">{user.name}</h1>
-            <p className="text-xs text-zinc-400">
+            <h1 className="font-display text-3xl font-semibold text-zinc-900">{user.name}</h1>
+            <p className="text-xs text-zinc-500">
               {user.email} · {user.phone || tr(language, 'No phone set', 'মোবাইল নম্বর দেওয়া নেই')}
             </p>
           </div>
@@ -468,7 +549,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
         <button
           type="button"
           onClick={logoutCustomer}
-          className="px-4 py-2 border border-zinc-700 hover:border-[#C9A227] text-white text-xs font-semibold flex items-center gap-2 self-start transition-colors"
+          className="px-4 py-2 border border-zinc-300 hover:border-[#11245C] text-zinc-900 text-xs font-semibold flex items-center gap-2 self-start transition-colors"
         >
           <LogOut className="w-4 h-4" />
           <span>{tr(language, 'Logout', 'লগআউট')}</span>
@@ -496,11 +577,11 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                 onClick={() => setTab(item.id)}
                 className={`w-full px-4 py-3 text-left text-xs font-semibold flex items-center gap-2.5 border transition-colors ${
                   tab === item.id
-                    ? 'bg-[#C9A227] text-black border-[#C9A227]'
-                    : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-[#C9A227]'
+                    ? 'bg-[#11245C] text-white border-[#11245C]'
+                    : 'bg-white text-zinc-600 border-zinc-200 hover:border-[#11245C]'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${tab === item.id ? 'text-black' : 'text-[#E4C76B]'}`} />
+                <Icon className={`w-4 h-4 ${tab === item.id ? 'text-white' : 'text-[#11245C]'}`} />
                 <span>{item.label}</span>
               </button>
             );
@@ -510,34 +591,34 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
         <div className="lg:col-span-9">
           {tab === 'profile' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <form onSubmit={handleSaveProfile} className="border border-zinc-800 bg-zinc-900 p-6 space-y-4 text-xs">
-                <h2 className="text-sm font-semibold text-[#E4C76B] uppercase tracking-wider">
+              <form onSubmit={handleSaveProfile} className="border border-zinc-200 bg-white p-6 space-y-4 text-xs">
+                <h2 className="text-sm font-semibold text-[#11245C] uppercase tracking-wider">
                   {tr(language, 'Update Profile', 'প্রোফাইল আপডেট করুন')}
                 </h2>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Full Name', 'পূর্ণ নাম')}
                   </label>
                   <input
                     type="text"
                     value={profileName}
                     onChange={(e) => setProfileName(e.target.value)}
-                    className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white focus:border-[#C9A227] focus:outline-none"
+                    className="w-full bg-[#F5F7FA] border border-zinc-300 px-3 py-2 text-zinc-900 focus:border-[#11245C] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Phone', 'মোবাইল নম্বর')}
                   </label>
                   <input
                     type="tel"
                     value={profilePhone}
                     onChange={(e) => setProfilePhone(e.target.value)}
-                    className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white focus:border-[#C9A227] focus:outline-none"
+                    className="w-full bg-[#F5F7FA] border border-zinc-300 px-3 py-2 text-zinc-900 focus:border-[#11245C] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Profile Picture', 'প্রোফাইল ছবি')}
                   </label>
                   <div className="flex gap-2">
@@ -546,26 +627,26 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                       value={profileAvatar}
                       onChange={(e) => setProfileAvatar(e.target.value)}
                       placeholder={tr(language, 'Image URL or upload', 'ছবির লিংক বা আপলোড করুন')}
-                      className="flex-1 bg-zinc-950 border border-zinc-700 px-3 py-2 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none"
+                      className="flex-1 bg-[#F5F7FA] border border-zinc-300 px-3 py-2 text-zinc-900 placeholder:text-zinc-400 focus:border-[#11245C] focus:outline-none"
                     />
-                    <label className="px-3 py-2 bg-zinc-950 border border-zinc-700 text-white cursor-pointer flex items-center gap-1 hover:border-[#C9A227]">
+                    <label className="px-3 py-2 bg-[#F5F7FA] border border-zinc-300 text-zinc-900 cursor-pointer flex items-center gap-1 hover:border-[#11245C]">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{tr(language, 'Upload', 'আপলোড')}</span>
                       <input type="file" accept="image/*" onChange={(e) => void handleAvatarUpload(e)} className="hidden" />
                     </label>
                   </div>
                 </div>
-                <button type="submit" className="px-5 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors">
+                <button type="submit" className="px-5 py-2.5 bg-[#11245C] hover:bg-[#0B1A44] text-white font-semibold transition-colors">
                   {tr(language, 'Save Profile', 'প্রোফাইল সংরক্ষণ করুন')}
                 </button>
               </form>
 
-              <form onSubmit={handleChangePassword} className="border border-zinc-800 bg-zinc-900 p-6 space-y-4 text-xs">
-                <h2 className="text-sm font-semibold text-[#E4C76B] uppercase tracking-wider">
+              <form onSubmit={handleChangePassword} className="border border-zinc-200 bg-white p-6 space-y-4 text-xs">
+                <h2 className="text-sm font-semibold text-[#11245C] uppercase tracking-wider">
                   {tr(language, 'Change Password', 'পাসওয়ার্ড পরিবর্তন')}
                 </h2>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Current Password', 'বর্তমান পাসওয়ার্ড')}
                   </label>
                   <input
@@ -573,11 +654,11 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     required
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white focus:border-[#C9A227] focus:outline-none"
+                    className="w-full bg-[#F5F7FA] border border-zinc-300 px-3 py-2 text-zinc-900 focus:border-[#11245C] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'New Password', 'নতুন পাসওয়ার্ড')}
                   </label>
                   <input
@@ -586,10 +667,10 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     minLength={6}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full bg-zinc-950 border border-zinc-700 px-3 py-2 text-white focus:border-[#C9A227] focus:outline-none"
+                    className="w-full bg-[#F5F7FA] border border-zinc-300 px-3 py-2 text-zinc-900 focus:border-[#11245C] focus:outline-none"
                   />
                 </div>
-                <button type="submit" className="px-5 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors">
+                <button type="submit" className="px-5 py-2.5 bg-[#11245C] hover:bg-[#0B1A44] text-white font-semibold transition-colors">
                   {tr(language, 'Update Password', 'পাসওয়ার্ড আপডেট করুন')}
                 </button>
               </form>
@@ -599,12 +680,12 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
           {tab === 'orders' && (
             <div className="space-y-4">
               {orders.length > 0 && (
-                <div className="bg-zinc-900 text-zinc-100 border border-[#C9A227]/40 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="bg-white text-zinc-800 border border-[#11245C]/30 p-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs">
-                    <p className="font-semibold text-[#E4C76B] tracking-wider">
+                    <p className="font-semibold text-[#11245C] tracking-wider">
                       {tr(language, 'BUYER APP DOWNLOAD', 'ক্রেতা অ্যাপ ডাউনলোড')}
                     </p>
-                    <p className="text-zinc-200 mt-0.5">
+                    <p className="text-zinc-700 mt-0.5">
                       {tr(
                         language,
                         'Available for verified buyers — browse products and track your orders directly.',
@@ -616,24 +697,24 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                 </div>
               )}
               {orders.length === 0 ? (
-                <div className="border border-zinc-800 bg-zinc-900 p-8 text-xs text-zinc-400">
+                <div className="border border-zinc-200 bg-white p-8 text-xs text-zinc-500">
                   {tr(language, 'You have not placed any direct orders yet.', 'আপনি এখনো কোনো সরাসরি অর্ডার করেননি।')}
                 </div>
               ) : (
                 orders.map((o) => (
-                  <div key={o.id} className="border border-zinc-800 p-5 space-y-3 text-xs bg-zinc-900">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+                  <div key={o.id} className="border border-zinc-200 p-5 space-y-3 text-xs bg-white">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3">
                       <div>
-                        <span className="font-mono font-semibold text-sm text-white">{o.order_number}</span>
-                        <span className="text-zinc-400 ml-3">{o.created_at.slice(0, 10)}</span>
+                        <span className="font-mono font-semibold text-sm text-zinc-900">{o.order_number}</span>
+                        <span className="text-zinc-500 ml-3">{o.created_at.slice(0, 10)}</span>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="font-semibold text-[#E4C76B]">{translateOrderStatus(o.order_status, language)}</span>
-                        <span className="font-mono font-semibold text-white">{formatPrice(o.final_total)}</span>
+                        <span className="font-semibold text-[#11245C]">{translateOrderStatus(o.order_status, language)}</span>
+                        <span className="font-mono font-semibold text-zinc-900">{formatPrice(o.final_total)}</span>
                         <button
                           type="button"
                           onClick={() => navigate({ page: 'track', orderNumber: o.order_number })}
-                          className="px-3 py-1 border border-zinc-700 hover:border-[#C9A227] text-white font-semibold"
+                          className="px-3 py-1 border border-zinc-300 hover:border-[#11245C] text-zinc-900 font-semibold"
                         >
                           {tr(language, 'Track', 'ট্র্যাক করুন')}
                         </button>
@@ -641,18 +722,18 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     </div>
                     <div className="space-y-1">
                       {o.items.map((it) => (
-                        <p key={it.id} className="text-zinc-300">
+                        <p key={it.id} className="text-zinc-600">
                           {it.quantity} × {it.product_name} ({[it.color_name, it.size_label].filter(Boolean).join(', ')})
                         </p>
                       ))}
                     </div>
                     {o.address && (
-                      <p className="text-zinc-400">
+                      <p className="text-zinc-500">
                         {tr(language, 'Delivery:', 'ঠিকানা:')} {formatDetailedAddress(o.address, language)}
                       </p>
                     )}
                     {o.tracking_number && (
-                      <p className="text-zinc-400 font-mono">
+                      <p className="text-zinc-500 font-mono">
                         {tr(language, 'Courier:', 'কুরিয়ার:')} {translateCourierName(o.courier_name, language) || tr(language, 'Assigned', 'নির্ধারিত')} ·{' '}
                         {tr(language, 'Tracking:', 'ট্র্যাকিং:')} {o.tracking_number}
                       </p>
@@ -667,9 +748,9 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {addresses.map((addr) => (
-                  <div key={addr.id} className="border border-zinc-800 bg-zinc-900 p-4 space-y-2 text-xs">
+                  <div key={addr.id} className="border border-zinc-200 bg-white p-4 space-y-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-white">
+                      <span className="font-semibold text-zinc-900">
                         {translateAddressLabel(addr.label, language)} {addr.is_default && tr(language, '· Default', '· ডিফল্ট')}
                       </span>
                       <div className="flex items-center gap-2">
@@ -677,7 +758,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                           <button
                             type="button"
                             onClick={() => void handleSetDefaultAddress(addr)}
-                            className="text-[#E4C76B] hover:underline flex items-center gap-1"
+                            className="text-[#11245C] hover:underline flex items-center gap-1"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>{tr(language, 'Set Default', 'ডিফল্ট করুন')}</span>
@@ -686,32 +767,32 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                         <button
                           type="button"
                           onClick={() => addr.id && void handleDeleteAddress(addr.id)}
-                          className="text-zinc-300 hover:text-red-400"
+                          className="text-zinc-600 hover:text-red-800"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
-                    <p className="font-medium text-zinc-200">
+                    <p className="font-medium text-zinc-700">
                       {addr.full_name} · {addr.mobile}
                     </p>
-                    <p className="text-zinc-400 leading-relaxed">{formatDetailedAddress(addr, language)}</p>
+                    <p className="text-zinc-500 leading-relaxed">{formatDetailedAddress(addr, language)}</p>
                   </div>
                 ))}
               </div>
 
-              <form onSubmit={handleSaveAddress} className="border border-zinc-800 bg-zinc-900 p-6 space-y-4 text-xs">
+              <form onSubmit={handleSaveAddress} className="border border-zinc-200 bg-white p-6 space-y-4 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-[#E4C76B]">
+                  <h3 className="text-sm font-semibold text-[#11245C]">
                     {tr(language, 'Add New Detailed Address', 'নতুন বিস্তারিত ঠিকানা যোগ করুন')}
                   </h3>
                   <select
                     value={newAddr.country || defaultCountry}
                     onChange={(e) => setNewAddr({ ...newAddr, country: e.target.value })}
-                    className="border border-[#C9A227]/40 px-3 py-1.5 bg-zinc-950 text-white font-semibold focus:outline-none focus:border-[#C9A227]"
+                    className="border border-[#11245C]/30 px-3 py-1.5 bg-[#F5F7FA] text-zinc-900 font-semibold focus:outline-none focus:border-[#11245C]"
                   >
                     {DELIVERY_COUNTRIES.map((c) => (
-                      <option key={c.value} value={c.value} className="bg-zinc-950 text-white">
+                      <option key={c.value} value={c.value} className="bg-white text-zinc-900">
                         {language === 'bn' ? c.bn : c.en}
                       </option>
                     ))}
@@ -752,7 +833,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                         className={addrInputCls}
                       >
                         {BD_DIVISIONS.map((d) => (
-                          <option key={d.value} value={d.value} className="bg-zinc-950 text-white">
+                          <option key={d.value} value={d.value} className="bg-white text-zinc-900">
                             {language === 'bn' ? d.bn : d.en}
                           </option>
                         ))}
@@ -918,7 +999,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     </>
                   )}
                 </div>
-                <button type="submit" className="px-5 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold transition-colors">
+                <button type="submit" className="px-5 py-2.5 bg-[#11245C] hover:bg-[#0B1A44] text-white font-semibold transition-colors">
                   {tr(language, 'Save Address', 'ঠিকানা সংরক্ষণ করুন')}
                 </button>
               </form>
@@ -928,7 +1009,7 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
           {tab === 'wishlist' && (
             <div>
               {wishlistProducts.length === 0 ? (
-                <div className="border border-zinc-800 bg-zinc-900 p-8 text-xs text-zinc-400">
+                <div className="border border-zinc-200 bg-white p-8 text-xs text-zinc-500">
                   {tr(language, 'Your wishlist is empty.', 'আপনার পছন্দের তালিকায় এখনো কোনো পণ্য নেই।')}
                 </div>
               ) : (
@@ -953,13 +1034,13 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                     });
                     await refreshNotifications();
                   }}
-                  className="text-xs font-semibold text-[#E4C76B] hover:underline"
+                  className="text-xs font-semibold text-[#11245C] hover:underline"
                 >
                   {tr(language, 'Mark all as read', 'সব পঠিত হিসেবে চিহ্নিত করুন')}
                 </button>
               </div>
               {notifications.length === 0 ? (
-                <div className="border border-zinc-800 bg-zinc-900 p-8 text-xs text-zinc-400">
+                <div className="border border-zinc-200 bg-white p-8 text-xs text-zinc-500">
                   {tr(language, 'No notifications yet.', 'এখনো কোনো নোটিফিকেশন আসেনি।')}
                 </div>
               ) : (
@@ -967,14 +1048,14 @@ export function CustomerAccountView({ initialTab = 'profile' }: { initialTab?: s
                   <div
                     key={n.id}
                     className={`border p-4 text-xs ${
-                      n.is_read ? 'border-zinc-800 bg-zinc-900' : 'border-[#C9A227] bg-zinc-950'
+                      n.is_read ? 'border-zinc-200 bg-white' : 'border-[#11245C] bg-[#F5F7FA]'
                     }`}
                   >
-                    <div className="flex justify-between font-semibold text-white">
+                    <div className="flex justify-between font-semibold text-zinc-900">
                       <span>{translateApiMessage(n.title, language)}</span>
-                      <span className="text-zinc-300 font-mono">{n.created_at.slice(0, 10)}</span>
+                      <span className="text-zinc-600 font-mono">{n.created_at.slice(0, 10)}</span>
                     </div>
-                    <p className="text-zinc-300 mt-1">{translateApiMessage(n.message, language)}</p>
+                    <p className="text-zinc-600 mt-1">{translateApiMessage(n.message, language)}</p>
                   </div>
                 ))
               )}

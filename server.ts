@@ -957,6 +957,7 @@ app.post('/api/auth/register', authLimiter, (req, res) => {
     .run(name, email, phone, passwordHash);
 
   const userId = Number(result.lastInsertRowid);
+  db.prepare(`INSERT INTO customer_auth_logs (user_id, event_type) VALUES (?, 'register')`).run(userId);
   createNotification(
     userId,
     'registration',
@@ -964,9 +965,12 @@ app.post('/api/auth/register', authLimiter, (req, res) => {
     `Your customer account (${email}) is active. Enjoy direct checkout and order tracking.`
   );
   void sendTelegramAlert('new_customer', `New Customer Registered: ${name} (${email})`);
+  scheduleCloudSync(db, DB_PATH);
 
   const user = db
-    .prepare(`SELECT id, name, email, phone, role, avatar_url, status, created_at FROM users WHERE id = ?`)
+    .prepare(
+      `SELECT id, name, email, phone, role, avatar_url, status, COALESCE(login_count, 0) AS login_count, last_login_at, created_at FROM users WHERE id = ?`
+    )
     .get(userId) as any;
 
   const token = signToken({ userId: user.id, email: user.email, role: 'customer' });
@@ -991,6 +995,21 @@ app.post('/api/auth/login', authLimiter, (req, res) => {
   if (user.status === 'suspended' || user.status === 'blocked') {
     res.status(403).json({ error: 'This account is currently blocked/suspended. Contact SHOPNEXA ROBI HUB Support.' });
     return;
+  }
+
+  if (user.role === 'customer') {
+    db.prepare(
+      `UPDATE users SET login_count = COALESCE(login_count, 0) + 1, last_login_at = datetime('now') WHERE id = ?`
+    ).run(user.id);
+    db.prepare(`INSERT INTO customer_auth_logs (user_id, event_type) VALUES (?, 'login')`).run(user.id);
+    const updated = db
+      .prepare(`SELECT COALESCE(login_count, 0) AS login_count, last_login_at FROM users WHERE id = ?`)
+      .get(user.id) as { login_count: number; last_login_at: string | null } | undefined;
+    if (updated) {
+      user.login_count = updated.login_count;
+      user.last_login_at = updated.last_login_at;
+    }
+    scheduleCloudSync(db, DB_PATH);
   }
 
   const token = signToken({ userId: user.id, email: user.email, role: user.role });
@@ -2564,9 +2583,25 @@ app.post('/api/shipping/calculate', (req, res) => {
   });
 });
 
-// ---------- DIRECT ORDER CHECKOUT (OWN PRODUCTS ONLY) ----------
-app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
+// ---------- DIRECT ORDER CHECKOUT (OWN PRODUCTS ONLY — REGISTERED CUSTOMERS) ----------
+app.post('/api/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
+    if (!req.auth || req.auth.role !== 'customer') {
+      res.status(401).json({ error: 'Please register or sign in to place an order.' });
+      return;
+    }
+    const customerAccount = db
+      .prepare(`SELECT id, status FROM users WHERE id = ? AND role = 'customer'`)
+      .get(req.auth.userId) as { id: number; status: string } | undefined;
+    if (!customerAccount) {
+      res.status(401).json({ error: 'Please register or sign in to place an order.' });
+      return;
+    }
+    if (customerAccount.status === 'suspended' || customerAccount.status === 'blocked') {
+      res.status(403).json({ error: 'This account is currently blocked/suspended. Contact SHOPNEXA ROBI HUB Support.' });
+      return;
+    }
+
     const b = req.body || {};
     const items = Array.isArray(b.items) ? b.items : [];
     if (items.length === 0) {
@@ -3095,8 +3130,18 @@ app.get('/api/admin/analytics', requireAdmin, (req, res) => {
   const orders = db.prepare(`SELECT * FROM orders ORDER BY id DESC`).all() as any[];
   const products = getAllProducts();
   const customers = db
-    .prepare(`SELECT id, name, email, phone, role, avatar_url, status, created_at FROM users WHERE role = 'customer' ORDER BY id DESC`)
-    .all();
+    .prepare(
+      `SELECT id, name, email, phone, role, avatar_url, status, COALESCE(login_count, 0) AS login_count, last_login_at, created_at FROM users WHERE role = 'customer' ORDER BY id DESC`
+    )
+    .all() as any[];
+  const registeredTodayRow = db
+    .prepare(`SELECT COUNT(*) AS count FROM users WHERE role = 'customer' AND date(created_at) = date('now')`)
+    .get() as { count: number } | undefined;
+  const loginsTodayRow = db
+    .prepare(`SELECT COUNT(*) AS count FROM customer_auth_logs WHERE event_type = 'login' AND date(created_at) = date('now')`)
+    .get() as { count: number } | undefined;
+  const loggedInCustomers = customers.filter((c) => Number(c.login_count || 0) > 0).length;
+  const totalLogins = customers.reduce((sum, c) => sum + Number(c.login_count || 0), 0);
   const clicks = db.prepare(`SELECT * FROM affiliate_clicks ORDER BY id DESC`).all() as any[];
 
   const totalRevenue = orders
@@ -3143,6 +3188,10 @@ app.get('/api/admin/analytics', requireAdmin, (req, res) => {
       deliveredOrders: orders.filter((o) => o.order_status === 'Delivered').length,
       cancelledOrders: orders.filter((o) => o.order_status === 'Cancelled').length,
       totalCustomers: customers.length,
+      registeredToday: Number(registeredTodayRow?.count || 0),
+      loggedInCustomers,
+      totalLogins,
+      loginsToday: Number(loginsTodayRow?.count || 0),
       totalProducts: products.length,
       ownProductCount: ownProducts.length,
       affiliateProductCount: affiliateProducts.length,
@@ -4774,7 +4823,9 @@ app.put('/api/admin/orders/:id', requireAdmin, (req, res) => {
 // Admin Customers
 app.get('/api/admin/customers', requireAdmin, (_req, res) => {
   const users = db
-    .prepare(`SELECT id, name, email, phone, role, avatar_url, status, created_at FROM users WHERE role = 'customer' ORDER BY id DESC`)
+    .prepare(
+      `SELECT id, name, email, phone, role, avatar_url, status, COALESCE(login_count, 0) AS login_count, last_login_at, created_at FROM users WHERE role = 'customer' ORDER BY id DESC`
+    )
     .all() as any[];
   const enriched = users.map((u) => {
     const orders = db.prepare(`SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC`).all(u.id) as any[];

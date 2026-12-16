@@ -4,61 +4,54 @@ interface BrandWordmarkProps {
   text: string;
   className?: string;
   surface?: 'dark' | 'light' | 'gold';
+  variant?: 'inline' | 'header';
 }
 
-export function BrandWordmark({ text, className = '', surface = 'dark' }: BrandWordmarkProps) {
+export function BrandWordmark({
+  text,
+  className = '',
+  surface = 'light',
+  variant = 'inline',
+}: BrandWordmarkProps) {
   if (!text) return null;
 
   const parts = text.split(/(SHOPNEXA ROBI HUB|SHOPNEXA)/g);
+  const weightClass =
+    variant === 'header'
+      ? 'font-brand font-black uppercase tracking-[0.01em] leading-none'
+      : 'font-extrabold tracking-[0.01em]';
 
   return (
     <span className={className}>
       {parts.map((part, idx) => {
         if (part === 'SHOPNEXA ROBI HUB') {
-          if (surface === 'light') {
+          if (surface === 'dark') {
             return (
-              <span key={idx} className="font-sans font-extrabold tracking-[0.03em] text-zinc-950">
-                <span className="text-[#1D4ED8]">SHOP</span>
-                <span>NEXA ROBI HUB</span>
-              </span>
-            );
-          }
-          if (surface === 'gold') {
-            return (
-              <span key={idx} className="font-sans font-extrabold tracking-[0.03em] text-zinc-950">
-                SHOPNEXA ROBI HUB
+              <span key={idx} className={weightClass}>
+                <span className="text-[#FB3768]">SHOPNEXA</span>
+                <span className="text-white"> ROBI HUB</span>
               </span>
             );
           }
           return (
-            <span key={idx} className="font-sans font-extrabold tracking-[0.03em] text-white">
-              <span className="text-[#60A5FA]">SHOP</span>
-              <span className="text-white">NEXA</span>
-              <span className="text-[#F3D372]"> ROBI HUB</span>
+            <span key={idx} className={weightClass}>
+              <span className="text-[#E11D48]">SHOPNEXA</span>
+              <span className="text-[#11245C]"> ROBI HUB</span>
             </span>
           );
         }
 
         if (part === 'SHOPNEXA') {
-          if (surface === 'light') {
+          if (surface === 'dark') {
             return (
-              <span key={idx} className="font-sans font-extrabold tracking-[0.03em] text-zinc-950">
-                <span className="text-[#1D4ED8]">SHOP</span>
-                <span>NEXA</span>
-              </span>
-            );
-          }
-          if (surface === 'gold') {
-            return (
-              <span key={idx} className="font-sans font-extrabold tracking-[0.03em] text-zinc-950">
-                SHOPNEXA
+              <span key={idx} className={weightClass}>
+                <span className="text-[#FB3768]">SHOPNEXA</span>
               </span>
             );
           }
           return (
-            <span key={idx} className="font-sans font-extrabold tracking-[0.03em] text-white">
-              <span className="text-[#60A5FA]">SHOP</span>
-              <span className="text-white">NEXA</span>
+            <span key={idx} className={weightClass}>
+              <span className="text-[#E11D48]">SHOPNEXA</span>
             </span>
           );
         }

@@ -175,6 +175,8 @@ export interface User {
   role: 'customer' | 'admin';
   avatar_url: string;
   status: 'active' | 'suspended';
+  login_count?: number;
+  last_login_at?: string | null;
   created_at: string;
 }
 

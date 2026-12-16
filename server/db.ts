@@ -567,7 +567,25 @@ export function initDatabase(): void {
       reason TEXT DEFAULT 'Unauthorized admin login verification attempt',
       blocked_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS customer_auth_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      event_type TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_customer_auth_logs_event_created
+      ON customer_auth_logs (event_type, created_at);
   `);
+
+  const userCols = db.prepare(`PRAGMA table_info(users)`).all() as Array<{ name: string }>;
+  if (!userCols.some((c) => c.name === 'login_count')) {
+    db.exec(`ALTER TABLE users ADD COLUMN login_count INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!userCols.some((c) => c.name === 'last_login_at')) {
+    db.exec(`ALTER TABLE users ADD COLUMN last_login_at TEXT DEFAULT NULL`);
+  }
 
   const cols = db.prepare(`PRAGMA table_info(admin_config)`).all() as Array<{ name: string }>;
   if (!cols.some((c) => c.name === 'admin_username')) {

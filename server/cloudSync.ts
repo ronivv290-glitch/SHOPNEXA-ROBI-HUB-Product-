@@ -63,22 +63,29 @@ function getPool(): Pool | null {
   cloudState.provider = detectProviderLabel(dbUrl);
 
   if (!pool) {
-    const isLocal =
-      /^(postgres(?:ql)?:\/\/)?[^@]*@(localhost|127\.0\.0\.1)(:|\/|$)/i.test(dbUrl) ||
-      dbUrl.includes('sslmode=disable');
+    try {
+      const isLocal =
+        /^(postgres(?:ql)?:\/\/)?[^@]*@(localhost|127\.0\.0\.1)(:|\/|$)/i.test(dbUrl) ||
+        dbUrl.includes('sslmode=disable');
 
-    pool = new Pool({
-      connectionString: dbUrl,
-      ssl: isLocal ? undefined : { rejectUnauthorized: false },
-      max: 5,
-      connectionTimeoutMillis: 8000,
-      idleTimeoutMillis: 30000,
-    });
+      pool = new Pool({
+        connectionString: dbUrl,
+        ssl: isLocal ? undefined : { rejectUnauthorized: false },
+        max: 5,
+        connectionTimeoutMillis: 8000,
+        idleTimeoutMillis: 30000,
+      });
 
-    pool.on('error', (err) => {
-      cloudState.lastError = err.message;
-      console.error('[CloudSync] Idle PostgreSQL client error:', err.message);
-    });
+      pool.on('error', (err) => {
+        cloudState.lastError = err.message;
+        console.error('[CloudSync] Idle PostgreSQL client error:', err.message);
+      });
+    } catch (err) {
+      cloudState.connected = false;
+      cloudState.lastError = err instanceof Error ? err.message : String(err);
+      console.warn('[CloudSync] PostgreSQL not connected — falling back to local SQLite:', cloudState.lastError);
+      return null;
+    }
   }
 
   return pool;

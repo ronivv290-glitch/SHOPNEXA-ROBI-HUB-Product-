@@ -28,7 +28,7 @@ export type ActiveRoute =
   | { page: 'shop'; filter?: string; categoryId?: number; search?: string }
   | { page: 'product'; productId: number }
   | { page: 'checkout' }
-  | { page: 'account'; tab?: string }
+  | { page: 'account'; tab?: string; mode?: 'login' | 'register'; reason?: 'buy' }
   | { page: 'track'; orderNumber?: string }
   | { page: 'admin' }
   | { page: 'policy'; policyKey: string };
@@ -61,6 +61,9 @@ interface StoreContextValue {
   setAdminSession: (token: string) => void;
   logoutCustomer: () => void;
   logoutAdmin: () => void;
+  pendingAfterAuthRoute: ActiveRoute | null;
+  setPendingAfterAuthRoute: (next: ActiveRoute | null) => void;
+  requireCustomerForPurchase: (nextRoute: ActiveRoute) => boolean;
 
   cart: CartItem[];
   cartOpen: boolean;
@@ -134,7 +137,13 @@ function parseInitialRoute(): ActiveRoute {
       return { page: 'checkout' };
     }
     if (pageParam === 'account' || pathname === '/account') {
-      return { page: 'account', tab: params.get('tab') || undefined };
+      const modeParam = params.get('mode');
+      return {
+        page: 'account',
+        tab: params.get('tab') || undefined,
+        mode: modeParam === 'register' || modeParam === 'login' ? modeParam : undefined,
+        reason: params.get('reason') === 'buy' ? 'buy' : undefined,
+      };
     }
     if (pageParam === 'track' || pathname === '/track') {
       return { page: 'track', orderNumber: params.get('order') || undefined };
@@ -219,6 +228,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [pendingAfterAuthRoute, setPendingAfterAuthRoute] = useState<ActiveRoute | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -331,6 +341,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         } else if (next.page === 'account') {
           nextParams.set('page', 'account');
           if (next.tab) nextParams.set('tab', next.tab);
+          if (next.mode) nextParams.set('mode', next.mode);
+          if (next.reason) nextParams.set('reason', next.reason);
         } else if (next.page === 'track') {
           nextParams.set('page', 'track');
           if (next.orderNumber) nextParams.set('order', next.orderNumber);
@@ -556,10 +568,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const logoutCustomer = useCallback(() => {
     setAuthToken(null);
     setUser(null);
+    setPendingAfterAuthRoute(null);
     setWishlistIds([]);
     setNotifications([]);
     showToast(tr(language, 'Signed out of customer account', 'কাস্টমার অ্যাকাউন্ট থেকে সাইন আউট হয়েছে'), 'info');
   }, [language, showToast]);
+
+  const requireCustomerForPurchase = useCallback(
+    (nextRoute: ActiveRoute): boolean => {
+      if (user && authToken && user.role === 'customer') {
+        return true;
+      }
+      setPendingAfterAuthRoute(nextRoute);
+      showToast(
+        tr(
+          language,
+          'Please register or sign in to buy this product.',
+          'পণ্যটি কিনতে আগে রেজিস্টার করুন বা লগইন করুন।'
+        ),
+        'info'
+      );
+      navigate({ page: 'account', mode: 'register', reason: 'buy' });
+      return false;
+    },
+    [user, authToken, language, showToast, navigate]
+  );
 
   const logoutAdmin = useCallback(() => {
     const tokenToRevoke = adminToken;
@@ -945,6 +978,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAdminSession,
       logoutCustomer,
       logoutAdmin,
+      pendingAfterAuthRoute,
+      setPendingAfterAuthRoute,
+      requireCustomerForPurchase,
       cart,
       cartOpen,
       setCartOpen,
@@ -994,6 +1030,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAdminSession,
       logoutCustomer,
       logoutAdmin,
+      pendingAfterAuthRoute,
+      requireCustomerForPurchase,
       cart,
       cartOpen,
       addToCart,

@@ -39,7 +39,7 @@ export const HomeScreenInstallModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="homescreen-install-heading"
@@ -47,19 +47,19 @@ export const HomeScreenInstallModal: React.FC = () => {
         if (e.target === e.currentTarget) setOpen(false);
       }}
     >
-      <div className="w-full max-w-md bg-zinc-950 text-zinc-100 border border-[#C9A227]/60 p-6 space-y-5 shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl bg-white text-zinc-800 border border-zinc-200 p-6 space-y-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3.5">
             <img
               src="/pwa-192x192.png"
               alt={`${brandName} Icon`}
-              className="w-16 h-16 rounded-2xl border border-[#C9A227]/60 shadow-lg object-cover shrink-0"
+              className="w-16 h-16 rounded-2xl border border-[#11245C]/45 shadow-lg object-cover shrink-0"
             />
             <div>
-              <p className="text-[11px] font-semibold tracking-[0.18em] text-[#E4C76B]">
+              <p className="text-[11px] font-semibold tracking-[0.18em] text-[#11245C]">
                 <BrandWordmark text={brandName} />
               </p>
-              <h2 id="homescreen-install-heading" className="font-display text-2xl font-bold text-white leading-tight">
+              <h2 id="homescreen-install-heading" className="font-display text-2xl font-bold text-zinc-900 leading-tight">
                 {tr(
                   language,
                   'Add App to Phone Home Screen',
@@ -74,15 +74,15 @@ export const HomeScreenInstallModal: React.FC = () => {
             type="button"
             onClick={() => setOpen(false)}
             aria-label={tr(language, 'Close', 'বন্ধ করুন')}
-            className="p-1.5 text-zinc-400 hover:text-white"
+            className="p-1.5 text-zinc-500 hover:text-zinc-900"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {isInstalled ? (
-          <div className="border border-emerald-700 bg-emerald-950/40 p-4 text-xs text-emerald-200 flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+          <div className="border border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-800 flex items-center gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
             <span>
               {tr(
                 language,
@@ -100,7 +100,7 @@ export const HomeScreenInstallModal: React.FC = () => {
                   const ok = await install();
                   if (ok) setOpen(false);
                 }}
-                className="w-full py-3.5 px-5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-sm font-bold flex items-center justify-center gap-2.5 shadow-lg transition-colors"
+                className="w-full py-3.5 px-5 rounded-xl bg-[#11245C] hover:bg-[#0B1A44] text-white text-sm font-bold flex items-center justify-center gap-2.5 shadow-md transition-colors"
               >
                 <Download className="w-4 h-4" />
                 <span>
@@ -119,7 +119,7 @@ export const HomeScreenInstallModal: React.FC = () => {
               <a
                 href={apkUrl}
                 download="SHOPNEXA-ROBI-HUB.apk"
-                className="w-full py-3 px-4 border border-emerald-500/70 bg-emerald-950/40 hover:bg-emerald-700 text-emerald-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="w-full py-3 px-4 rounded-xl border border-emerald-400 bg-emerald-50 hover:bg-emerald-700 text-emerald-800 hover:text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
               >
                 <Download className="w-4 h-4" />
                 <span>
@@ -131,7 +131,7 @@ export const HomeScreenInstallModal: React.FC = () => {
             {isInAppBrowser && androidChromeIntentUrl && (
               <a
                 href={androidChromeIntentUrl}
-                className="w-full py-3 px-4 border border-[#C9A227] bg-zinc-900 hover:bg-[#C9A227] text-[#E4C76B] hover:text-black text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="w-full py-3 px-4 rounded-xl border border-[#11245C] bg-white hover:bg-[#11245C] text-[#11245C] hover:text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />
                 <span>
@@ -145,20 +145,20 @@ export const HomeScreenInstallModal: React.FC = () => {
             )}
 
             {!isInstallable && platform === 'ios' && (
-              <div className="border border-zinc-800 bg-zinc-900 p-4 space-y-2 text-xs text-zinc-200 leading-relaxed">
-                <p className="font-semibold text-[#E4C76B]">
+              <div className="border border-zinc-200 bg-white p-4 space-y-2 text-xs text-zinc-700 leading-relaxed">
+                <p className="font-semibold text-[#11245C]">
                   {tr(language, 'iPhone / iPad Quick Add Steps:', 'আইফোন / আইপ্যাডে ফোনের স্ক্রিনে আনার নিয়ম:')}
                 </p>
                 <p>
                   1. {tr(language, 'Tap Share icon in Safari:', 'সাফারির নিচে শেয়ার আইকনে চাপুন:')}{' '}
-                  <strong className="text-white inline-flex items-center gap-1">
-                    <Share className="w-3.5 h-3.5 text-[#C9A227]" /> {tr(language, 'Share', 'শেয়ার')}
+                  <strong className="text-zinc-900 inline-flex items-center gap-1">
+                    <Share className="w-3.5 h-3.5 text-[#11245C]" /> {tr(language, 'Share', 'শেয়ার')}
                   </strong>
                 </p>
                 <p>
                   2. {tr(language, 'Tap', 'এরপর চাপুন:')}{' '}
-                  <strong className="text-white inline-flex items-center gap-1">
-                    <PlusSquare className="w-3.5 h-3.5 text-[#C9A227]" />{' '}
+                  <strong className="text-zinc-900 inline-flex items-center gap-1">
+                    <PlusSquare className="w-3.5 h-3.5 text-[#11245C]" />{' '}
                     {tr(language, 'Add to Home Screen', 'হোম স্ক্রিনে যোগ করুন')}
                   </strong>
                 </p>
@@ -166,14 +166,14 @@ export const HomeScreenInstallModal: React.FC = () => {
             )}
 
             {!isInstallable && platform !== 'ios' && (
-              <div className="border border-zinc-800 bg-zinc-900 p-4 space-y-2 text-xs text-zinc-200 leading-relaxed">
-                <p className="font-semibold text-[#E4C76B] flex items-center gap-1.5">
+              <div className="border border-zinc-200 bg-white p-4 space-y-2 text-xs text-zinc-700 leading-relaxed">
+                <p className="font-semibold text-[#11245C] flex items-center gap-1.5">
                   <Smartphone className="w-4 h-4" />
                   <span>{tr(language, 'Chrome / Edge Home Screen Steps:', 'ফোনের স্ক্রিনে ইনস্টল করার ধাপ:')}</span>
                 </p>
                 <p>
                   1. {tr(language, 'Tap top-right menu', 'ব্রাউজারের উপরে ডানের মেনুতে ট্যাপ করুন')}{' '}
-                  <MoreVertical className="w-3.5 h-3.5 inline text-[#E4C76B]" />
+                  <MoreVertical className="w-3.5 h-3.5 inline text-[#11245C]" />
                 </p>
                 <p>
                   2.{' '}
@@ -188,11 +188,11 @@ export const HomeScreenInstallModal: React.FC = () => {
           </div>
         )}
 
-        <div className="flex justify-end pt-2 border-t border-zinc-800">
+        <div className="flex justify-end pt-2 border-t border-zinc-200">
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="px-4 py-2 border border-zinc-700 hover:border-zinc-500 text-xs font-semibold text-zinc-300"
+            className="px-4 py-2 border border-zinc-300 hover:border-zinc-400 text-xs font-semibold text-zinc-600"
           >
             {tr(language, 'Continue to Store', 'স্টোরে যান')}
           </button>

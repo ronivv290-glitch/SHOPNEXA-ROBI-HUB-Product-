@@ -18,8 +18,8 @@ export default defineConfig(() => {
           name: 'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
           short_name: 'SHOPNEXA HUB',
           description: 'SHOP • DISCOVER • ENJOY — Direct luxury shopping & global marketplace.',
-          theme_color: '#09090b',
-          background_color: '#09090b',
+          theme_color: '#ffffff',
+          background_color: '#ffffff',
           display: 'standalone',
           orientation: 'portrait-primary',
           categories: ['shopping', 'business'],
@@ -143,6 +143,9 @@ export default defineConfig(() => {
       },
     },
     server: {
+      host: '0.0.0.0',
+      port: 3000,
+      allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

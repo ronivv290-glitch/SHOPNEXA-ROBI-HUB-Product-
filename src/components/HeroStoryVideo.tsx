@@ -150,7 +150,7 @@ export function HeroStoryVideo({ language, brandName = 'SHOPNEXA ROBI HUB' }: He
 
       {/* Subtle Top Controls Bar */}
       <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-10 pointer-events-none">
-        <div className="bg-zinc-950/80 backdrop-blur-sm border border-[#C9A227]/40 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[#E4C76B]">
+        <div className="bg-black/70 backdrop-blur-sm border border-white/25 rounded-full px-3 py-1 text-[11px] font-semibold tracking-wide text-white">
           {language === 'bn' ? current.bnTitle : current.enTitle}
         </div>
         <button
@@ -161,7 +161,7 @@ export function HeroStoryVideo({ language, brandName = 'SHOPNEXA ROBI HUB' }: He
               ? tr(language, 'Pause story video', 'ভিডিও থামান')
               : tr(language, 'Play story video', 'ভিডিও চালান')
           }
-          className="pointer-events-auto p-2 bg-zinc-950/80 hover:bg-[#C9A227] text-white hover:text-black border border-zinc-700 hover:border-[#C9A227] transition-colors"
+          className="pointer-events-auto p-2 rounded-full bg-black/70 hover:bg-[#11245C] text-white border border-white/30 hover:border-[#11245C] transition-colors"
         >
           {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
         </button>
@@ -170,7 +170,7 @@ export function HeroStoryVideo({ language, brandName = 'SHOPNEXA ROBI HUB' }: He
       {/* Measured Bottom Scrim + Story Chapters & Delivery Coverage */}
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent pt-14 pb-3.5 px-4 sm:px-5 space-y-2.5">
         <div>
-          <p className="text-[11px] sm:text-xs font-semibold tracking-wider text-[#E4C76B]">
+          <p className="text-[11px] sm:text-xs font-semibold tracking-wider text-white/90">
             {tr(language, 'ORDER TO DOORSTEP DELIVERY', 'দেশ ও বিদেশে নিরাপদ ডেলিভারি')}
           </p>
           <p className="text-xs text-zinc-100 mt-0.5 leading-relaxed">
@@ -187,10 +187,10 @@ export function HeroStoryVideo({ language, brandName = 'SHOPNEXA ROBI HUB' }: He
                 key={step.id}
                 type="button"
                 onClick={() => handleSelectStep(idx)}
-                className={`text-left px-2 py-1.5 border text-[10px] sm:text-[11px] font-semibold transition-colors truncate ${
+                className={`text-left px-2.5 py-1.5 rounded-lg border text-[10px] sm:text-[11px] font-semibold transition-colors truncate ${
                   active
-                    ? 'bg-[#C9A227] border-[#C9A227] text-black'
-                    : 'bg-zinc-950/80 border-zinc-700/80 text-zinc-200 hover:border-[#C9A227]'
+                    ? 'bg-[#11245C] border-[#11245C] text-white'
+                    : 'bg-black/70 border-white/25 text-zinc-100 hover:border-white'
                 }`}
               >
                 {language === 'bn' ? step.bnTitle : step.enTitle}

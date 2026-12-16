@@ -89,6 +89,8 @@ export function CheckoutView() {
     lastCompletedOrder,
     setLastCompletedOrder,
     showToast,
+    requireCustomerForPurchase,
+    setPendingAfterAuthRoute,
   } = useStore();
 
   const defaultCountry = DELIVERY_COUNTRIES.some((c) => c.value === detectedCountry)
@@ -240,6 +242,10 @@ export function CheckoutView() {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user || !authToken) {
+      requireCustomerForPurchase({ page: 'checkout' });
+      return;
+    }
     if (cart.length === 0) return;
 
     const ownCartItems = cart.filter((i) => i.product.product_type === 'own');
@@ -291,6 +297,10 @@ export function CheckoutView() {
       });
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 401) {
+          requireCustomerForPurchase({ page: 'checkout' });
+          return;
+        }
         showToast(translateApiMessage(data.error, language) || tr(language, 'Checkout failed', 'অর্ডার সম্পন্ন করা যায়নি'), 'error');
         return;
       }
@@ -318,44 +328,44 @@ export function CheckoutView() {
 
   if (lastCompletedOrder && cart.length === 0) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-12 space-y-8 text-zinc-100">
-        <div className="border border-[#C9A227]/60 bg-zinc-900 text-white p-8 space-y-4">
-          <div className="flex items-center gap-3 text-[#E4C76B]">
+      <div className="max-w-3xl mx-auto px-4 py-12 space-y-8 text-zinc-800">
+        <div className="border border-[#11245C]/45 bg-white text-zinc-900 p-8 space-y-4">
+          <div className="flex items-center gap-3 text-[#11245C]">
             <CheckCircle2 className="w-7 h-7" />
             <div>
               <p className="text-xs font-semibold tracking-[0.2em]">
                 {tr(language, 'ORDER CONFIRMATION', 'অর্ডার নিশ্চিতকরণ')}
               </p>
-              <h1 className="font-display text-3xl font-semibold text-white">
+              <h1 className="font-display text-3xl font-semibold text-zinc-900">
                 {tr(language, 'Order', 'অর্ডার')} {lastCompletedOrder.order_number}
               </h1>
             </div>
           </div>
-          <p className="text-sm text-zinc-300">
+          <p className="text-sm text-zinc-600">
             {tr(language, 'Status:', 'অবস্থা:')}{' '}
-            <span className="font-semibold text-white">
+            <span className="font-semibold text-zinc-900">
               {translateOrderStatus(lastCompletedOrder.order_status, language)}
             </span>{' '}
             · {tr(language, 'Payment:', 'পেমেন্ট:')}{' '}
-            <span className="font-semibold text-[#E4C76B]">
+            <span className="font-semibold text-[#11245C]">
               {translatePaymentGatewayName(lastCompletedOrder.payment_method, lastCompletedOrder.payment_method, language)}
             </span>{' '}
             ({translatePaymentStatus(lastCompletedOrder.payment_status, language)})
           </p>
         </div>
 
-        <div className="border border-zinc-800 p-6 sm:p-8 space-y-6 bg-zinc-900 text-zinc-100 shadow-lg">
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
+        <div className="border border-zinc-200 p-6 sm:p-8 space-y-6 bg-white text-zinc-800 shadow-lg">
+          <div className="flex items-center justify-between border-b border-zinc-200 pb-4">
             <div>
-              <h2 className="font-display text-2xl font-semibold text-white">
+              <h2 className="font-display text-2xl font-semibold text-zinc-900">
                 {tr(language, 'Order Invoice', 'অর্ডার ইনভয়েস / রসিদ')}
               </h2>
-              <p className="text-xs text-zinc-400 font-mono">{lastCompletedOrder.created_at}</p>
+              <p className="text-xs text-zinc-500 font-mono">{lastCompletedOrder.created_at}</p>
             </div>
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-4 py-2 border border-zinc-700 text-zinc-200 text-xs font-semibold flex items-center gap-2 hover:border-[#C9A227] hover:bg-[#C9A227] hover:text-black transition-colors"
+              className="px-4 py-2 border border-zinc-300 text-zinc-700 text-xs font-semibold flex items-center gap-2 hover:border-[#11245C] hover:bg-[#11245C] hover:text-white transition-colors"
             >
               <Printer className="w-4 h-4" />
               <span>{tr(language, 'Print Invoice', 'ইনভয়েস প্রিন্ট করুন')}</span>
@@ -364,73 +374,73 @@ export function CheckoutView() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs">
             <div className="space-y-1">
-              <p className="font-semibold text-[#E4C76B]">{tr(language, 'Customer', 'ক্রেতার তথ্য')}</p>
-              <p className="text-white">{lastCompletedOrder.customer_name}</p>
-              <p className="text-zinc-300">{lastCompletedOrder.customer_phone}</p>
+              <p className="font-semibold text-[#11245C]">{tr(language, 'Customer', 'ক্রেতার তথ্য')}</p>
+              <p className="text-zinc-900">{lastCompletedOrder.customer_name}</p>
+              <p className="text-zinc-600">{lastCompletedOrder.customer_phone}</p>
               {lastCompletedOrder.customer_email ? (
-                <p className="text-zinc-300">{lastCompletedOrder.customer_email}</p>
+                <p className="text-zinc-600">{lastCompletedOrder.customer_email}</p>
               ) : null}
             </div>
             <div className="space-y-1">
-              <p className="font-semibold text-[#E4C76B]">{tr(language, 'Delivery Address', 'ডেলিভারির ঠিকানা')}</p>
-              <p className="text-zinc-200 leading-relaxed">
+              <p className="font-semibold text-[#11245C]">{tr(language, 'Delivery Address', 'ডেলিভারির ঠিকানা')}</p>
+              <p className="text-zinc-700 leading-relaxed">
                 {formatDetailedAddress(lastCompletedOrder.address, language)}
               </p>
               {lastCompletedOrder.address?.landmark && (
-                <p className="text-zinc-400">
+                <p className="text-zinc-500">
                   {tr(language, 'Landmark:', 'পরিচিত স্থান:')} {lastCompletedOrder.address.landmark}
                 </p>
               )}
-              <p className="text-zinc-400">
+              <p className="text-zinc-500">
                 {tr(language, 'Estimated Delivery:', 'সম্ভাব্য ডেলিভারি:')} {translateEstimatedDelivery(lastCompletedOrder.estimated_delivery, language)}
               </p>
             </div>
           </div>
 
-          <div className="border-t border-zinc-800 pt-4 space-y-3">
+          <div className="border-t border-zinc-200 pt-4 space-y-3">
             {lastCompletedOrder.items.map((item) => (
-              <div key={item.id} className="flex items-center justify-between text-xs py-2 border-b border-zinc-800">
+              <div key={item.id} className="flex items-center justify-between text-xs py-2 border-b border-zinc-200">
                 <div>
-                  <p className="font-semibold text-white">{item.product_name}</p>
-                  <p className="text-zinc-400">
+                  <p className="font-semibold text-zinc-900">{item.product_name}</p>
+                  <p className="text-zinc-500">
                     {tr(language, 'Qty', 'পরিমাণ')} {item.quantity} ·{' '}
                     {[item.color_name, item.size_label, item.model_name].filter(Boolean).join(' / ')}
                   </p>
                 </div>
-                <span className="font-mono tabular-nums font-semibold text-white">{formatPrice(item.line_total)}</span>
+                <span className="font-mono tabular-nums font-semibold text-zinc-900">{formatPrice(item.line_total)}</span>
               </div>
             ))}
           </div>
 
           <div className="space-y-1.5 text-xs pt-2">
-            <div className="flex justify-between text-zinc-300">
+            <div className="flex justify-between text-zinc-600">
               <span>{tr(language, 'Subtotal', 'উপমোট')}</span>
               <span className="font-mono tabular-nums">{formatPrice(lastCompletedOrder.subtotal)}</span>
             </div>
             {lastCompletedOrder.discount_amount > 0 && (
-              <div className="flex justify-between text-emerald-400">
+              <div className="flex justify-between text-emerald-700">
                 <span>
                   {tr(language, 'Discount', 'ছাড়')} ({lastCompletedOrder.coupon_code})
                 </span>
                 <span className="font-mono tabular-nums">-{formatPrice(lastCompletedOrder.discount_amount)}</span>
               </div>
             )}
-            <div className="flex justify-between text-zinc-300">
+            <div className="flex justify-between text-zinc-600">
               <span>{tr(language, 'Shipping', 'ডেলিভারি চার্জ')}</span>
               <span className="font-mono tabular-nums">{formatPrice(lastCompletedOrder.shipping_charge)}</span>
             </div>
-            <div className="flex justify-between text-base font-semibold text-white pt-2 border-t border-zinc-800">
+            <div className="flex justify-between text-base font-semibold text-zinc-900 pt-2 border-t border-zinc-200">
               <span>{tr(language, 'Final Total', 'সর্বমোট মূল্য')}</span>
-              <span className="font-mono tabular-nums text-[#E4C76B]">{formatPrice(lastCompletedOrder.final_total)}</span>
+              <span className="font-mono tabular-nums text-[#11245C]">{formatPrice(lastCompletedOrder.final_total)}</span>
             </div>
           </div>
 
-          <div className="bg-zinc-950 text-zinc-100 border border-[#C9A227]/40 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-[#F5F7FA] text-zinc-800 border border-[#11245C]/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <p className="text-[11px] font-semibold tracking-[0.18em] text-[#E4C76B]">
+              <p className="text-[11px] font-semibold tracking-[0.18em] text-[#11245C]">
                 {tr(language, 'BUYER EXCLUSIVE ACCESS', 'ক্রেতা অ্যাপ')}
               </p>
-              <p className="text-xs text-zinc-300">
+              <p className="text-xs text-zinc-600">
                 <BrandWordmark
                   text={tr(
                     language,
@@ -450,14 +460,14 @@ export function CheckoutView() {
                 setLastCompletedOrder(null);
                 navigate({ page: 'shop', filter: 'own' });
               }}
-              className="px-5 py-2.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors"
+              className="px-5 py-2.5 bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold transition-colors"
             >
               {tr(language, 'Continue Shopping', 'আরও কেনাকাটা করুন')}
             </button>
             <button
               type="button"
               onClick={() => navigate({ page: 'track', orderNumber: lastCompletedOrder.order_number })}
-              className="px-5 py-2.5 border border-zinc-700 hover:border-[#C9A227] text-white text-xs font-semibold transition-colors"
+              className="px-5 py-2.5 border border-zinc-300 hover:border-[#11245C] text-zinc-900 text-xs font-semibold transition-colors"
             >
               {tr(language, 'Track Order', 'অর্ডার ট্র্যাক করুন')}
             </button>
@@ -467,19 +477,65 @@ export function CheckoutView() {
     );
   }
 
+  if (!user || !authToken) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-16 text-zinc-800">
+        <div className="bg-white border border-zinc-200 rounded-2xl p-8 text-center space-y-5 shadow-xl shadow-zinc-900/5">
+          <div className="w-12 h-12 rounded-2xl bg-[#11245C]/10 text-[#11245C] flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="font-display text-3xl font-bold text-zinc-900">
+              {tr(language, 'Register to Complete Order', 'অর্ডার করতে আগে রেজিস্টার করুন')}
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+              {tr(
+                language,
+                'Only registered customers can place an order. Create a free account or sign in to continue straight to checkout.',
+                'অ্যাকাউন্ট ছাড়া পণ্য অর্ডার করা যাবে না। একটি ফ্রি অ্যাকাউন্ট খুলুন অথবা লগইন করুন — এরপরই আপনি সরাসরি চেকআউট সম্পন্ন করতে পারবেন।'
+              )}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setPendingAfterAuthRoute({ page: 'checkout' });
+                navigate({ page: 'account', mode: 'register', reason: 'buy' });
+              }}
+              className="flex-1 py-3 px-5 rounded-xl bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold transition-colors"
+            >
+              {tr(language, 'Register Now', 'এখনই রেজিস্টার করুন')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingAfterAuthRoute({ page: 'checkout' });
+                navigate({ page: 'account', mode: 'login', reason: 'buy' });
+              }}
+              className="flex-1 py-3 px-5 rounded-xl border border-zinc-300 bg-white hover:border-[#11245C] text-zinc-900 text-xs font-semibold transition-colors"
+            >
+              {tr(language, 'Sign In', 'লগইন করুন')}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (cart.length === 0) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 text-zinc-100">
-        <h1 className="font-display text-3xl font-semibold text-white">
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 text-zinc-800">
+        <h1 className="font-display text-3xl font-semibold text-zinc-900">
           {tr(language, 'Direct Checkout', 'সরাসরি চেকআউট')}
         </h1>
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-zinc-500">
           {tr(language, 'Your cart has no direct-selling items to check out.', 'চেকআউট করার জন্য আপনার কার্টে কোনো পণ্য নেই।')}
         </p>
         <button
           type="button"
           onClick={() => navigate({ page: 'shop', filter: 'own' })}
-          className="px-6 py-3 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold transition-colors"
+          className="px-6 py-3 bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold transition-colors"
         >
           {tr(language, 'Browse Own Products', 'সকল পণ্য দেখুন')}
         </button>
@@ -489,15 +545,15 @@ export function CheckoutView() {
 
   const selectedGatewayMeta = availableGateways.find((g) => g.gateway === paymentMethod);
   const inputCls =
-    'w-full bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-white placeholder:text-zinc-400 focus:border-[#C9A227] focus:outline-none';
+    'w-full bg-[#F5F7FA] border border-zinc-300 px-3 py-2.5 text-zinc-900 placeholder:text-zinc-400 focus:border-[#11245C] focus:outline-none';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 text-zinc-100">
-      <div className="border-b border-zinc-800 pb-6 mb-8">
-        <p className="text-xs font-semibold tracking-[0.18em] text-[#E4C76B]">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 text-zinc-800">
+      <div className="border-b border-zinc-200 pb-6 mb-8">
+        <p className="text-xs font-semibold tracking-[0.18em] text-[#11245C]">
           {tr(language, 'DIRECT CHECKOUT', 'সরাসরি অর্ডার ও চেকআউট')}
         </p>
-        <h1 className="font-display text-3xl sm:text-4xl font-bold text-white mt-1">
+        <h1 className="font-display text-3xl sm:text-4xl font-bold text-zinc-900 mt-1">
           {tr(language, 'Delivery Address & Payment', 'বিস্তারিত ডেলিভারি ঠিকানা ও পেমেন্ট')}
         </h1>
       </div>
@@ -506,9 +562,9 @@ export function CheckoutView() {
         {/* Left 7 cols: Personal Info, Dynamic Address, Payment */}
         <div className="lg:col-span-7 space-y-8">
           {savedAddresses.length > 0 && (
-            <div className="border border-zinc-800 bg-zinc-900 p-5 space-y-3 shadow-lg">
-              <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                <MapPin className="w-4 h-4 text-[#E4C76B]" />
+            <div className="border border-zinc-200 bg-white p-5 space-y-3 shadow-lg">
+              <div className="flex items-center gap-2 text-xs font-semibold text-zinc-900">
+                <MapPin className="w-4 h-4 text-[#11245C]" />
                 <span>{tr(language, 'Choose Saved Address', 'সংরক্ষিত ঠিকানা বেছে নিন')}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -519,14 +575,14 @@ export function CheckoutView() {
                     onClick={() => setAddress({ ...EMPTY_ADDRESS, ...sa })}
                     className={`p-3 border text-left text-xs transition-colors ${
                       address.id === sa.id
-                        ? 'border-[#C9A227] bg-zinc-950 text-white'
-                        : 'border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-[#C9A227]'
+                        ? 'border-[#11245C] bg-[#F5F7FA] text-zinc-900'
+                        : 'border-zinc-200 bg-[#F5F7FA] text-zinc-600 hover:border-[#11245C]'
                     }`}
                   >
-                    <p className="font-semibold text-white">
+                    <p className="font-semibold text-zinc-900">
                       {translateAddressLabel(sa.label, language)} — {sa.full_name}
                     </p>
-                    <p className="text-zinc-400 mt-0.5 line-clamp-2">
+                    <p className="text-zinc-500 mt-0.5 line-clamp-2">
                       {formatDetailedAddress(sa, language)}
                     </p>
                   </button>
@@ -536,13 +592,13 @@ export function CheckoutView() {
           )}
 
           {/* Personal Information */}
-          <div className="border border-zinc-800 bg-zinc-900 p-6 space-y-4">
-            <h2 className="text-sm font-semibold text-[#E4C76B] uppercase tracking-wider">
+          <div className="border border-zinc-200 bg-white p-6 space-y-4">
+            <h2 className="text-sm font-semibold text-[#11245C] uppercase tracking-wider">
               {tr(language, '1. Personal Information', '১. ব্যক্তিগত তথ্য')}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
-                <label className="block font-medium text-zinc-300 mb-1">
+                <label className="block font-medium text-zinc-600 mb-1">
                   {tr(language, 'Full Name *', 'সম্পূর্ণ নাম *')}
                 </label>
                 <input
@@ -555,7 +611,7 @@ export function CheckoutView() {
                 />
               </div>
               <div>
-                <label className="block font-medium text-zinc-300 mb-1">
+                <label className="block font-medium text-zinc-600 mb-1">
                   {isBangladesh
                     ? tr(language, 'Mobile Number *', 'মোবাইল নম্বর *')
                     : tr(language, 'Phone Number with Country Code *', 'দেশের কোডসহ ফোন নম্বর *')}
@@ -570,7 +626,7 @@ export function CheckoutView() {
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block font-medium text-zinc-300 mb-1">
+                <label className="block font-medium text-zinc-600 mb-1">
                   {tr(language, 'Alternative Phone Number (Optional)', 'বিকল্প মোবাইল নম্বর (যদি থাকে)')}
                 </label>
                 <input
@@ -585,9 +641,9 @@ export function CheckoutView() {
           </div>
 
           {/* Dynamic Delivery Address */}
-          <div className="border border-zinc-800 bg-zinc-900 p-6 space-y-4">
+          <div className="border border-zinc-200 bg-white p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[#E4C76B] uppercase tracking-wider">
+              <h2 className="text-sm font-semibold text-[#11245C] uppercase tracking-wider">
                 {isBangladesh
                   ? tr(language, '2. Bangladesh Detailed Delivery Address', '২. বাংলাদেশের বিস্তারিত ডেলিভারি ঠিকানা')
                   : tr(language, '2. International Delivery Address', '২. আন্তর্জাতিক ডেলিভারি ঠিকানা')}
@@ -595,10 +651,10 @@ export function CheckoutView() {
               <select
                 value={address.country}
                 onChange={(e) => setAddress({ ...address, id: undefined, country: e.target.value })}
-                className="border border-[#C9A227]/50 px-3 py-1.5 text-xs font-semibold bg-zinc-950 text-white focus:outline-none focus:border-[#C9A227]"
+                className="border border-[#11245C]/40 px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] text-zinc-900 focus:outline-none focus:border-[#11245C]"
               >
                 {DELIVERY_COUNTRIES.map((c) => (
-                  <option key={c.value} value={c.value} className="bg-zinc-950 text-white">
+                  <option key={c.value} value={c.value} className="bg-white text-zinc-900">
                     {language === 'bn' ? c.bn : c.en}
                   </option>
                 ))}
@@ -608,7 +664,7 @@ export function CheckoutView() {
             {isBangladesh ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Division', 'বিভাগ')}
                   </label>
                   <select
@@ -616,18 +672,18 @@ export function CheckoutView() {
                     onChange={(e) => setAddress({ ...address, id: undefined, division: e.target.value })}
                     className={inputCls}
                   >
-                    <option value="" className="bg-zinc-950 text-zinc-400">
+                    <option value="" className="bg-white text-zinc-500">
                       {tr(language, 'Select Division (Optional)', 'বিভাগ বেছে নিন (ঐচ্ছিক)')}
                     </option>
                     {BD_DIVISIONS.map((d) => (
-                      <option key={d.value} value={d.value} className="bg-zinc-950 text-white">
+                      <option key={d.value} value={d.value} className="bg-white text-zinc-900">
                         {language === 'bn' ? d.bn : d.en}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'District', 'জেলা')}
                   </label>
                   <input
@@ -647,7 +703,7 @@ export function CheckoutView() {
                   </datalist>
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Upazila', 'উপজেলা')}
                   </label>
                   <input
@@ -659,7 +715,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Thana / Police Station', 'থানা')}
                   </label>
                   <input
@@ -671,7 +727,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Post Office', 'ডাকঘর')}
                   </label>
                   <input
@@ -683,7 +739,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Postal Code', 'পোস্টাল কোড')}
                   </label>
                   <input
@@ -695,7 +751,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Union', 'ইউনিয়ন')}
                   </label>
                   <input
@@ -707,7 +763,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Municipality / Pourashava', 'পৌরসভা / সিটি কর্পোরেশন')}
                   </label>
                   <input
@@ -719,7 +775,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'City / Town', 'শহর / নগরী')}
                   </label>
                   <input
@@ -731,7 +787,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Village / Mohalla', 'গ্রাম / মহল্লা / পাড়া')}
                   </label>
                   <input
@@ -743,7 +799,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Area / Sector / Bazar', 'এলাকা / সেক্টর / বাজার')}
                   </label>
                   <input
@@ -755,7 +811,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Road Number / Name', 'রোড / সড়ক নং')}
                   </label>
                   <input
@@ -767,7 +823,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'House Number / Name', 'বাড়ি নং / নাম')}
                   </label>
                   <input
@@ -779,7 +835,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Apartment / Flat No.', 'ফ্ল্যাট / বাসা নং')}
                   </label>
                   <input
@@ -791,7 +847,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Floor Number', 'তলা / ফ্লোর নং')}
                   </label>
                   <input
@@ -803,7 +859,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Full Street / Additional Details', 'সম্পূর্ণ ঠিকানা (বিস্তারিত)')}
                   </label>
                   <input
@@ -815,7 +871,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Nearby Landmark', 'নিকটস্থ পরিচিত স্থান')}
                   </label>
                   <input
@@ -827,7 +883,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Additional Delivery Instructions', 'ডেলিভারির জন্য বিশেষ নির্দেশনা')}
                   </label>
                   <textarea
@@ -842,7 +898,7 @@ export function CheckoutView() {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'State / Province / Region', 'স্টেট / প্রদেশ')}
                   </label>
                   <input
@@ -853,7 +909,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'City', 'শহর')}
                   </label>
                   <input
@@ -864,7 +920,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'District (if applicable)', 'জেলা (যদি থাকে)')}
                   </label>
                   <input
@@ -875,7 +931,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Postal / ZIP Code', 'পোস্টাল / জিপ কোড')}
                   </label>
                   <input
@@ -886,7 +942,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Street Address', 'বিস্তারিত সড়ক ঠিকানা')}
                   </label>
                   <input
@@ -897,7 +953,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'House / Apartment Number', 'বাড়ি / অ্যাপার্টমেন্ট নং')}
                   </label>
                   <input
@@ -908,7 +964,7 @@ export function CheckoutView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-zinc-300 mb-1">
+                  <label className="block font-medium text-zinc-600 mb-1">
                     {tr(language, 'Delivery Instructions', 'ডেলিভারি নির্দেশনা')}
                   </label>
                   <input
@@ -922,12 +978,12 @@ export function CheckoutView() {
             )}
 
             {authToken && !address.id && (
-              <label className="flex items-center gap-2 text-xs text-zinc-300 pt-2 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-zinc-600 pt-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={saveAddressToAccount}
                   onChange={(e) => setSaveAddressToAccount(e.target.checked)}
-                  className="accent-[#C9A227]"
+                  className="accent-[#11245C]"
                 />
                 <span>
                   <BrandWordmark text={tr(language, 'Save this delivery address to my SHOPNEXA ROBI HUB account', 'ভবিষ্যতের জন্য এই ঠিকানাটি অ্যাকাউন্টে সংরক্ষণ করুন')} />
@@ -937,13 +993,13 @@ export function CheckoutView() {
           </div>
 
           {/* Payment Method Selection */}
-          <div className="border border-zinc-800 bg-zinc-900 p-6 space-y-4">
+          <div className="border border-zinc-200 bg-white p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#E4C76B] uppercase tracking-wider">
+              <h2 className="text-sm font-semibold text-[#11245C] uppercase tracking-wider">
                 {tr(language, '3. Payment Method', '৩. পেমেন্ট মাধ্যম')}
               </h2>
-              <span className="text-xs text-zinc-400 flex items-center gap-1">
-                <Lock className="w-3.5 h-3.5 text-[#E4C76B]" />
+              <span className="text-xs text-zinc-500 flex items-center gap-1">
+                <Lock className="w-3.5 h-3.5 text-[#11245C]" />
                 <span>{tr(language, 'No PIN or OTP collected', 'কোনো পিন বা ওটিপি নেওয়া হয় না')}</span>
               </span>
             </div>
@@ -956,12 +1012,12 @@ export function CheckoutView() {
                   onClick={() => setPaymentMethod(gw.gateway)}
                   className={`p-3.5 border text-left text-xs transition-colors ${
                     paymentMethod === gw.gateway
-                      ? 'border-[#C9A227] bg-[#C9A227] text-black'
-                      : 'border-zinc-700 bg-zinc-950 text-zinc-100 hover:border-[#C9A227]'
+                      ? 'border-[#11245C] bg-[#11245C] text-white'
+                      : 'border-zinc-300 bg-[#F5F7FA] text-zinc-800 hover:border-[#11245C]'
                   }`}
                 >
                   <p className="font-semibold">{translatePaymentGatewayName(gw.gateway, gw.display_name, language)}</p>
-                  <p className={`text-[11px] mt-1 ${paymentMethod === gw.gateway ? 'text-black/80 font-medium' : 'text-zinc-400'}`}>
+                  <p className={`text-[11px] mt-1 ${paymentMethod === gw.gateway ? 'text-white/85 font-medium' : 'text-zinc-500'}`}>
                     {gw.gateway === 'cod'
                       ? tr(language, 'Pay on delivery', 'পণ্য হাতে পেয়ে টাকা দিন')
                       : gw.env_configured
@@ -973,8 +1029,8 @@ export function CheckoutView() {
             </div>
 
             {selectedGatewayMeta && (
-              <div className="bg-zinc-950 border border-zinc-800 p-4 space-y-3 text-xs">
-                <p className="text-zinc-300 leading-relaxed">
+              <div className="bg-[#F5F7FA] border border-zinc-200 p-4 space-y-3 text-xs">
+                <p className="text-zinc-600 leading-relaxed">
                   {translatePaymentInstructions(
                     selectedGatewayMeta.gateway,
                     selectedGatewayMeta.instructions,
@@ -983,13 +1039,13 @@ export function CheckoutView() {
                   )}
                 </p>
                 {selectedGatewayMeta.merchant_number && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-900 text-zinc-100 border border-[#C9A227]/40 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-white text-zinc-800 border border-[#11245C]/30 px-4 py-3">
                     <div>
-                      <p className="text-[11px] uppercase tracking-wider text-[#E4C76B] font-semibold">
+                      <p className="text-[11px] uppercase tracking-wider text-[#11245C] font-semibold">
                         {translatePaymentGatewayName(selectedGatewayMeta.gateway, selectedGatewayMeta.display_name, language)}{' '}
                         {tr(language, 'Number', 'নম্বর')}
                       </p>
-                      <p className="font-mono text-base font-semibold tracking-wider mt-0.5 text-white">
+                      <p className="font-mono text-base font-semibold tracking-wider mt-0.5 text-zinc-900">
                         {selectedGatewayMeta.merchant_number}
                       </p>
                     </div>
@@ -1001,7 +1057,7 @@ export function CheckoutView() {
                         showToast(tr(language, 'Payment number copied', 'পেমেন্ট নম্বর কপি হয়েছে'), 'success');
                         setTimeout(() => setCopiedWallet(false), 2000);
                       }}
-                      className="px-3 py-1.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      className="px-3 py-1.5 bg-[#11245C] hover:bg-[#0B1A44] text-white font-semibold inline-flex items-center gap-1.5 transition-colors"
                     >
                       {copiedWallet ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedWallet ? tr(language, 'Copied', 'কপি হয়েছে') : tr(language, 'Copy Number', 'নম্বর কপি করুন')}</span>
@@ -1010,7 +1066,7 @@ export function CheckoutView() {
                 )}
                 {(paymentMethod === 'bkash' || paymentMethod === 'nagad' || paymentMethod === 'international_card') && (
                   <div>
-                    <label className="block font-semibold text-white mb-1">
+                    <label className="block font-semibold text-zinc-900 mb-1">
                       {tr(language, 'Transaction ID / Payment Reference *', 'ট্রানজেকশন আইডি *')}
                     </label>
                     <input
@@ -1025,7 +1081,7 @@ export function CheckoutView() {
                           ? tr(language, 'Enter Nagad Transaction ID (never enter PIN/OTP)', 'নগদ ট্রানজেকশন আইডি লিখুন (কখনো পিন/ওটিপি দেবেন না)')
                           : tr(language, 'Enter Gateway Reference ID', 'পেমেন্ট রেফারেন্স আইডি লিখুন')
                       }
-                      className="w-full border border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-400 px-3 py-2.5 font-mono text-xs focus:border-[#C9A227] focus:outline-none"
+                      className="w-full border border-zinc-300 bg-white text-zinc-900 placeholder:text-zinc-400 px-3 py-2.5 font-mono text-xs focus:border-[#11245C] focus:outline-none"
                     />
                   </div>
                 )}
@@ -1033,7 +1089,7 @@ export function CheckoutView() {
             )}
 
             <div className="text-xs">
-              <label className="block font-medium text-zinc-200 mb-1">
+              <label className="block font-medium text-zinc-700 mb-1">
                 {tr(language, 'Order Notes (Optional)', 'অর্ডার নোট (ঐচ্ছিক)')}
               </label>
               <input
@@ -1049,8 +1105,8 @@ export function CheckoutView() {
 
         {/* Right 5 cols: Complete Order Summary */}
         <div className="lg:col-span-5">
-          <div className="border border-zinc-800 bg-zinc-900 p-6 space-y-5 sticky top-24">
-            <h2 className="font-display text-2xl font-bold text-white">
+          <div className="border border-zinc-200 bg-white p-6 space-y-5 sticky top-24">
+            <h2 className="font-display text-2xl font-bold text-zinc-900">
               {tr(language, 'Order Summary', 'অর্ডার সারাংশ')}
             </h2>
 
@@ -1059,8 +1115,8 @@ export function CheckoutView() {
                 const unitPrice = getCartItemUnitPrice(item);
                 const localizedTitle = getLocalizedProductContent(item.product, language).name;
                 return (
-                  <div key={item.id} className="flex gap-3 pb-3 border-b border-zinc-800 text-xs">
-                    <div className="w-14 h-14 bg-white border border-zinc-700 shrink-0 overflow-hidden">
+                  <div key={item.id} className="flex gap-3 pb-3 border-b border-zinc-200 text-xs">
+                    <div className="w-14 h-14 bg-white border border-zinc-300 shrink-0 overflow-hidden">
                       <SmartImage
                         src={item.selected_variation?.image_url || item.selected_color?.images?.[0] || item.product.images[0]}
                         alt={localizedTitle}
@@ -1068,8 +1124,8 @@ export function CheckoutView() {
                       />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-white line-clamp-1">{localizedTitle}</p>
-                      <p className="text-zinc-400 mt-0.5">
+                      <p className="font-semibold text-zinc-900 line-clamp-1">{localizedTitle}</p>
+                      <p className="text-zinc-500 mt-0.5">
                         {[
                           item.selected_color?.name ? translateColorName(item.selected_color.name, language) : '',
                           item.selected_size?.label,
@@ -1078,11 +1134,11 @@ export function CheckoutView() {
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
-                      <p className="font-mono text-zinc-400 mt-0.5">
+                      <p className="font-mono text-zinc-500 mt-0.5">
                         {item.quantity} × {formatPrice(unitPrice, item.product.currency || 'USD')}
                       </p>
                     </div>
-                    <span className="font-mono tabular-nums font-semibold text-[#E4C76B]">
+                    <span className="font-mono tabular-nums font-semibold text-[#11245C]">
                       {formatPrice(unitPrice * item.quantity, item.product.currency || 'USD')}
                     </span>
                   </div>
@@ -1093,38 +1149,38 @@ export function CheckoutView() {
             {/* Coupon */}
             <div className="flex gap-2">
               <div className="relative flex-1">
-                <Tag className="w-3.5 h-3.5 text-zinc-300 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Tag className="w-3.5 h-3.5 text-zinc-600 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value)}
                   placeholder={tr(language, 'Coupon code', 'কুপন কোড লিখুন')}
-                  className="w-full bg-zinc-950 border border-zinc-700 text-white placeholder:text-zinc-400 pl-8 pr-3 py-2 text-xs focus:border-[#C9A227] focus:outline-none"
+                  className="w-full bg-[#F5F7FA] border border-zinc-300 text-zinc-900 placeholder:text-zinc-400 pl-8 pr-3 py-2 text-xs focus:border-[#11245C] focus:outline-none"
                 />
               </div>
               <button
                 type="button"
                 onClick={(e) => void handleApplyCoupon(e)}
-                className="px-4 py-2 bg-zinc-950 border border-zinc-700 hover:border-[#C9A227] text-white text-xs font-semibold transition-colors"
+                className="px-4 py-2 bg-[#F5F7FA] border border-zinc-300 hover:border-[#11245C] text-zinc-900 text-xs font-semibold transition-colors"
               >
                 {tr(language, 'Apply', 'প্রয়োগ করুন')}
               </button>
             </div>
 
-            <div className="space-y-2 text-xs border-t border-zinc-800 pt-4">
-              <div className="flex justify-between text-zinc-300">
+            <div className="space-y-2 text-xs border-t border-zinc-200 pt-4">
+              <div className="flex justify-between text-zinc-600">
                 <span>{tr(language, 'Subtotal', 'উপমোট')}</span>
                 <span className="font-mono tabular-nums">{formatPrice(subtotal)}</span>
               </div>
               {discountAmount > 0 && (
-                <div className="flex justify-between text-emerald-400 font-medium">
+                <div className="flex justify-between text-emerald-700 font-medium">
                   <span>
                     {tr(language, 'Discount', 'ছাড়')} ({appliedDiscount?.code})
                   </span>
                   <span className="font-mono tabular-nums">-{formatPrice(discountAmount)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-zinc-300">
+              <div className="flex justify-between text-zinc-600">
                 <span>
                   {tr(language, 'Shipping', 'ডেলিভারি চার্জ')} ({translateShippingZoneName(shippingQuote.zone_name, language)})
                 </span>
@@ -1134,15 +1190,15 @@ export function CheckoutView() {
                     : formatPrice(shippingQuote.shipping_charge)}
                 </span>
               </div>
-              <div className="flex justify-between text-zinc-300">
+              <div className="flex justify-between text-zinc-600">
                 <span>{tr(language, 'Tax', 'ট্যাক্স / ভ্যাট')}</span>
                 <span className="font-mono tabular-nums">{formatPrice(0)}</span>
               </div>
-              <div className="flex justify-between text-base font-semibold text-white pt-3 border-t border-zinc-800">
+              <div className="flex justify-between text-base font-semibold text-zinc-900 pt-3 border-t border-zinc-200">
                 <span>{tr(language, 'Final Total', 'সর্বমোট মূল্য')}</span>
-                <span className="font-mono tabular-nums text-[#E4C76B]">{formatPrice(finalTotal)}</span>
+                <span className="font-mono tabular-nums text-[#11245C]">{formatPrice(finalTotal)}</span>
               </div>
-              <p className="text-[11px] text-zinc-400">
+              <p className="text-[11px] text-zinc-500">
                 {tr(language, 'Estimated Delivery:', 'সম্ভাব্য ডেলিভারি সময়:')} {translateEstimatedDelivery(shippingQuote.estimated_days, language)}
               </p>
             </div>
@@ -1150,7 +1206,7 @@ export function CheckoutView() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3.5 bg-[#C9A227] hover:bg-[#E4C76B] text-black text-xs font-semibold tracking-wide flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-3.5 bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold tracking-wide flex items-center justify-center gap-2 transition-colors"
             >
               <ShieldCheck className="w-4 h-4" />
               <span>
