@@ -5822,7 +5822,7 @@ async function startServer(): Promise<void> {
         etag: true,
         setHeaders: (res, filePath) => {
           const base = path.basename(filePath);
-          if (base === 'sw.js' || base === 'manifest.webmanifest' || base === 'index.html') {
+          if (base === 'sw.js' || base === 'registerSW.js' || base === 'manifest.webmanifest' || base === 'index.html') {
             res.setHeader('Cache-Control', 'no-cache, must-revalidate');
           } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
@@ -5945,7 +5945,7 @@ async function startServer(): Promise<void> {
           res,
           cachedIndexPayload,
           'text/html; charset=utf-8',
-          'public, max-age=15, stale-while-revalidate=60'
+          'no-cache, must-revalidate'
         );
         return;
       }
