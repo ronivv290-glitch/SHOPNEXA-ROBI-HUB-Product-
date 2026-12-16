@@ -31,6 +31,7 @@ export type ActiveRoute =
   | { page: 'account'; tab?: string; mode?: 'login' | 'register'; reason?: 'buy' }
   | { page: 'track'; orderNumber?: string }
   | { page: 'admin' }
+  | { page: 'upload' }
   | { page: 'policy'; policyKey: string };
 
 interface StoreContextValue {
@@ -150,6 +151,9 @@ function parseInitialRoute(): ActiveRoute {
     }
     if (pageParam === 'admin' || pathname === '/admin') {
       return { page: 'admin' };
+    }
+    if (pageParam === 'upload' || pathname === '/upload') {
+      return { page: 'upload' };
     }
   } catch {
     // ignore malformed URL params
@@ -316,7 +320,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const navigate = useCallback(
     (next: ActiveRoute) => {
-      if (isBuyerAppMode && next.page === 'admin') {
+      if (isBuyerAppMode && (next.page === 'admin' || next.page === 'upload')) {
         setRoute({ page: 'home' });
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
@@ -350,6 +354,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           nextParams.set('policy', next.policyKey);
         } else if (next.page === 'admin') {
           nextParams.set('page', 'admin');
+        } else if (next.page === 'upload') {
+          nextParams.set('page', 'upload');
         }
         const qs = nextParams.toString();
         const targetUrl = qs ? `/?${qs}` : '/';
@@ -456,9 +462,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const isPrivate =
+      route.page === 'admin' ||
+      route.page === 'upload' ||
+      route.page === 'checkout' ||
+      route.page === 'account';
+    const robotsEl = document.querySelector('meta[name="robots"]');
+    if (robotsEl) {
+      robotsEl.setAttribute('content', isPrivate ? 'noindex, nofollow' : 'index, follow, max-image-preview:large');
+    }
+
     const { protocol, hostname, origin, pathname, search } = window.location;
     if (protocol !== 'https:' || hostname === 'localhost' || hostname === '127.0.0.1') return;
-    const canonicalUrl = `${origin}${pathname}${search}`;
+    const rawParams = new URLSearchParams(search);
+    const cleanParams = new URLSearchParams();
+    for (const key of ['product', 'policy', 'page', 'category', 'filter']) {
+      const val = rawParams.get(key);
+      if (val) cleanParams.set(key, val);
+    }
+    const cleanQs = cleanParams.toString();
+    const canonicalPath = pathname === '/' || !cleanQs ? pathname : '/';
+    const canonicalUrl = cleanQs ? `${origin}${canonicalPath}?${cleanQs}` : `${origin}${pathname}`;
     const canonicalEl = document.querySelector('link[rel="canonical"]');
     if (canonicalEl) canonicalEl.setAttribute('href', canonicalUrl);
     const ogUrlEl = document.querySelector('meta[property="og:url"]');

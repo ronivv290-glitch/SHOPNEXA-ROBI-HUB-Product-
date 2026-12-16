@@ -66,6 +66,8 @@ import {
   type LanguageCode,
 } from '../i18n.ts';
 import { AdminProductEditor } from './AdminProductEditor.tsx';
+import { AdminApprovalsTab, type PmConfig } from './AdminApprovalsTab.tsx';
+import type { ProductUploadSubmission } from './ProductUploadView.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { SmartImage } from './SmartImage.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
@@ -75,6 +77,7 @@ import { getLocalizedProductContent } from '../utils/productText.ts';
 
 type AdminTab =
   | 'overview'
+  | 'approvals'
   | 'products'
   | 'categories'
   | 'affiliates'
@@ -305,6 +308,8 @@ export function AdminDashboard() {
     };
   } | null>(null);
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
+  const [pmSubmissions, setPmSubmissions] = useState<ProductUploadSubmission[]>([]);
+  const [pmConfig, setPmConfig] = useState<PmConfig | null>(null);
   const [prodSearch, setProdSearch] = useState('');
   const [prodTypeFilter, setProdTypeFilter] = useState<'all' | 'own' | 'affiliate'>('all');
   const [prodStatusFilter, setProdStatusFilter] = useState<'all' | 'active' | 'draft' | 'out_of_stock'>('all');
@@ -434,7 +439,7 @@ export function AdminDashboard() {
         .then((r) => (r.ok ? r.json() : fallback))
         .catch(() => fallback);
 
-    const [an, pr, or, cu, af, cp, rv, sh, py, lg, bg, me, st, sec] = await Promise.all([
+    const [an, pr, or, cu, af, cp, rv, sh, py, lg, bg, me, st, sec, pms, pmc] = await Promise.all([
       safeJson<any>(`/api/admin/analytics?days=${daysFilter}`, null),
       safeJson<Product[]>('/api/admin/products', []),
       safeJson<Order[]>('/api/admin/orders', []),
@@ -455,6 +460,8 @@ export function AdminDashboard() {
       safeJson<any>('/api/admin/auth/me', null),
       safeJson<any>('/api/admin/storage-stats', null),
       safeJson<any>('/api/admin/auth/security-summary', null),
+      safeJson<ProductUploadSubmission[]>('/api/admin/pm-submissions', []),
+      safeJson<PmConfig | null>('/api/admin/pm-config', null),
     ]);
     if (an) setAnalytics(an);
     if (me?.username) setAdminDisplayName(me.username);
@@ -466,6 +473,8 @@ export function AdminDashboard() {
       }
     }
     setAdminProducts(pr);
+    setPmSubmissions(Array.isArray(pms) ? pms : []);
+    if (pmc) setPmConfig(pmc);
     setOrders(or);
     setCustomers(cu);
     setAffiliateReports(af);
@@ -1791,8 +1800,18 @@ export function AdminDashboard() {
     }
   };
 
-  const navItems: Array<{ id: AdminTab; label: string; icon: any }> = [
+  const pendingApprovalsCount = pmSubmissions.filter(
+    (s) => s.submission_status === 'pending' || s.submission_status === 'processing'
+  ).length;
+
+  const navItems: Array<{ id: AdminTab; label: string; icon: any; badge?: number }> = [
     { id: 'overview', label: tr(language, 'Overview', 'ওভারভিউ'), icon: LayoutDashboard },
+    {
+      id: 'approvals',
+      label: tr(language, 'Pending Approvals', 'অপেক্ষমাণ পণ্য'),
+      icon: Clock,
+      badge: pendingApprovalsCount,
+    },
     { id: 'products', label: tr(language, 'Products (Own & Trusted)', 'পণ্য (নিজস্ব ও বিশ্বস্ত)'), icon: Package },
     { id: 'categories', label: tr(language, 'Categories', 'ক্যাটাগরি'), icon: Tag },
     { id: 'affiliates', label: tr(language, 'Trusted Partner Reports', 'বিশ্বস্ত পার্টনার রিপোর্ট'), icon: Link2 },
@@ -1898,7 +1917,16 @@ export function AdminDashboard() {
                 }`}
               >
                 <Icon className={`w-4 h-4 ${active ? 'text-white' : 'text-[#11245C]'}`} />
-                <span>{item.label}</span>
+                <span className="flex-1">{item.label}</span>
+                {typeof item.badge === 'number' && item.badge > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 text-[10px] font-bold tabular-nums rounded-full ${
+                      active ? 'bg-white text-[#11245C]' : 'bg-[#E11D48] text-white'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -1924,6 +1952,28 @@ export function AdminDashboard() {
                   'সার্ভার বন্ধ বা রিস্টার্ট হলেও ফ্রি-তেই সব প্রোডাক্ট ও ছবি আজীবন স্থায়ী রাখতে নিওন বা সুপাবেসে ফ্রি অ্যাকাউন্ট খুলে ক্লাউড ডাটাবেজ লিংক কপি করুন এবং রেন্ডারের এনভায়রনমেন্ট ভ্যারিয়েবল অংশে ডাটাবেজ লিংক হিসেবে সেভ করুন। এরপর থেকে রিস্টার্ট হলেও কোনো প্রোডাক্ট আর মুছবে না।'
                 )}
               </p>
+            </div>
+          )}
+
+          {pendingApprovalsCount > 0 && tab !== 'approvals' && (
+            <div className="bg-amber-50 border border-amber-300 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5 text-amber-900 font-semibold">
+                <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>
+                  {tr(
+                    language,
+                    `${pendingApprovalsCount} uploaded product(s) waiting for your approval!`,
+                    `${pendingApprovalsCount}টি আপলোড করা পণ্য আপনার অনুমোদনের অপেক্ষায় ঝুলে আছে!`
+                  )}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab('approvals')}
+                className="px-3.5 py-1.5 bg-[#11245C] hover:bg-[#0B1A44] text-white font-semibold transition-colors"
+              >
+                {tr(language, 'Review & Accept', 'দেখুন ও একসেপ্ট করুন')}
+              </button>
             </div>
           )}
 
@@ -1961,6 +2011,7 @@ export function AdminDashboard() {
                   { label: tr(language, 'Total Logins', 'মোট লগইন সংখ্যা'), val: analytics.metrics.totalLogins ?? 0 },
                   { label: tr(language, 'Logins Today', 'আজকের লগইন'), val: analytics.metrics.loginsToday ?? 0 },
                   { label: tr(language, 'Total Products', 'মোট পণ্য'), val: analytics.metrics.totalProducts },
+                  { label: tr(language, 'Pending Approvals', 'অপেক্ষমাণ পণ্য'), val: pendingApprovalsCount },
                   { label: tr(language, 'Own Products', 'নিজস্ব পণ্য'), val: analytics.metrics.ownProductCount },
                   { label: tr(language, 'Trusted Products', 'বিশ্বস্ত পণ্য'), val: analytics.metrics.affiliateProductCount },
                   { label: tr(language, 'Total Direct Stock', 'মোট নিজস্ব স্টক'), val: analytics.metrics.totalStock },
@@ -2052,6 +2103,16 @@ export function AdminDashboard() {
                 </div>
               </div>
             </div>
+          )}
+
+          {tab === 'approvals' && adminToken && (
+            <AdminApprovalsTab
+              adminToken={adminToken}
+              submissions={pmSubmissions}
+              pmConfig={pmConfig}
+              onRefresh={loadAllAdminData}
+              onRefreshStore={() => refreshStore(true)}
+            />
           )}
 
           {/* 2. PRODUCTS */}

@@ -28,7 +28,6 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
   const comparePrice = discountInfo.comparePrice;
   const hasDiscount = discountInfo.hasDiscount;
   const discountPercentLabel = formatDiscountPercent(discountInfo.discountPercent);
-  const hasOptions = product.colors.length > 0 || product.sizes.length > 0 || product.variations.length > 0;
 
   const kickerLabel =
     localized.collection_tag?.trim() ||
@@ -135,9 +134,7 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
           onClick={() => navigate({ page: 'product', productId: product.id })}
           className="w-full py-2.5 sm:py-3 px-3 rounded-xl bg-[#11245C] hover:bg-[#0B1A44] active:scale-[0.99] text-white text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap text-center"
         >
-          {hasOptions
-            ? tr(language, 'SELECT OPTIONS', 'অপশন দেখুন')
-            : tr(language, 'VIEW DETAILS', 'বিস্তারিত দেখুন')}
+          {tr(language, 'SELECT OPTIONS', 'অপশন দেখুন')}
         </button>
       </div>
     </article>

@@ -133,6 +133,15 @@ function getEnvPasscode(): string {
   return (process.env.PRODUCT_UPLOAD_PASSCODE || '').trim();
 }
 
+function computePasswordVersion(secretOrHash: string): string {
+  return crypto.createHash('sha256').update(secretOrHash).digest('hex').slice(0, 16);
+}
+
+function parsePositiveIntId(raw: unknown): number | null {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 function requireProductUploader(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
   if (!req.auth || req.auth.role !== 'product_manager') {
     res.status(403).json({
@@ -145,14 +154,30 @@ function requireProductUploader(req: AuthenticatedRequest, res: Response, next: 
     res.status(403).json({ ok: false, error: 'Cross-origin mutation blocked' });
     return;
   }
+  const envPasscode = getEnvPasscode();
+  if (envPasscode) {
+    if (req.auth.userId !== 0 || req.auth.pwv !== computePasswordVersion(envPasscode)) {
+      res.status(401).json({ ok: false, error: 'Product Upload session expired. Please sign in again.' });
+      return;
+    }
+    next();
+    return;
+  }
   if (req.auth.userId > 0) {
     const row = db
-      .prepare(`SELECT id, status FROM product_managers WHERE id = ?`)
-      .get(req.auth.userId) as { id: number; status: string } | undefined;
+      .prepare(`SELECT id, status, password_hash FROM product_managers WHERE id = ?`)
+      .get(req.auth.userId) as { id: number; status: string; password_hash: string } | undefined;
     if (!row || row.status !== 'active') {
       res.status(403).json({ ok: false, error: 'Product Upload access is inactive' });
       return;
     }
+    if (!req.auth.pwv || req.auth.pwv !== computePasswordVersion(row.password_hash)) {
+      res.status(401).json({ ok: false, error: 'Password was changed. Please sign in again.' });
+      return;
+    }
+  } else {
+    res.status(401).json({ ok: false, error: 'Product Upload session invalid. Please sign in again.' });
+    return;
   }
   next();
 }
@@ -935,9 +960,8 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
   const pmStorage = multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
     filename: (_req, file, cb) => {
-      const ext = path.extname(file.originalname || '').replace(/[^a-zA-Z0-9.]/g, '').slice(0, 10);
-      const fallbackExt = MIME_TO_EXT[file.mimetype] || '.bin';
-      cb(null, `pm-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext || fallbackExt}`);
+      const safeExt = MIME_TO_EXT[file.mimetype] || '.bin';
+      cb(null, `pm-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${safeExt}`);
     },
   });
 
@@ -968,57 +992,48 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
     });
   });
 
-  app.post('/api/pm/auth/setup', pmAuthLimiter, async (req, res) => {
+  app.post('/api/pm/auth/setup', pmAuthLimiter, requireAdmin, async (req, res) => {
     try {
       if (getEnvPasscode()) {
         res.status(403).json({
           ok: false,
-          error: 'Product Upload password is already configured on the server.',
-        });
-        return;
-      }
-
-      const existingCount = (
-        db.prepare(`SELECT COUNT(*) AS cnt FROM product_managers`).get() as { cnt: number }
-      ).cnt;
-      if (existingCount > 0) {
-        res.status(403).json({
-          ok: false,
-          error: 'Password is already set. Please enter the password to log in.',
+          error: 'Product Upload password is already configured via server environment.',
         });
         return;
       }
 
       const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
-      if (password.length < 4) {
-        res.status(400).json({ ok: false, error: 'Password must be at least 4 characters.' });
+      if (password.length < 6) {
+        res.status(400).json({ ok: false, error: 'Password must be at least 6 characters.' });
         return;
       }
 
       const passwordHash = hashPassword(password);
-      const ins = db
-        .prepare(
-          `INSERT INTO product_managers (username, display_name, password_hash, status, last_login_at)
-           VALUES ('product_uploader', 'Product Uploader', ?, 'active', datetime('now'))`
-        )
-        .run(passwordHash);
+      const managerId = db.transaction(() => {
+        const existing = db
+          .prepare(`SELECT id FROM product_managers WHERE username = 'product_uploader' LIMIT 1`)
+          .get() as { id: number } | undefined;
+        if (existing) {
+          db.prepare(
+            `UPDATE product_managers SET password_hash = ?, status = 'active', updated_at = datetime('now') WHERE id = ?`
+          ).run(passwordHash, existing.id);
+          return existing.id;
+        }
+        const ins = db
+          .prepare(
+            `INSERT INTO product_managers (username, display_name, password_hash, status)
+             VALUES ('product_uploader', 'Product Uploader', ?, 'active')`
+          )
+          .run(passwordHash);
+        return Number(ins.lastInsertRowid);
+      })();
 
-      const managerId = Number(ins.lastInsertRowid);
-      const token = signToken(
-        {
-          userId: managerId,
-          email: 'product_uploader',
-          role: 'product_manager',
-        },
-        PM_SESSION_TTL_SECONDS
-      );
-
-      setPmSessionCookie(req, res, token);
+      checkpointDatabase('PASSIVE');
       await syncDatabaseToCloudNow(db, DB_PATH);
 
       res.status(201).json({
         ok: true,
-        token,
+        configured: true,
         manager: {
           id: managerId,
           username: 'product_uploader',
@@ -1040,12 +1055,17 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
       }
 
       const envPasscode = getEnvPasscode();
-      if (envPasscode && timingSafeStringEqual(password, envPasscode)) {
+      if (envPasscode) {
+        if (!timingSafeStringEqual(password, envPasscode)) {
+          res.status(401).json({ ok: false, error: 'Incorrect password.' });
+          return;
+        }
         const token = signToken(
           {
             userId: 0,
             email: 'product_uploader',
             role: 'product_manager',
+            pwv: computePasswordVersion(envPasscode),
           },
           PM_SESSION_TTL_SECONDS
         );
@@ -1086,6 +1106,7 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
           userId: matched.id,
           email: matched.username,
           role: 'product_manager',
+          pwv: computePasswordVersion(matched.password_hash),
         },
         PM_SESSION_TTL_SECONDS
       );
@@ -1109,6 +1130,24 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
   app.get('/api/pm/auth/session', (req: AuthenticatedRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!req.auth || req.auth.role !== 'product_manager') {
+      res.json({ authenticated: false, manager: null });
+      return;
+    }
+    const envPasscode = getEnvPasscode();
+    if (envPasscode) {
+      if (req.auth.userId !== 0 || req.auth.pwv !== computePasswordVersion(envPasscode)) {
+        res.json({ authenticated: false, manager: null });
+        return;
+      }
+    } else if (req.auth.userId > 0) {
+      const row = db
+        .prepare(`SELECT id, status, password_hash FROM product_managers WHERE id = ?`)
+        .get(req.auth.userId) as { id: number; status: string; password_hash: string } | undefined;
+      if (!row || row.status !== 'active' || !req.auth.pwv || req.auth.pwv !== computePasswordVersion(row.password_hash)) {
+        res.json({ authenticated: false, manager: null });
+        return;
+      }
+    } else {
       res.json({ authenticated: false, manager: null });
       return;
     }
@@ -1211,7 +1250,11 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
 
   app.put('/api/pm/submissions/:id', requireProductUploader, async (req, res) => {
     try {
-      const subId = Number(req.params.id);
+      const subId = parsePositiveIntId(req.params.id);
+      if (!subId) {
+        res.status(400).json({ ok: false, error: 'Invalid submission ID' });
+        return;
+      }
       const existing = db.prepare(`SELECT * FROM product_upload_submissions WHERE id = ?`).get(subId) as any;
       if (!existing) {
         res.status(404).json({ ok: false, error: 'Submission not found' });
@@ -1335,7 +1378,74 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
     });
   });
 
-  // 3. Admin Approval Endpoints (Admin logs into Admin Dashboard -> Accept or Reject)
+  // 3. Admin Upload Password Management & Approval Endpoints
+  app.get('/api/admin/pm-config', requireAdmin, (_req, res) => {
+    const envConfigured = Boolean(getEnvPasscode());
+    const row = db
+      .prepare(`SELECT id, status, updated_at, last_login_at FROM product_managers WHERE username = 'product_uploader' LIMIT 1`)
+      .get() as { id: number; status: string; updated_at: string; last_login_at: string | null } | undefined;
+    const pendingRow = db
+      .prepare(`SELECT COUNT(*) AS cnt FROM product_upload_submissions WHERE submission_status = 'pending'`)
+      .get() as { cnt: number };
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      configured: envConfigured || Boolean(row && row.status === 'active'),
+      envConfigured,
+      updatedAt: row?.updated_at || null,
+      lastLoginAt: row?.last_login_at || null,
+      pendingCount: pendingRow?.cnt || 0,
+    });
+  });
+
+  app.post('/api/admin/pm-password', requireAdmin, async (req, res) => {
+    try {
+      if (getEnvPasscode()) {
+        res.status(409).json({
+          ok: false,
+          error: 'Product Upload password is controlled by server environment configuration.',
+        });
+        return;
+      }
+
+      if (req.body?.disable === true) {
+        db.prepare(`UPDATE product_managers SET status = 'disabled', updated_at = datetime('now')`).run();
+        checkpointDatabase('PASSIVE');
+        await syncDatabaseToCloudNow(db, DB_PATH);
+        res.json({ ok: true, configured: false });
+        return;
+      }
+
+      const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+      if (password.length < 6) {
+        res.status(400).json({ ok: false, error: 'Password must be at least 6 characters.' });
+        return;
+      }
+
+      const passwordHash = hashPassword(password);
+      db.transaction(() => {
+        const existing = db
+          .prepare(`SELECT id FROM product_managers WHERE username = 'product_uploader' LIMIT 1`)
+          .get() as { id: number } | undefined;
+        if (existing) {
+          db.prepare(
+            `UPDATE product_managers SET password_hash = ?, status = 'active', updated_at = datetime('now') WHERE id = ?`
+          ).run(passwordHash, existing.id);
+        } else {
+          db.prepare(
+            `INSERT INTO product_managers (username, display_name, password_hash, status)
+             VALUES ('product_uploader', 'Product Uploader', ?, 'active')`
+          ).run(passwordHash);
+        }
+      })();
+
+      checkpointDatabase('PASSIVE');
+      await syncDatabaseToCloudNow(db, DB_PATH);
+      res.json({ ok: true, configured: true });
+    } catch {
+      res.status(500).json({ ok: false, error: 'Failed to update Product Upload password.' });
+    }
+  });
+
   app.get('/api/admin/pm-submissions', requireAdmin, (_req, res) => {
     const rows = db
       .prepare(
@@ -1349,8 +1459,13 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
   });
 
   app.post('/api/admin/pm-submissions/:id/accept', requireAdmin, async (req, res) => {
+    const subId = parsePositiveIntId(req.params.id);
+    if (!subId) {
+      res.status(400).json({ ok: false, error: 'Invalid submission ID' });
+      return;
+    }
+    let claimedFromStatus: string | null = null;
     try {
-      const subId = Number(req.params.id);
       const row = db.prepare(`SELECT * FROM product_upload_submissions WHERE id = ?`).get(subId) as any;
       if (!row) {
         res.status(404).json({ ok: false, error: 'Submission not found' });
@@ -1361,6 +1476,20 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
         res.json({ ok: true, submission: formatSubmissionRow(row), product: existingProd });
         return;
       }
+      if (row.submission_status === 'processing') {
+        res.status(409).json({ ok: false, error: 'This submission is already being published.' });
+        return;
+      }
+
+      const prevStatus = String(row.submission_status || 'pending');
+      const claim = db
+        .prepare(`UPDATE product_upload_submissions SET submission_status = 'processing' WHERE id = ? AND submission_status = ?`)
+        .run(subId, prevStatus);
+      if (claim.changes === 0) {
+        res.status(409).json({ ok: false, error: 'Submission status changed. Please refresh.' });
+        return;
+      }
+      claimedFromStatus = prevStatus;
 
       let payload: Record<string, any> = {};
       try {
@@ -1372,6 +1501,11 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
 
       const result = await createProductFromApprovedSubmission(payload, invalidateStoreCache);
       if (result.ok === false) {
+        db.prepare(`UPDATE product_upload_submissions SET submission_status = ? WHERE id = ? AND submission_status = 'processing'`).run(
+          claimedFromStatus,
+          subId
+        );
+        claimedFromStatus = null;
         pmError(res, result.status, result.field, result.code, result.error, result.fixHint);
         return;
       }
@@ -1386,6 +1520,7 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
              reviewed_at = datetime('now')
          WHERE id = ?`
       ).run(adminNote, publishedId, subId);
+      claimedFromStatus = null;
 
       checkpointDatabase('PASSIVE');
       await syncDatabaseToCloudNow(db, DB_PATH);
@@ -1397,13 +1532,23 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
         product: result.payload,
       });
     } catch {
+      if (claimedFromStatus) {
+        db.prepare(`UPDATE product_upload_submissions SET submission_status = ? WHERE id = ? AND submission_status = 'processing'`).run(
+          claimedFromStatus,
+          subId
+        );
+      }
       res.status(500).json({ ok: false, error: 'Failed to accept and publish submission.' });
     }
   });
 
   app.post('/api/admin/pm-submissions/:id/reject', requireAdmin, async (req, res) => {
     try {
-      const subId = Number(req.params.id);
+      const subId = parsePositiveIntId(req.params.id);
+      if (!subId) {
+        res.status(400).json({ ok: false, error: 'Invalid submission ID' });
+        return;
+      }
       const row = db.prepare(`SELECT * FROM product_upload_submissions WHERE id = ?`).get(subId) as any;
       if (!row) {
         res.status(404).json({ ok: false, error: 'Submission not found' });
@@ -1426,6 +1571,26 @@ export function registerProductManagerRoutes(app: Express, options: ProductManag
       res.json({ ok: true, submission: formatSubmissionRow(updatedSub) });
     } catch {
       res.status(500).json({ ok: false, error: 'Failed to reject submission.' });
+    }
+  });
+
+  app.delete('/api/admin/pm-submissions/:id', requireAdmin, async (req, res) => {
+    try {
+      const subId = parsePositiveIntId(req.params.id);
+      if (!subId) {
+        res.status(400).json({ ok: false, error: 'Invalid submission ID' });
+        return;
+      }
+      const del = db.prepare(`DELETE FROM product_upload_submissions WHERE id = ?`).run(subId);
+      if (del.changes === 0) {
+        res.status(404).json({ ok: false, error: 'Submission not found' });
+        return;
+      }
+      checkpointDatabase('PASSIVE');
+      await syncDatabaseToCloudNow(db, DB_PATH);
+      res.json({ ok: true, deleted: true });
+    } catch {
+      res.status(500).json({ ok: false, error: 'Failed to delete submission.' });
     }
   });
 }

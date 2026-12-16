@@ -51,6 +51,9 @@ interface AdminProductEditorProps {
   cloneSource?: Product | null;
   defaultType?: 'own' | 'affiliate';
   categories: Category[];
+  mode?: 'admin' | 'submission';
+  submissionId?: number | null;
+  authTokenOverride?: string | null;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }
@@ -197,10 +200,15 @@ export function AdminProductEditor({
   cloneSource = null,
   defaultType = 'own',
   categories,
+  mode = 'admin',
+  submissionId = null,
+  authTokenOverride = null,
   onClose,
   onSaved,
 }: AdminProductEditorProps) {
   const { language, adminToken, showToast, exchangeRates, navigate, upsertProductInStore } = useStore();
+  const isSubmissionMode = mode === 'submission';
+  const activeAuthToken = isSubmissionMode ? authTokenOverride : adminToken;
   const scrollContainerRef = useRef<HTMLFormElement | null>(null);
   const requestIdRef = useRef<string>(createRequestId());
   const seed = initialProduct || cloneSource;
@@ -341,7 +349,10 @@ export function AdminProductEditor({
     }
   };
 
-  const getDraftKey = (mode: 'own' | 'affiliate') => `shopnexa_product_editor_draft_${mode}_v1`;
+  const getDraftKey = (draftType: 'own' | 'affiliate') =>
+    isSubmissionMode
+      ? `shopnexa_pm_editor_draft_${draftType}_v1`
+      : `shopnexa_product_editor_draft_${draftType}_v1`;
   const hasRestoredDraftRef = useRef(false);
 
   // Restore unsaved draft automatically for brand new uploads (strictly scoped by opened product type)
@@ -351,7 +362,7 @@ export function AdminProductEditor({
     try {
       const targetKey = getDraftKey(defaultType);
       let raw = localStorage.getItem(targetKey);
-      if (!raw) {
+      if (!raw && !isSubmissionMode) {
         const legacyRaw = localStorage.getItem('shopnexa_product_editor_draft_v1');
         if (legacyRaw) {
           const legacyParsed = JSON.parse(legacyRaw);
@@ -548,7 +559,9 @@ export function AdminProductEditor({
   const clearSavedDraft = () => {
     try {
       localStorage.removeItem(getDraftKey(productType));
-      localStorage.removeItem('shopnexa_product_editor_draft_v1');
+      if (!isSubmissionMode) {
+        localStorage.removeItem('shopnexa_product_editor_draft_v1');
+      }
     } catch {
       // ignore
     }
@@ -645,12 +658,16 @@ export function AdminProductEditor({
   // Upload a single file with XHR progress, explicit validation & automatic retry on transient network drops
   const uploadSingleFileAttempt = (file: File, expectedKind: 'image' | 'video'): Promise<string> => {
     return new Promise((resolve, reject) => {
-      if (!adminToken) {
+      if (!activeAuthToken) {
         reject({
           field: 'auth',
           fatal: true,
-          error: tr(language, 'Admin session not found.', 'অ্যাডমিন সেশন পাওয়া যায়নি।'),
-          fixHint: tr(language, 'Please sign in as admin again.', 'পুনরায় অ্যাডমিন হিসেবে লগইন করুন।'),
+          error: isSubmissionMode
+            ? tr(language, 'Upload session not found.', 'আপলোড সেশন পাওয়া যায়নি।')
+            : tr(language, 'Admin session not found.', 'অ্যাডমিন সেশন পাওয়া যায়নি।'),
+          fixHint: isSubmissionMode
+            ? tr(language, 'Please unlock with the upload password again.', 'দয়া করে আবার আপলোড পাসওয়ার্ড দিয়ে লগইন করুন।')
+            : tr(language, 'Please sign in as admin again.', 'পুনরায় অ্যাডমিন হিসেবে লগইন করুন।'),
         });
         return;
       }
@@ -698,9 +715,9 @@ export function AdminProductEditor({
       fd.append('file', file);
 
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/upload', true);
+      xhr.open('POST', isSubmissionMode ? '/api/pm/upload' : '/api/upload', true);
       xhr.timeout = 75000;
-      xhr.setRequestHeader('Authorization', `Bearer ${adminToken}`);
+      xhr.setRequestHeader('Authorization', `Bearer ${activeAuthToken}`);
 
       xhr.upload.onprogress = (evt) => {
         if (evt.lengthComputable) {
@@ -1139,11 +1156,15 @@ export function AdminProductEditor({
     if (saving) return;
     setErrorReport(null);
 
-    if (!adminToken) {
+    if (!activeAuthToken) {
       reportError(
         'auth',
-        tr(language, 'Admin session missing or expired.', 'অ্যাডমিন সেশন পাওয়া যায়নি বা মেয়াদ শেষ হয়েছে।'),
-        tr(language, 'Please sign in to the Admin Console again.', 'দয়া করে পুনরায় অ্যাডমিন প্যানেলে লগইন করুন।')
+        isSubmissionMode
+          ? tr(language, 'Upload session missing or expired.', 'আপলোড সেশন পাওয়া যায়নি বা মেয়াদ শেষ হয়েছে।')
+          : tr(language, 'Admin session missing or expired.', 'অ্যাডমিন সেশন পাওয়া যায়নি বা মেয়াদ শেষ হয়েছে।'),
+        isSubmissionMode
+          ? tr(language, 'Please enter the Product Upload password again.', 'দয়া করে আবার প্রোডাক্ট আপলোড পাসওয়ার্ড দিয়ে ঢুকুন।')
+          : tr(language, 'Please sign in to the Admin Console again.', 'দয়া করে পুনরায় অ্যাডমিন প্যানেলে লগইন করুন।')
       );
       return;
     }
@@ -1470,8 +1491,14 @@ export function AdminProductEditor({
         variations: committedVariations,
       };
 
-      const url = initialProduct ? `/api/admin/products/${initialProduct.id}` : '/api/admin/products';
-      const method = initialProduct ? 'PUT' : 'POST';
+      const url = isSubmissionMode
+        ? submissionId
+          ? `/api/pm/submissions/${submissionId}`
+          : '/api/pm/submissions'
+        : initialProduct
+        ? `/api/admin/products/${initialProduct.id}`
+        : '/api/admin/products';
+      const method = isSubmissionMode ? (submissionId ? 'PUT' : 'POST') : initialProduct ? 'PUT' : 'POST';
       const serializedBody = JSON.stringify(payload);
 
       let res: Response | null = null;
@@ -1486,7 +1513,7 @@ export function AdminProductEditor({
             method,
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Bearer ${adminToken}`,
+              Authorization: `Bearer ${activeAuthToken}`,
             },
             body: serializedBody,
             signal: controller.signal,
@@ -1568,7 +1595,7 @@ export function AdminProductEditor({
       setSavedExpiresAt(typeof data.expires_at === 'string' && data.expires_at ? data.expires_at : null);
       setResetValidity(false);
 
-      if (resolvedProductId > 0 && typeof data.name === 'string') {
+      if (!isSubmissionMode && resolvedProductId > 0 && typeof data.name === 'string') {
         const savedProd = data as Product;
         upsertProductInStore(savedProd);
 
@@ -1605,6 +1632,29 @@ export function AdminProductEditor({
         await onSaved();
       } catch {
         // Non-blocking: product already persisted in DB; do not alarm user with save failure
+      }
+
+      if (isSubmissionMode) {
+        showToast(
+          submissionId
+            ? tr(
+                language,
+                'Pending product updated! Waiting for admin approval.',
+                'পেন্ডিং পণ্যটি আপডেট হয়েছে! অ্যাডমিন একসেপ্ট করলে পাবলিশ হবে।'
+              )
+            : tr(
+                language,
+                'Product submitted! It is pending on the Admin Dashboard until accepted.',
+                'পণ্যটি সফলভাবে জমা হয়েছে! অ্যাডমিন ড্যাশবোর্ডে ঝুলে আছে — একসেপ্ট করলেই পাবলিশ হবে।'
+              ),
+          'success'
+        );
+        if (keepAdding && !submissionId) {
+          resetForNextProduct(true);
+        } else {
+          onClose();
+        }
+        return;
       }
 
       const willShowOnMainPage = status !== 'draft';
@@ -1706,7 +1756,11 @@ export function AdminProductEditor({
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-white text-zinc-900 flex items-center justify-between border-b border-zinc-200 shrink-0">
           <div className="min-w-0">
             <h2 className="font-display text-lg sm:text-2xl font-semibold text-zinc-900 truncate">
-              {initialProduct
+              {isSubmissionMode
+                ? submissionId
+                  ? `${tr(language, 'Edit Pending Product:', 'পেন্ডিং পণ্য সম্পাদনা:')} ${initialProduct?.name || ''}`
+                  : tr(language, 'Upload Product for Approval', 'অনুমোদনের জন্য পণ্য আপলোড করুন')
+                : initialProduct
                 ? `${tr(language, 'Edit Product:', 'পণ্য সম্পাদনা:')} ${initialProduct.name}`
                 : cloneSource
                 ? `${tr(language, 'Duplicate Product:', 'পণ্য কপি করে আপলোড:')} ${cloneSource.name}`
@@ -3682,7 +3736,7 @@ export function AdminProductEditor({
                 >
                   {tr(language, 'Cancel', 'বাতিল করুন')}
                 </button>
-                {!initialProduct && (
+                {!(isSubmissionMode ? submissionId : initialProduct) && (
                   <button
                     type="button"
                     disabled={saving || mediaUploading}
@@ -3691,6 +3745,8 @@ export function AdminProductEditor({
                   >
                     {saving
                       ? retryStatusText || tr(language, 'Saving...', 'সেভ হচ্ছে...')
+                      : isSubmissionMode
+                      ? tr(language, 'Submit & Upload Next', 'জমা দিয়ে আরেকটি দিন')
                       : tr(language, 'Save & Upload Next', 'সেভ করে আরেকটি দিন')}
                   </button>
                 )}
@@ -3703,6 +3759,10 @@ export function AdminProductEditor({
                     ? retryStatusText || tr(language, 'Saving & Verifying...', 'সংরক্ষণ ও যাচাই হচ্ছে...')
                     : mediaUploading
                     ? tr(language, 'Waiting for media upload...', 'ছবি আপলোড শেষ হওয়া পর্যন্ত অপেক্ষা করুন...')
+                    : isSubmissionMode
+                    ? submissionId
+                      ? tr(language, 'Update Pending Product', 'পেন্ডিং পণ্য আপডেট করুন')
+                      : tr(language, 'Submit for Admin Approval', 'অনুমোদনের জন্য জমা দিন')
                     : initialProduct
                     ? tr(language, 'Save Changes', 'পরিবর্তন সংরক্ষণ করুন')
                     : tr(language, 'Publish Product', 'পণ্য প্রকাশ করুন')}

@@ -50,6 +50,7 @@ export interface TokenPayload {
   resendCount?: number;
   lastSentAt?: number;
   intent?: string;
+  pwv?: string;
   exp: number;
 }
 

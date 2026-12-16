@@ -4,9 +4,12 @@ Allow: /assets/
 Allow: /sitemap.xml
 Allow: /uploads/
 Allow: /api/store/
+Allow: /api/products
+Allow: /api/products/
 Allow: /api/reviews/
 Allow: /api/exchange-rates
 Disallow: /api/admin/
+Disallow: /api/pm/
 Disallow: /api/auth/
 Disallow: /api/orders/
 Disallow: /api/cart/
@@ -15,6 +18,7 @@ Disallow: /api/notifications
 Disallow: /api/addresses
 Disallow: /api/upload
 Disallow: /admin
+Disallow: /upload
 
 User-agent: Google-InspectionTool
 Allow: /
@@ -22,9 +26,12 @@ Allow: /assets/
 Allow: /sitemap.xml
 Allow: /uploads/
 Allow: /api/store/
+Allow: /api/products
+Allow: /api/products/
 Allow: /api/reviews/
 Allow: /api/exchange-rates
 Disallow: /api/admin/
+Disallow: /api/pm/
 Disallow: /api/auth/
 Disallow: /api/orders/
 Disallow: /api/cart/
@@ -33,6 +40,7 @@ Disallow: /api/notifications
 Disallow: /api/addresses
 Disallow: /api/upload
 Disallow: /admin
+Disallow: /upload
 
 User-agent: *
 Allow: /
@@ -40,9 +48,12 @@ Allow: /assets/
 Allow: /sitemap.xml
 Allow: /uploads/
 Allow: /api/store/
+Allow: /api/products
+Allow: /api/products/
 Allow: /api/reviews/
 Allow: /api/exchange-rates
 Disallow: /api/admin/
+Disallow: /api/pm/
 Disallow: /api/auth/
 Disallow: /api/orders/
 Disallow: /api/cart/
@@ -51,5 +62,6 @@ Disallow: /api/notifications
 Disallow: /api/addresses
 Disallow: /api/upload
 Disallow: /admin
+Disallow: /upload
 
 Sitemap: https://shopnexa-robi-hub-product.onrender.com/sitemap.xml

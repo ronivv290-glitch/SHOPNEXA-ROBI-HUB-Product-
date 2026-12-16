@@ -10,6 +10,7 @@ import {
   Truck,
   User,
   Heart,
+  Upload,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import {
@@ -38,6 +39,7 @@ export function Header({ mobileOpen: controlledOpen, onMobileOpenChange }: Heade
     language,
     setLanguage,
     navigate,
+    route,
     cart,
     setCartOpen,
     wishlistIds,
@@ -400,21 +402,36 @@ export function Header({ mobileOpen: controlledOpen, onMobileOpenChange }: Heade
             <Truck className="w-4 h-4" />
           </button>
 
-          {/* Admin Shield (Desktop) */}
+          {/* Product Upload & Admin Shield (Desktop) */}
           {!isBuyerAppMode && (
-            <button
-              type="button"
-              onClick={() => navigate({ page: 'admin' })}
-              className={`hidden md:flex w-9 h-9 rounded-full border items-center justify-center transition-colors shrink-0 ${
-                adminToken
-                  ? 'border-[#11245C] bg-[#11245C]/10 text-[#11245C]'
-                  : 'border-zinc-200 bg-white hover:border-[#11245C] text-zinc-700 hover:text-[#11245C]'
-              }`}
-              aria-label={adminToken ? tr(language, 'Admin Active', 'অ্যাডমিন সক্রিয়') : t(language, 'admin')}
-              title={adminToken ? tr(language, 'Admin Active', 'অ্যাডমিন সক্রিয়') : t(language, 'admin')}
-            >
-              <ShieldCheck className="w-4 h-4" />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => navigate({ page: 'upload' })}
+                className={`hidden md:flex w-9 h-9 rounded-full border items-center justify-center transition-colors shrink-0 ${
+                  route.page === 'upload'
+                    ? 'border-[#11245C] bg-[#11245C]/10 text-[#11245C]'
+                    : 'border-zinc-200 bg-white hover:border-[#11245C] text-zinc-700 hover:text-[#11245C]'
+                }`}
+                aria-label={tr(language, 'Product Upload', 'প্রোডাক্ট আপলোড')}
+                title={tr(language, 'Product Upload', 'প্রোডাক্ট আপলোড')}
+              >
+                <Upload className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate({ page: 'admin' })}
+                className={`hidden md:flex w-9 h-9 rounded-full border items-center justify-center transition-colors shrink-0 ${
+                  adminToken || route.page === 'admin'
+                    ? 'border-[#11245C] bg-[#11245C]/10 text-[#11245C]'
+                    : 'border-zinc-200 bg-white hover:border-[#11245C] text-zinc-700 hover:text-[#11245C]'
+                }`}
+                aria-label={adminToken ? tr(language, 'Admin Active', 'অ্যাডমিন সক্রিয়') : t(language, 'admin')}
+                title={adminToken ? tr(language, 'Admin Active', 'অ্যাডমিন সক্রিয়') : t(language, 'admin')}
+              >
+                <ShieldCheck className="w-4 h-4" />
+              </button>
+            </>
           )}
 
           {/* Account Circle (Mobile & Desktop) */}
@@ -626,17 +643,30 @@ export function Header({ mobileOpen: controlledOpen, onMobileOpenChange }: Heade
                 <span>{tr(language, 'Wishlist', 'পছন্দ')} ({wishlistIds.length})</span>
               </button>
               {!isBuyerAppMode && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigate({ page: 'admin' });
-                    setMobileOpen(false);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#11245C] text-xs font-semibold text-white hover:bg-[#0B1A44] transition-colors"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>{t(language, 'admin')}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigate({ page: 'admin' });
+                      setMobileOpen(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#11245C] text-xs font-semibold text-white hover:bg-[#0B1A44] transition-colors"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>{t(language, 'admin')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigate({ page: 'upload' });
+                      setMobileOpen(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#11245C] bg-white text-xs font-semibold text-[#11245C] hover:bg-[#11245C]/5 transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{tr(language, 'Product Upload', 'প্রোডাক্ট আপলোড')}</span>
+                  </button>
+                </>
               )}
               <PWAInstallButton variant="header" label={tr(language, 'Download App', 'অ্যাপ ডাউনলোড')} />
             </div>

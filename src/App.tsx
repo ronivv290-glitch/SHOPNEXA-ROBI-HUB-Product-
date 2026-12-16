@@ -33,6 +33,9 @@ const PolicyView = React.lazy(() =>
 const AdminDashboard = React.lazy(() =>
   import('./components/AdminDashboard.tsx').then((m) => ({ default: m.AdminDashboard }))
 );
+const ProductUploadView = React.lazy(() =>
+  import('./components/ProductUploadView.tsx').then((m) => ({ default: m.ProductUploadView }))
+);
 
 function StorefrontShell() {
   const { loading, route, settings, language, toast, isBuyerAppMode } = useStore();
@@ -48,12 +51,23 @@ function StorefrontShell() {
   }, [language]);
 
   useEffect(() => {
-    const title = translateSiteDefault(
+    if (route.page === 'product') return;
+    const baseTitle = translateSiteDefault(
       settings?.seo_title,
       'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
       'SHOPNEXA ROBI HUB – কেনাকাটার ভবিষ্যৎ',
       language
     );
+    const routeTitleMap: Partial<Record<typeof route.page, string>> = {
+      shop: tr(language, 'Shop All Products | SHOPNEXA ROBI HUB', 'সব পণ্য | SHOPNEXA ROBI HUB'),
+      categories: tr(language, 'Categories | SHOPNEXA ROBI HUB', 'ক্যাটাগরি | SHOPNEXA ROBI HUB'),
+      track: tr(language, 'Track Your Order | SHOPNEXA ROBI HUB', 'অর্ডার ট্র্যাক করুন | SHOPNEXA ROBI HUB'),
+      account: tr(language, 'My Account | SHOPNEXA ROBI HUB', 'আমার অ্যাকাউন্ট | SHOPNEXA ROBI HUB'),
+      checkout: tr(language, 'Checkout | SHOPNEXA ROBI HUB', 'চেকআউট | SHOPNEXA ROBI HUB'),
+      admin: tr(language, 'Admin Dashboard | SHOPNEXA ROBI HUB', 'অ্যাডমিন ড্যাশবোর্ড | SHOPNEXA ROBI HUB'),
+      upload: tr(language, 'Product Upload | SHOPNEXA ROBI HUB', 'প্রোডাক্ট আপলোড | SHOPNEXA ROBI HUB'),
+    };
+    const title = routeTitleMap[route.page] || baseTitle;
     document.title = title;
 
     const desc = translateSiteDefault(
@@ -62,12 +76,15 @@ function StorefrontShell() {
       'SHOPNEXA ROBI HUB-এ সরাসরি প্রিমিয়াম পণ্য এবং ভেরিফায়েড আন্তর্জাতিক বিশ্বস্ত পার্টনার কালেকশন কেনাকাটা করুন।',
       language
     );
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) metaDesc.setAttribute('content', desc);
-    const ogDesc = document.querySelector('meta[property="og:description"]');
-    if (ogDesc) ogDesc.setAttribute('content', desc);
-    const ogTitle = document.querySelector('meta[property="og:title"]');
-    if (ogTitle) ogTitle.setAttribute('content', title);
+    const setMeta = (selector: string, value: string) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute('content', value);
+    };
+    setMeta('meta[name="description"]', desc);
+    setMeta('meta[property="og:title"]', title);
+    setMeta('meta[property="og:description"]', desc);
+    setMeta('meta[name="twitter:title"]', title);
+    setMeta('meta[name="twitter:description"]', desc);
 
     if (settings?.seo_keywords) {
       let metaKeywords = document.querySelector('meta[name="keywords"]');
@@ -78,7 +95,7 @@ function StorefrontShell() {
       }
       metaKeywords.setAttribute('content', settings.seo_keywords);
     }
-  }, [settings, language]);
+  }, [settings, language, route]);
 
   if (loading) {
     return (
@@ -129,6 +146,7 @@ function StorefrontShell() {
           {route.page === 'track' && <OrderTrackingView initialOrderNumber={route.orderNumber} />}
           {route.page === 'policy' && <PolicyView policyKey={route.policyKey} />}
           {route.page === 'admin' && (isBuyerAppMode ? <HomeView /> : <AdminDashboard />)}
+          {route.page === 'upload' && (isBuyerAppMode ? <HomeView /> : <ProductUploadView />)}
         </Suspense>
       </main>
 

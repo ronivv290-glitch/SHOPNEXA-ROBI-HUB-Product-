@@ -105,7 +105,20 @@ export function ProductDetailView({ productId }: { productId: number }) {
 
   useEffect(() => {
     if (!product || !localized) return;
-    document.title = `${localized.name} | SHOPNEXA ROBI HUB`;
+    const pageTitle = `${localized.name} | SHOPNEXA ROBI HUB`;
+    document.title = pageTitle;
+    const descText =
+      (localized.short_description || localized.full_description || '').replace(/\s+/g, ' ').trim().slice(0, 160) ||
+      'Shop curated products on SHOPNEXA ROBI HUB.';
+    const setMeta = (selector: string, value: string) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute('content', value);
+    };
+    setMeta('meta[name="description"]', descText);
+    setMeta('meta[property="og:title"]', pageTitle);
+    setMeta('meta[property="og:description"]', descText);
+    setMeta('meta[name="twitter:title"]', pageTitle);
+    setMeta('meta[name="twitter:description"]', descText);
   }, [product, localized]);
 
   useEffect(() => {

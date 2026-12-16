@@ -5597,10 +5597,12 @@ app.get(/^\/+robots\.txt$/i, (req, res) => {
     'Allow: /sitemap.xml',
     'Allow: /uploads/',
     'Allow: /api/store/',
+    'Allow: /api/products',
     'Allow: /api/products/',
     'Allow: /api/reviews/',
     'Allow: /api/exchange-rates',
     'Disallow: /api/admin/',
+    'Disallow: /api/pm/',
     'Disallow: /api/auth/',
     'Disallow: /api/orders/',
     'Disallow: /api/cart/',
@@ -5609,6 +5611,7 @@ app.get(/^\/+robots\.txt$/i, (req, res) => {
     'Disallow: /api/addresses',
     'Disallow: /api/upload',
     'Disallow: /admin',
+    'Disallow: /upload',
   ].join('\n');
   res
     .status(200)
@@ -5662,6 +5665,12 @@ app.get(/^\/+sitemap\.xml$/i, (req, res) => {
         lastmod: homeLastMod,
         changefreq: 'daily',
         priority: '0.9',
+      },
+      {
+        loc: `${baseUrl}/?page=categories`,
+        lastmod: homeLastMod,
+        changefreq: 'weekly',
+        priority: '0.85',
       },
       {
         loc: `${baseUrl}/?page=track`,
@@ -5834,9 +5843,17 @@ async function startServer(): Promise<void> {
     );
 
     app.get('*', (req, res) => {
-      if (!req.path.startsWith('/admin')) {
-        res.set('X-Robots-Tag', 'index, follow, max-image-preview:large');
-      }
+      const pageQuery = String(req.query?.page || '').trim().toLowerCase();
+      const isPrivateRoute =
+        /^\/(?:admin|upload|checkout|account)(?:\/|$)/i.test(req.path) ||
+        pageQuery === 'admin' ||
+        pageQuery === 'upload' ||
+        pageQuery === 'checkout' ||
+        pageQuery === 'account';
+      res.set(
+        'X-Robots-Tag',
+        isPrivateRoute ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'
+      );
 
       const queryPid = Number(req.query?.product);
       const pathPidMatch = req.path.match(/^\/(?:product|p)\/(\d+)(?:[-/].*)?$/i);
@@ -5884,6 +5901,41 @@ async function startServer(): Promise<void> {
             const safeUrl = escapeHtmlAttr(productUrl);
             const safeImg = escapeHtmlAttr(imageUrl);
 
+            const effectivePrice =
+              Number(prod.sale_price || 0) > 0
+                ? Number(prod.sale_price)
+                : Number(prod.selling_price || 0) > 0
+                ? Number(prod.selling_price)
+                : Number(prod.original_price || 0);
+            const productJsonLd: Record<string, unknown> = {
+              '@context': 'https://schema.org',
+              '@type': 'Product',
+              name: prod.name,
+              description: descText,
+              image: [imageUrl],
+              url: productUrl,
+              offers: {
+                '@type': 'Offer',
+                url: productUrl,
+                priceCurrency: prod.currency || 'BDT',
+                price: Number.isFinite(effectivePrice) ? String(effectivePrice) : '0',
+                availability:
+                  prod.status === 'out_of_stock'
+                    ? 'https://schema.org/OutOfStock'
+                    : 'https://schema.org/InStock',
+              },
+            };
+            if (prod.brand && String(prod.brand).trim()) {
+              productJsonLd.brand = { '@type': 'Brand', name: String(prod.brand).trim() };
+            }
+            if (prod.sku && String(prod.sku).trim()) {
+              productJsonLd.sku = String(prod.sku).trim();
+            }
+            const safeJsonLd = JSON.stringify(productJsonLd)
+              .replace(/</g, '\\u003c')
+              .replace(/>/g, '\\u003e')
+              .replace(/&/g, '\\u0026');
+
             const html = cachedIndexHtml
               .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${safeTitle}</title>`)
               .replace(
@@ -5911,6 +5963,10 @@ async function startServer(): Promise<void> {
                 () => `<meta property="og:image" content="${safeImg}" />`
               )
               .replace(
+                /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/i,
+                () => `<meta property="og:image:alt" content="${safeTitle}" />`
+              )
+              .replace(
                 /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
                 () => `<meta name="twitter:title" content="${safeTitle}" />`
               )
@@ -5921,6 +5977,10 @@ async function startServer(): Promise<void> {
               .replace(
                 /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
                 () => `<meta name="twitter:image" content="${safeImg}" />`
+              )
+              .replace(
+                /<\/head>/i,
+                () => `    <script type="application/ld+json">${safeJsonLd}</script>\n  </head>`
               );
 
             cachedSeoPayload = buildCachedPayload(html);
@@ -5933,7 +5993,7 @@ async function startServer(): Promise<void> {
             res,
             cachedSeoPayload,
             'text/html; charset=utf-8',
-            'public, max-age=15, stale-while-revalidate=60'
+            'no-cache, must-revalidate'
           );
           return;
         }
