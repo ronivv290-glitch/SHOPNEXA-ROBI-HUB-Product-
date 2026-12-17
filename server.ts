@@ -957,7 +957,6 @@ app.post('/api/auth/register', authLimiter, (req, res) => {
     .run(name, email, phone, passwordHash);
 
   const userId = Number(result.lastInsertRowid);
-  db.prepare(`INSERT INTO customer_auth_logs (user_id, event_type) VALUES (?, 'register')`).run(userId);
   createNotification(
     userId,
     'registration',
@@ -965,12 +964,9 @@ app.post('/api/auth/register', authLimiter, (req, res) => {
     `Your customer account (${email}) is active. Enjoy direct checkout and order tracking.`
   );
   void sendTelegramAlert('new_customer', `New Customer Registered: ${name} (${email})`);
-  scheduleCloudSync(db, DB_PATH);
 
   const user = db
-    .prepare(
-      `SELECT id, name, email, phone, role, avatar_url, status, COALESCE(login_count, 0) AS login_count, last_login_at, created_at FROM users WHERE id = ?`
-    )
+    .prepare(`SELECT id, name, email, phone, role, avatar_url, status, created_at FROM users WHERE id = ?`)
     .get(userId) as any;
 
   const token = signToken({ userId: user.id, email: user.email, role: 'customer' });
@@ -995,21 +991,6 @@ app.post('/api/auth/login', authLimiter, (req, res) => {
   if (user.status === 'suspended' || user.status === 'blocked') {
     res.status(403).json({ error: 'This account is currently blocked/suspended. Contact SHOPNEXA ROBI HUB Support.' });
     return;
-  }
-
-  if (user.role === 'customer') {
-    db.prepare(
-      `UPDATE users SET login_count = COALESCE(login_count, 0) + 1, last_login_at = datetime('now') WHERE id = ?`
-    ).run(user.id);
-    db.prepare(`INSERT INTO customer_auth_logs (user_id, event_type) VALUES (?, 'login')`).run(user.id);
-    const updated = db
-      .prepare(`SELECT COALESCE(login_count, 0) AS login_count, last_login_at FROM users WHERE id = ?`)
-      .get(user.id) as { login_count: number; last_login_at: string | null } | undefined;
-    if (updated) {
-      user.login_count = updated.login_count;
-      user.last_login_at = updated.last_login_at;
-    }
-    scheduleCloudSync(db, DB_PATH);
   }
 
   const token = signToken({ userId: user.id, email: user.email, role: user.role });
@@ -2583,25 +2564,9 @@ app.post('/api/shipping/calculate', (req, res) => {
   });
 });
 
-// ---------- DIRECT ORDER CHECKOUT (OWN PRODUCTS ONLY — REGISTERED CUSTOMERS) ----------
-app.post('/api/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
+// ---------- DIRECT ORDER CHECKOUT (OWN PRODUCTS ONLY) ----------
+app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
   try {
-    if (!req.auth || req.auth.role !== 'customer') {
-      res.status(401).json({ error: 'Please register or sign in to place an order.' });
-      return;
-    }
-    const customerAccount = db
-      .prepare(`SELECT id, status FROM users WHERE id = ? AND role = 'customer'`)
-      .get(req.auth.userId) as { id: number; status: string } | undefined;
-    if (!customerAccount) {
-      res.status(401).json({ error: 'Please register or sign in to place an order.' });
-      return;
-    }
-    if (customerAccount.status === 'suspended' || customerAccount.status === 'blocked') {
-      res.status(403).json({ error: 'This account is currently blocked/suspended. Contact SHOPNEXA ROBI HUB Support.' });
-      return;
-    }
-
     const b = req.body || {};
     const items = Array.isArray(b.items) ? b.items : [];
     if (items.length === 0) {
@@ -3110,7 +3075,17 @@ app.post('/api/reviews', (req: AuthenticatedRequest, res) => {
   });
 });
 
-// ---------- NEWSLETTER ----------
+// ---------- NEWSLETTER & 12H COLLECTION REQUESTS ----------
+db.exec(`
+  CREATE TABLE IF NOT EXISTS collection_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    request_details TEXT NOT NULL,
+    language TEXT NOT NULL DEFAULT 'en',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
+
 app.post('/api/newsletter', (req, res) => {
   const email = sanitizeString(req.body.email, 160).toLowerCase();
   const language = sanitizeString(req.body.language || 'en', 10);
@@ -3122,6 +3097,31 @@ app.post('/api/newsletter', (req, res) => {
   res.json({ message: 'Subscribed to SHOPNEXA ROBI HUB releases and private offers.' });
 });
 
+app.post('/api/collection-requests', (req, res) => {
+  const email = sanitizeString(req.body.email, 160).toLowerCase();
+  const requestDetails = sanitizeString(req.body.request_details, 1000);
+  const language = sanitizeString(req.body.language || 'en', 10);
+  if (!email || !email.includes('@') || !requestDetails) {
+    res.status(400).json({ error: 'Please enter your email and what product or collection you want.' });
+    return;
+  }
+  db.prepare(`INSERT INTO collection_requests (email, request_details, language) VALUES (?, ?, ?)`).run(
+    email,
+    requestDetails,
+    language
+  );
+  createNotification(
+    null,
+    'collection_request',
+    'New 12h Collection Request',
+    `${email} requested: ${requestDetails}`
+  );
+  void sendTelegramAlert('support', `New 12h Collection Request\nFrom: ${email}\nRequest: ${requestDetails}`);
+  res.status(201).json({
+    message: 'Request received! Your requested new collection will be updated within 12 hours.',
+  });
+});
+
 // ============================================================================
 // PROTECTED ADMIN ROUTES
 // ============================================================================
@@ -3130,18 +3130,8 @@ app.get('/api/admin/analytics', requireAdmin, (req, res) => {
   const orders = db.prepare(`SELECT * FROM orders ORDER BY id DESC`).all() as any[];
   const products = getAllProducts();
   const customers = db
-    .prepare(
-      `SELECT id, name, email, phone, role, avatar_url, status, COALESCE(login_count, 0) AS login_count, last_login_at, created_at FROM users WHERE role = 'customer' ORDER BY id DESC`
-    )
-    .all() as any[];
-  const registeredTodayRow = db
-    .prepare(`SELECT COUNT(*) AS count FROM users WHERE role = 'customer' AND date(created_at) = date('now')`)
-    .get() as { count: number } | undefined;
-  const loginsTodayRow = db
-    .prepare(`SELECT COUNT(*) AS count FROM customer_auth_logs WHERE event_type = 'login' AND date(created_at) = date('now')`)
-    .get() as { count: number } | undefined;
-  const loggedInCustomers = customers.filter((c) => Number(c.login_count || 0) > 0).length;
-  const totalLogins = customers.reduce((sum, c) => sum + Number(c.login_count || 0), 0);
+    .prepare(`SELECT id, name, email, phone, role, avatar_url, status, created_at FROM users WHERE role = 'customer' ORDER BY id DESC`)
+    .all();
   const clicks = db.prepare(`SELECT * FROM affiliate_clicks ORDER BY id DESC`).all() as any[];
 
   const totalRevenue = orders
@@ -3188,10 +3178,6 @@ app.get('/api/admin/analytics', requireAdmin, (req, res) => {
       deliveredOrders: orders.filter((o) => o.order_status === 'Delivered').length,
       cancelledOrders: orders.filter((o) => o.order_status === 'Cancelled').length,
       totalCustomers: customers.length,
-      registeredToday: Number(registeredTodayRow?.count || 0),
-      loggedInCustomers,
-      totalLogins,
-      loginsToday: Number(loginsTodayRow?.count || 0),
       totalProducts: products.length,
       ownProductCount: ownProducts.length,
       affiliateProductCount: affiliateProducts.length,
@@ -4823,9 +4809,7 @@ app.put('/api/admin/orders/:id', requireAdmin, (req, res) => {
 // Admin Customers
 app.get('/api/admin/customers', requireAdmin, (_req, res) => {
   const users = db
-    .prepare(
-      `SELECT id, name, email, phone, role, avatar_url, status, COALESCE(login_count, 0) AS login_count, last_login_at, created_at FROM users WHERE role = 'customer' ORDER BY id DESC`
-    )
+    .prepare(`SELECT id, name, email, phone, role, avatar_url, status, created_at FROM users WHERE role = 'customer' ORDER BY id DESC`)
     .all() as any[];
   const enriched = users.map((u) => {
     const orders = db.prepare(`SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC`).all(u.id) as any[];
@@ -5413,7 +5397,12 @@ app.get('/api/admin/export-zip', (req, res) => {
   void archive.finalize();
 });
 
-function appendCleanDirectoryToZip(archive: ZipArchive, absDir: string, zipPrefix: string): void {
+function appendCleanDirectoryToZip(
+  archive: ZipArchive,
+  absDir: string,
+  zipPrefix: string,
+  liteOnly = false
+): void {
   if (!fs.existsSync(absDir)) return;
   const entries = fs.readdirSync(absDir, { withFileTypes: true });
   for (const entry of entries) {
@@ -5426,9 +5415,12 @@ function appendCleanDirectoryToZip(archive: ZipArchive, absDir: string, zipPrefi
       if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'dev-dist' || entry.name === '.git') {
         continue;
       }
-      appendCleanDirectoryToZip(archive, fullPath, relName);
+      appendCleanDirectoryToZip(archive, fullPath, relName, liteOnly);
     } else if (entry.isFile()) {
       if (entry.name.endsWith('.db') || entry.name.endsWith('.db-wal') || entry.name.endsWith('.db-shm') || entry.name === '.DS_Store') {
+        continue;
+      }
+      if (liteOnly && (entry.name.endsWith('.mp4') || (zipPrefix === 'public' && entry.name.endsWith('.png')))) {
         continue;
       }
       archive.file(fullPath, { name: relName });
@@ -5456,9 +5448,54 @@ function isAiStudioPreviewRequest(req: express.Request): boolean {
   );
 }
 
-function streamCleanGithubDeployZip(res: express.Response, routeLabel: string): void {
+function streamMorningPatchZip(res: express.Response, routeLabel: string): void {
   const dateStamp = new Date().toISOString().slice(0, 10);
-  const zipFilename = `shopnexa-github-deploy-ready-${dateStamp}.zip`;
+  const zipFilename = `shopnexa-register-checkout-update-${dateStamp}.zip`;
+
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="${zipFilename}"`);
+  res.setHeader('Cache-Control', 'no-store');
+
+  const archive = new ZipArchive({ zlib: { level: 6 } });
+
+  archive.on('error', (err: ArchiverError) => {
+    logServerError(routeLabel, err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Failed to build register/checkout update ZIP archive' });
+    } else {
+      res.end();
+    }
+  });
+
+  res.on('close', () => {
+    if (!res.writableFinished) {
+      archive.abort();
+    }
+  });
+
+  archive.pipe(res);
+
+  const rootDir = process.cwd();
+  const patchFiles = [
+    'src/components/CheckoutView.tsx',
+    'src/components/HomeView.tsx',
+    'server.ts',
+  ];
+  for (const relPath of patchFiles) {
+    const absFile = path.join(rootDir, relPath);
+    if (fs.existsSync(absFile)) {
+      archive.file(absFile, { name: relPath });
+    }
+  }
+
+  void archive.finalize();
+}
+
+function streamCleanGithubDeployZip(res: express.Response, routeLabel: string, liteOnly = false): void {
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const zipFilename = liteOnly
+    ? `shopnexa-updated-code-${dateStamp}.zip`
+    : `shopnexa-github-deploy-ready-${dateStamp}.zip`;
 
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename="${zipFilename}"`);
@@ -5485,7 +5522,7 @@ function streamCleanGithubDeployZip(res: express.Response, routeLabel: string): 
 
   const rootDir = process.cwd();
   for (const dirName of ['src', 'server', 'public']) {
-    appendCleanDirectoryToZip(archive, path.join(rootDir, dirName), dirName);
+    appendCleanDirectoryToZip(archive, path.join(rootDir, dirName), dirName, liteOnly);
   }
 
   const cleanRootFiles = [
@@ -5511,17 +5548,60 @@ function streamCleanGithubDeployZip(res: express.Response, routeLabel: string): 
   void archive.finalize();
 }
 
+app.get('/api/preview/export-2-updates-zip', (req, res) => {
+  if (!isAiStudioPreviewRequest(req)) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  streamMorningPatchZip(res, '/api/preview/export-2-updates-zip');
+});
+
+app.get('/api/preview/export-2-updates-file', (req, res) => {
+  if (!isAiStudioPreviewRequest(req)) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  const target = String(req.query.file || '');
+  const allowed: Record<string, string> = {
+    'CheckoutView.tsx': 'src/components/CheckoutView.tsx',
+    'HomeView.tsx': 'src/components/HomeView.tsx',
+    'server.ts': 'server.ts',
+  };
+  const relPath = allowed[target];
+  if (!relPath) {
+    res.status(400).json({ error: 'Invalid file parameter' });
+    return;
+  }
+  const absFile = path.join(process.cwd(), relPath);
+  if (!fs.existsSync(absFile)) {
+    res.status(404).json({ error: 'File not found' });
+    return;
+  }
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${target}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(absFile);
+});
+
 app.get('/api/preview/export-github-zip', (req, res) => {
   if (!isAiStudioPreviewRequest(req)) {
     res.status(404).json({ error: 'Not found' });
     return;
   }
-  streamCleanGithubDeployZip(res, '/api/preview/export-github-zip');
+  if (req.query.only === 'patch') {
+    streamMorningPatchZip(res, '/api/preview/export-github-zip');
+    return;
+  }
+  streamCleanGithubDeployZip(res, '/api/preview/export-github-zip', req.query.lite === '1');
 });
 
 app.get('/api/admin/export-github-zip', (req, res) => {
   if (!authorizeAdminOrDownloadTicket(req as AuthenticatedRequest, res, 'github-zip')) return;
-  streamCleanGithubDeployZip(res, '/api/admin/export-github-zip');
+  if (req.query.only === 'patch') {
+    streamMorningPatchZip(res, '/api/admin/export-github-zip');
+    return;
+  }
+  streamCleanGithubDeployZip(res, '/api/admin/export-github-zip', req.query.lite === '1');
 });
 
 app.get('/api/admin/error-logs', requireAdmin, (_req, res) => {
@@ -5597,12 +5677,10 @@ app.get(/^\/+robots\.txt$/i, (req, res) => {
     'Allow: /sitemap.xml',
     'Allow: /uploads/',
     'Allow: /api/store/',
-    'Allow: /api/products',
     'Allow: /api/products/',
     'Allow: /api/reviews/',
     'Allow: /api/exchange-rates',
     'Disallow: /api/admin/',
-    'Disallow: /api/pm/',
     'Disallow: /api/auth/',
     'Disallow: /api/orders/',
     'Disallow: /api/cart/',
@@ -5611,7 +5689,6 @@ app.get(/^\/+robots\.txt$/i, (req, res) => {
     'Disallow: /api/addresses',
     'Disallow: /api/upload',
     'Disallow: /admin',
-    'Disallow: /upload',
   ].join('\n');
   res
     .status(200)
@@ -5665,12 +5742,6 @@ app.get(/^\/+sitemap\.xml$/i, (req, res) => {
         lastmod: homeLastMod,
         changefreq: 'daily',
         priority: '0.9',
-      },
-      {
-        loc: `${baseUrl}/?page=categories`,
-        lastmod: homeLastMod,
-        changefreq: 'weekly',
-        priority: '0.85',
       },
       {
         loc: `${baseUrl}/?page=track`,
@@ -5831,7 +5902,7 @@ async function startServer(): Promise<void> {
         etag: true,
         setHeaders: (res, filePath) => {
           const base = path.basename(filePath);
-          if (base === 'sw.js' || base === 'registerSW.js' || base === 'manifest.webmanifest' || base === 'index.html') {
+          if (base === 'sw.js' || base === 'manifest.webmanifest' || base === 'index.html') {
             res.setHeader('Cache-Control', 'no-cache, must-revalidate');
           } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
@@ -5843,17 +5914,9 @@ async function startServer(): Promise<void> {
     );
 
     app.get('*', (req, res) => {
-      const pageQuery = String(req.query?.page || '').trim().toLowerCase();
-      const isPrivateRoute =
-        /^\/(?:admin|upload|checkout|account)(?:\/|$)/i.test(req.path) ||
-        pageQuery === 'admin' ||
-        pageQuery === 'upload' ||
-        pageQuery === 'checkout' ||
-        pageQuery === 'account';
-      res.set(
-        'X-Robots-Tag',
-        isPrivateRoute ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'
-      );
+      if (!req.path.startsWith('/admin')) {
+        res.set('X-Robots-Tag', 'index, follow, max-image-preview:large');
+      }
 
       const queryPid = Number(req.query?.product);
       const pathPidMatch = req.path.match(/^\/(?:product|p)\/(\d+)(?:[-/].*)?$/i);
@@ -5901,41 +5964,6 @@ async function startServer(): Promise<void> {
             const safeUrl = escapeHtmlAttr(productUrl);
             const safeImg = escapeHtmlAttr(imageUrl);
 
-            const effectivePrice =
-              Number(prod.sale_price || 0) > 0
-                ? Number(prod.sale_price)
-                : Number(prod.selling_price || 0) > 0
-                ? Number(prod.selling_price)
-                : Number(prod.original_price || 0);
-            const productJsonLd: Record<string, unknown> = {
-              '@context': 'https://schema.org',
-              '@type': 'Product',
-              name: prod.name,
-              description: descText,
-              image: [imageUrl],
-              url: productUrl,
-              offers: {
-                '@type': 'Offer',
-                url: productUrl,
-                priceCurrency: prod.currency || 'BDT',
-                price: Number.isFinite(effectivePrice) ? String(effectivePrice) : '0',
-                availability:
-                  prod.status === 'out_of_stock'
-                    ? 'https://schema.org/OutOfStock'
-                    : 'https://schema.org/InStock',
-              },
-            };
-            if (prod.brand && String(prod.brand).trim()) {
-              productJsonLd.brand = { '@type': 'Brand', name: String(prod.brand).trim() };
-            }
-            if (prod.sku && String(prod.sku).trim()) {
-              productJsonLd.sku = String(prod.sku).trim();
-            }
-            const safeJsonLd = JSON.stringify(productJsonLd)
-              .replace(/</g, '\\u003c')
-              .replace(/>/g, '\\u003e')
-              .replace(/&/g, '\\u0026');
-
             const html = cachedIndexHtml
               .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${safeTitle}</title>`)
               .replace(
@@ -5963,10 +5991,6 @@ async function startServer(): Promise<void> {
                 () => `<meta property="og:image" content="${safeImg}" />`
               )
               .replace(
-                /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/i,
-                () => `<meta property="og:image:alt" content="${safeTitle}" />`
-              )
-              .replace(
                 /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
                 () => `<meta name="twitter:title" content="${safeTitle}" />`
               )
@@ -5977,10 +6001,6 @@ async function startServer(): Promise<void> {
               .replace(
                 /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
                 () => `<meta name="twitter:image" content="${safeImg}" />`
-              )
-              .replace(
-                /<\/head>/i,
-                () => `    <script type="application/ld+json">${safeJsonLd}</script>\n  </head>`
               );
 
             cachedSeoPayload = buildCachedPayload(html);
@@ -5993,7 +6013,7 @@ async function startServer(): Promise<void> {
             res,
             cachedSeoPayload,
             'text/html; charset=utf-8',
-            'no-cache, must-revalidate'
+            'public, max-age=15, stale-while-revalidate=60'
           );
           return;
         }
@@ -6005,7 +6025,7 @@ async function startServer(): Promise<void> {
           res,
           cachedIndexPayload,
           'text/html; charset=utf-8',
-          'no-cache, must-revalidate'
+          'public, max-age=15, stale-while-revalidate=60'
         );
         return;
       }
