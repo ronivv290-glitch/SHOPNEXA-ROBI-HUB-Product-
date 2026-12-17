@@ -5477,6 +5477,7 @@ function streamMorningPatchZip(res: express.Response, routeLabel: string): void 
 
   const rootDir = process.cwd();
   const patchFiles = [
+    'src/App.tsx',
     'src/components/CheckoutView.tsx',
     'src/components/HomeView.tsx',
     'server.ts',
@@ -5563,6 +5564,7 @@ app.get('/api/preview/export-2-updates-file', (req, res) => {
   }
   const target = String(req.query.file || '');
   const allowed: Record<string, string> = {
+    'App.tsx': 'src/App.tsx',
     'CheckoutView.tsx': 'src/components/CheckoutView.tsx',
     'HomeView.tsx': 'src/components/HomeView.tsx',
     'server.ts': 'server.ts',
@@ -5577,7 +5579,7 @@ app.get('/api/preview/export-2-updates-file', (req, res) => {
     res.status(404).json({ error: 'File not found' });
     return;
   }
-  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Content-Type', 'application/octet-stream');
   res.setHeader('Content-Disposition', `attachment; filename="${target}"`);
   res.setHeader('Cache-Control', 'no-store');
   res.sendFile(absFile);
