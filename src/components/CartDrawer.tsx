@@ -17,7 +17,6 @@ export function CartDrawer() {
     toBaseUsd,
     navigate,
     language,
-    requireCustomerForPurchase,
   } = useStore();
 
   const [couponInput, setCouponInput] = useState('');
@@ -229,9 +228,7 @@ export function CartDrawer() {
               type="button"
               onClick={() => {
                 setCartOpen(false);
-                if (requireCustomerForPurchase({ page: 'checkout' })) {
-                  navigate({ page: 'checkout' });
-                }
+                navigate({ page: 'checkout' });
               }}
               className="w-full py-3 rounded-xl bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold tracking-wide flex items-center justify-center gap-2 transition-colors"
             >

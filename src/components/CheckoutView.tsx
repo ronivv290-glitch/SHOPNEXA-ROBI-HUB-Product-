@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Printer, CheckCircle2, Tag, MapPin, Lock, Copy, Check } from 'lucide-react';
+import { ShieldCheck, Printer, CheckCircle2, Tag, MapPin, Lock, Copy, Check, X, UserPlus } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import type { CustomerAddress, PaymentMethod } from '../types.ts';
 import { SmartImage } from './SmartImage.tsx';
@@ -89,7 +89,6 @@ export function CheckoutView() {
     lastCompletedOrder,
     setLastCompletedOrder,
     showToast,
-    requireCustomerForPurchase,
     setPendingAfterAuthRoute,
   } = useStore();
 
@@ -122,6 +121,7 @@ export function CheckoutView() {
   const [orderNotes, setOrderNotes] = useState(() => initialDraft?.orderNotes || '');
   const [submitting, setSubmitting] = useState(false);
   const [copiedWallet, setCopiedWallet] = useState(false);
+  const [showOptionalRegisterBox, setShowOptionalRegisterBox] = useState(true);
 
   // Auto-save form draft continuously so customers never lose progress even if they switch apps/tabs to check district/address
   useEffect(() => {
@@ -242,10 +242,6 @@ export function CheckoutView() {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !authToken) {
-      requireCustomerForPurchase({ page: 'checkout' });
-      return;
-    }
     if (cart.length === 0) return;
 
     const ownCartItems = cart.filter((i) => i.product.product_type === 'own');
@@ -297,10 +293,6 @@ export function CheckoutView() {
       });
       const data = await res.json();
       if (!res.ok) {
-        if (res.status === 401) {
-          requireCustomerForPurchase({ page: 'checkout' });
-          return;
-        }
         showToast(translateApiMessage(data.error, language) || tr(language, 'Checkout failed', 'অর্ডার সম্পন্ন করা যায়নি'), 'error');
         return;
       }
@@ -477,52 +469,6 @@ export function CheckoutView() {
     );
   }
 
-  if (!user || !authToken) {
-    return (
-      <div className="max-w-lg mx-auto px-4 py-16 text-zinc-800">
-        <div className="bg-white border border-zinc-200 rounded-2xl p-8 text-center space-y-5 shadow-xl shadow-zinc-900/5">
-          <div className="w-12 h-12 rounded-2xl bg-[#11245C]/10 text-[#11245C] flex items-center justify-center mx-auto">
-            <Lock className="w-6 h-6" />
-          </div>
-          <div className="space-y-2">
-            <h1 className="font-display text-3xl font-bold text-zinc-900">
-              {tr(language, 'Register to Complete Order', 'অর্ডার করতে আগে রেজিস্টার করুন')}
-            </h1>
-            <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
-              {tr(
-                language,
-                'Only registered customers can place an order. Create a free account or sign in to continue straight to checkout.',
-                'অ্যাকাউন্ট ছাড়া পণ্য অর্ডার করা যাবে না। একটি ফ্রি অ্যাকাউন্ট খুলুন অথবা লগইন করুন — এরপরই আপনি সরাসরি চেকআউট সম্পন্ন করতে পারবেন।'
-              )}
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                setPendingAfterAuthRoute({ page: 'checkout' });
-                navigate({ page: 'account', mode: 'register', reason: 'buy' });
-              }}
-              className="flex-1 py-3 px-5 rounded-xl bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold transition-colors"
-            >
-              {tr(language, 'Register Now', 'এখনই রেজিস্টার করুন')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPendingAfterAuthRoute({ page: 'checkout' });
-                navigate({ page: 'account', mode: 'login', reason: 'buy' });
-              }}
-              className="flex-1 py-3 px-5 rounded-xl border border-zinc-300 bg-white hover:border-[#11245C] text-zinc-900 text-xs font-semibold transition-colors"
-            >
-              {tr(language, 'Sign In', 'লগইন করুন')}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   if (cart.length === 0) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 text-zinc-800">
@@ -561,6 +507,58 @@ export function CheckoutView() {
       <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         {/* Left 7 cols: Personal Info, Dynamic Address, Payment */}
         <div className="lg:col-span-7 space-y-8">
+          {(!user || !authToken) && showOptionalRegisterBox && (
+            <div className="relative border border-[#11245C]/25 bg-white p-5 rounded-xl shadow-sm space-y-3">
+              <button
+                type="button"
+                onClick={() => setShowOptionalRegisterBox(false)}
+                aria-label={tr(language, 'Close', 'বন্ধ করুন')}
+                className="absolute top-3 right-3 w-7 h-7 rounded-full bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-600 hover:text-zinc-900 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+              <div className="flex items-start gap-3 pr-8">
+                <div className="w-9 h-9 rounded-lg bg-[#11245C]/10 text-[#11245C] flex items-center justify-center shrink-0">
+                  <UserPlus className="w-4 h-4" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-[#11245C]">
+                    {tr(
+                      language,
+                      'Buy Without Registering — Or Save Account (Optional)',
+                      'রেজিস্টার ছাড়াই কিনুন — অথবা অ্যাকাউন্ট সেভ রাখুন (ঐচ্ছিক)'
+                    )}
+                  </p>
+                  <p className="text-xs text-zinc-600 leading-relaxed">
+                    {tr(
+                      language,
+                      'You can complete your order right now as a guest. Want lifetime order history & saved addresses? Register or sign in anytime.',
+                      'আপনি এখনই গেস্ট হিসেবে অর্ডার সম্পন্ন করতে পারবেন। আর চাইলে আজীবনের অর্ডার হিস্ট্রি ও ঠিকানা সেভ রাখতে রেজিস্টার বা লগইন করুন।'
+                    )}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 pl-12">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingAfterAuthRoute({ page: 'checkout' });
+                    navigate({ page: 'account', mode: 'register' });
+                  }}
+                  className="px-4 py-2 rounded-lg bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold transition-colors"
+                >
+                  {tr(language, 'Register / Login', 'রেজিস্টার / লগইন')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowOptionalRegisterBox(false)}
+                  className="px-4 py-2 rounded-lg border border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-zinc-800 text-xs font-semibold transition-colors"
+                >
+                  {tr(language, 'Continue as Guest', 'গেস্ট হিসেবে কিনুন')}
+                </button>
+              </div>
+            </div>
+          )}
           {savedAddresses.length > 0 && (
             <div className="border border-zinc-200 bg-white p-5 space-y-3 shadow-lg">
               <div className="flex items-center gap-2 text-xs font-semibold text-zinc-900">

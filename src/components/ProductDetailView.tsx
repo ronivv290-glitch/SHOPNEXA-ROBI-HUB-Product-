@@ -43,7 +43,6 @@ export function ProductDetailView({ productId }: { productId: number }) {
     settings,
     showToast,
     mergeProductTranslations,
-    requireCustomerForPurchase,
   } = useStore();
 
   const [fallbackProduct, setFallbackProduct] = useState<Product | null>(null);
@@ -826,7 +825,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                     quantity,
                     openDrawer: false,
                   });
-                  if (res.ok && requireCustomerForPurchase({ page: 'checkout' })) {
+                  if (res.ok) {
                     navigate({ page: 'checkout' });
                   }
                 }}
@@ -855,12 +854,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                     href={safeAffiliateUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={(e) => {
-                      if (!user || !authToken) {
-                        e.preventDefault();
-                        requireCustomerForPurchase({ page: 'product', productId: product.id });
-                        return;
-                      }
+                    onClick={() => {
                       handleTrackAffiliateClick();
                     }}
                     className="flex-1 py-3.5 px-5 rounded-xl bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold tracking-wide flex items-center justify-center gap-2 transition-colors"

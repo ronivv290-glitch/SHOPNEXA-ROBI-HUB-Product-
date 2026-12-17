@@ -7,6 +7,7 @@ import { HomeView } from './components/HomeView.tsx';
 import { ProductDetailView } from './components/ProductDetailView.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
 import { FloatingTelegramSupport } from './components/FloatingTelegramSupport.tsx';
+import { WelcomePromoAds } from './components/WelcomePromoAds.tsx';
 import { Footer } from './components/Footer.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { HomeScreenInstallModal } from './components/HomeScreenInstallModal.tsx';
@@ -158,6 +159,7 @@ function StorefrontShell() {
       />
       <CartDrawer />
       <FloatingTelegramSupport />
+      <WelcomePromoAds />
       <OfflineIndicator />
       <HomeScreenInstallModal />
 
