@@ -1,10 +1,8 @@
-const FALLBACK_STORE_ORIGIN = 'https://shopnexa-robi-hub-product.onrender.com';
-
 export function getCanonicalStoreOrigin(): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
     return window.location.origin.replace(/\/+$/, '');
   }
-  return FALLBACK_STORE_ORIGIN;
+  return '';
 }
 
 export function getProductDirectPath(productId: number): string {

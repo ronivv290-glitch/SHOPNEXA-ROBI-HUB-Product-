@@ -396,6 +396,11 @@ const productReviewsCache = new Map<number, CachedResponsePayload>();
 let exchangeRatesCache: CachedResponsePayload | null = null;
 const sitemapCache = new Map<string, CachedResponsePayload>();
 const productSeoHtmlCache = new Map<string, CachedResponsePayload>();
+const indexHtmlByOriginCache = new Map<string, CachedResponsePayload>();
+const DEFAULT_DEPLOY_ORIGINS = [
+  'https://shopnexa-robi-hub-product.onrender.com',
+  'https://shopnexa-meridian-store.onrender.com',
+];
 
 function invalidateStoreCache(opts?: { productId?: number; clearSitemap?: boolean }): void {
   storeBootstrapCache = null;
@@ -5642,14 +5647,17 @@ function resolvePublicBaseUrl(req: express.Request): string {
   const envAppUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
   const rawProto = req.get('x-forwarded-proto') || req.protocol || 'https';
   const proto = rawProto.split(',')[0].trim() === 'http' ? 'http' : 'https';
-  const host = (req.get('x-forwarded-host') || req.get('host') || 'shopnexa-robi-hub-product.onrender.com').split(',')[0].trim();
-  if (host.includes('onrender.com')) {
+  const host = (req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
+  if (host && host.includes('onrender.com')) {
     return `https://${host}`;
   }
   if (envAppUrl) {
     return envAppUrl;
   }
-  return `${proto}://${host}`;
+  if (host) {
+    return `${proto}://${host}`;
+  }
+  return '';
 }
 
 function escapeXml(value: string): string {
@@ -5896,6 +5904,15 @@ async function startServer(): Promise<void> {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 
+    const rewriteHtmlOrigin = (html: string, baseUrl: string): string => {
+      if (!baseUrl) return html;
+      let out = html;
+      for (const origin of DEFAULT_DEPLOY_ORIGINS) {
+        out = out.replaceAll(origin, baseUrl);
+      }
+      return out;
+    };
+
     const cachedIndexPayload = cachedIndexHtml ? buildCachedPayload(cachedIndexHtml) : null;
 
     app.use(
@@ -5966,7 +5983,7 @@ async function startServer(): Promise<void> {
             const safeUrl = escapeHtmlAttr(productUrl);
             const safeImg = escapeHtmlAttr(imageUrl);
 
-            const html = cachedIndexHtml
+            const html = rewriteHtmlOrigin(cachedIndexHtml, baseUrl)
               .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${safeTitle}</title>`)
               .replace(
                 /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
@@ -6014,6 +6031,25 @@ async function startServer(): Promise<void> {
             req,
             res,
             cachedSeoPayload,
+            'text/html; charset=utf-8',
+            'public, max-age=15, stale-while-revalidate=60'
+          );
+          return;
+        }
+      }
+
+      if (cachedIndexHtml) {
+        const baseUrl = resolvePublicBaseUrl(req);
+        if (baseUrl) {
+          let originPayload = indexHtmlByOriginCache.get(baseUrl);
+          if (!originPayload) {
+            originPayload = buildCachedPayload(rewriteHtmlOrigin(cachedIndexHtml, baseUrl));
+            setBoundedCacheEntry(indexHtmlByOriginCache, baseUrl, originPayload, 20);
+          }
+          sendCachedPayload(
+            req,
+            res,
+            originPayload,
             'text/html; charset=utf-8',
             'public, max-age=15, stale-while-revalidate=60'
           );
