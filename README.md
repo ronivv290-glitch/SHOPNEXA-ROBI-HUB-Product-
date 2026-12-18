@@ -1,7 +1,7 @@
-# SHOPNEXA ROBI HUB – Project Continuity & Deployment Guide
+# SHOPNEXA MERIDIAN STORE – Project Continuity & Deployment Guide
 
 > **Live Domain:** `https://shopnexa-robi-hub.onrender.com/`  
-> **Primary Brand:** `SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING`
+> **Primary Brand:** `SHOPNEXA MERIDIAN STORE – THE FUTURE OF SHOPPING`
 
 ---
 
@@ -10,7 +10,7 @@
 If this codebase is opened in a new chat, imported from a ZIP package, or pushed to a new GitHub repository:
 
 1. **DO NOT REBUILD OR REPLACE THIS WEBSITE:**  
-   Always preserve and continue updating **this exact SHOPNEXA ROBI HUB** application (`src/`, `server/`, `server.ts`, `public/`, `index.html`). Never overwrite it with a generic starter template.
+   Always preserve and continue updating **this exact SHOPNEXA MERIDIAN STORE** application (`src/`, `server/`, `server.ts`, `public/`, `index.html`). Never overwrite it with a generic starter template.
 2. **NO DEMO / PRE-SEEDED PRODUCTS:**  
    `server/db.ts` intentionally keeps the product catalog empty (`0` pre-seeded demo products, `0` pre-seeded category images). Only products uploaded by the store owner in the Admin Dashboard must appear on the storefront.
 3. **PRESERVE GOOGLE SEARCH CONSOLE & SEO ASSETS:**  

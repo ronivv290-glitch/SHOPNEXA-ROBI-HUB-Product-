@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
-          short_name: 'SHOPNEXA HUB',
+          name: 'SHOPNEXA MERIDIAN STORE – THE FUTURE OF SHOPPING',
+          short_name: 'SHOPNEXA MERIDIAN',
           description: 'SHOP • DISCOVER • ENJOY — Direct luxury shopping & global marketplace.',
           theme_color: '#ffffff',
           background_color: '#ffffff',
@@ -29,14 +29,14 @@ export default defineConfig(() => {
             {
               name: 'Admin Dashboard',
               short_name: 'Admin',
-              description: 'Open SHOPNEXA ROBI HUB Admin Console',
+              description: 'Open SHOPNEXA MERIDIAN STORE Admin Console',
               url: '/?page=admin',
               icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
             },
             {
               name: 'Shop All Products',
               short_name: 'Shop',
-              description: 'Browse full SHOPNEXA ROBI HUB catalog',
+              description: 'Browse full SHOPNEXA MERIDIAN STORE catalog',
               url: '/?page=shop',
               icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
             },

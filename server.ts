@@ -168,7 +168,7 @@ const staticUploadOpts = {
   setHeaders: (res: express.Response, filePath: string) => {
     if (filePath.toLowerCase().endsWith('.apk')) {
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-      res.setHeader('Content-Disposition', 'attachment; filename="SHOPNEXA-ROBI-HUB.apk"');
+      res.setHeader('Content-Disposition', 'attachment; filename="SHOPNEXA-MERIDIAN-STORE.apk"');
     }
   },
 } as const;
@@ -193,7 +193,7 @@ app.get('/uploads/:filename', async (req, res, next) => {
     .set('Content-Type', isApk ? 'application/vnd.android.package-archive' : cloudFile.mimeType)
     .set('Cache-Control', 'public, max-age=2592000, immutable');
   if (isApk) {
-    res.set('Content-Disposition', 'attachment; filename="SHOPNEXA-ROBI-HUB.apk"');
+    res.set('Content-Disposition', 'attachment; filename="SHOPNEXA-MERIDIAN-STORE.apk"');
   }
   res.send(cloudFile.data);
 });
@@ -231,7 +231,7 @@ const apkUpload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
     filename: (_req, _file, cb) => {
-      cb(null, `shopnexa-robi-hub-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.apk`);
+      cb(null, `shopnexa-meridian-store-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.apk`);
     },
   }),
   limits: { fileSize: 80 * 1024 * 1024 },
@@ -960,7 +960,7 @@ app.post('/api/auth/register', authLimiter, (req, res) => {
   createNotification(
     userId,
     'registration',
-    'Welcome to SHOPNEXA ROBI HUB',
+    'Welcome to SHOPNEXA MERIDIAN STORE',
     `Your customer account (${email}) is active. Enjoy direct checkout and order tracking.`
   );
   void sendTelegramAlert('new_customer', `New Customer Registered: ${name} (${email})`);
@@ -989,7 +989,7 @@ app.post('/api/auth/login', authLimiter, (req, res) => {
     return;
   }
   if (user.status === 'suspended' || user.status === 'blocked') {
-    res.status(403).json({ error: 'This account is currently blocked/suspended. Contact SHOPNEXA ROBI HUB Support.' });
+    res.status(403).json({ error: 'This account is currently blocked/suspended. Contact SHOPNEXA MERIDIAN STORE Support.' });
     return;
   }
 
@@ -1051,7 +1051,7 @@ app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
     res.json({
       user: {
         id: 0,
-        name: 'SHOPNEXA ROBI HUB Administrator',
+        name: 'SHOPNEXA MERIDIAN STORE Administrator',
         email: req.auth!.email,
         phone: '',
         role: 'admin',
@@ -2665,7 +2665,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
           throw new Error(`Product #${reqItem.product_id} does not exist.`);
         }
         if (prod.product_type !== 'own') {
-          throw new Error(`${prod.name} is a trusted partner product and cannot be ordered via SHOPNEXA ROBI HUB checkout.`);
+          throw new Error(`${prod.name} is a trusted partner product and cannot be ordered via SHOPNEXA MERIDIAN STORE checkout.`);
         }
         if (prod.status === 'draft') {
           throw new Error(`${prod.name} is currently unavailable.`);
@@ -2864,7 +2864,7 @@ app.post('/api/orders', async (req: AuthenticatedRequest, res) => {
       db.prepare(
         `INSERT INTO payment_records (order_id, gateway, transaction_id, amount, currency, status, notes)
          VALUES (?, ?, ?, ?, 'USD', 'pending', ?)`
-      ).run(orderId, paymentMethod, transactionId, finalTotal, 'Order placed via SHOPNEXA ROBI HUB checkout');
+      ).run(orderId, paymentMethod, transactionId, finalTotal, 'Order placed via SHOPNEXA MERIDIAN STORE checkout');
 
       if (validUserId) {
         db.prepare(`DELETE FROM cart_items WHERE user_id = ?`).run(validUserId);
@@ -3094,7 +3094,7 @@ app.post('/api/newsletter', (req, res) => {
     return;
   }
   db.prepare(`INSERT OR IGNORE INTO newsletter_subscribers (email, language) VALUES (?, ?)`).run(email, language);
-  res.json({ message: 'Subscribed to SHOPNEXA ROBI HUB releases and private offers.' });
+  res.json({ message: 'Subscribed to SHOPNEXA MERIDIAN STORE releases and private offers.' });
 });
 
 app.post('/api/collection-requests', (req, res) => {
@@ -5154,7 +5154,7 @@ app.post('/api/admin/telegram/test', requireAdmin, async (_req, res) => {
     res.status(400).json({ error: 'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set in server environment Secrets.' });
     return;
   }
-  const sent = await sendTelegramAlert('support', 'Test notification from SHOPNEXA ROBI HUB Admin Dashboard.');
+  const sent = await sendTelegramAlert('support', 'Test notification from SHOPNEXA MERIDIAN STORE Admin Dashboard.');
   res.json({ sent });
 });
 
@@ -5632,7 +5632,7 @@ app.get(['/health', '/api/health'], (_req, res) => {
   const cloud = getCloudStatus();
   res.status(200).json({
     status: 'ok',
-    service: 'SHOPNEXA ROBI HUB',
+    service: 'SHOPNEXA MERIDIAN STORE',
     cloud_configured: cloud.configured,
     cloud_connected: cloud.connected,
   });
@@ -5737,7 +5737,7 @@ app.get(/^\/+sitemap\.xml$/i, (req, res) => {
         changefreq: 'daily',
         priority: '1.0',
         imageLoc: `${baseUrl}/pwa-512x512.png`,
-        imageTitle: 'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
+        imageTitle: 'SHOPNEXA MERIDIAN STORE – THE FUTURE OF SHOPPING',
       },
       {
         loc: `${baseUrl}/?page=shop`,
@@ -5937,11 +5937,11 @@ async function startServer(): Promise<void> {
           const prod = getProductById(pid);
           if (prod && prod.status !== 'draft') {
             const productUrl = `${baseUrl}/?product=${prod.id}`;
-            const titleText = `${prod.name} — SHOPNEXA ROBI HUB`;
+            const titleText = `${prod.name} — SHOPNEXA MERIDIAN STORE`;
             const descSource = (prod.short_description || prod.full_description || '').replace(/\s+/g, ' ').trim();
             const descText =
               descSource.slice(0, 180) ||
-              'Shop curated products and explore the full SHOPNEXA ROBI HUB collection.';
+              'Shop curated products and explore the full SHOPNEXA MERIDIAN STORE collection.';
 
             const firstImage = Array.isArray(prod.images)
               ? prod.images.find(
@@ -6037,7 +6037,7 @@ async function startServer(): Promise<void> {
   }
 
   const httpServer = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SHOPNEXA ROBI HUB server listening on port ${PORT}`);
+    console.log(`SHOPNEXA MERIDIAN STORE server listening on port ${PORT}`);
   });
   // Keep sockets open longer than upstream Cloud Run / reverse-proxy idle pools (prevents ECONNRESET drops)
   httpServer.keepAliveTimeout = 65_000;
