@@ -600,8 +600,8 @@ export function translateCourierName(name: string | undefined, lang: LanguageCod
 
 const KNOWN_SITE_DEFAULTS: Array<{ en: string; bn: string }> = [
   {
-    en: 'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
-    bn: 'SHOPNEXA ROBI HUB – কেনাকাটার ভবিষ্যৎ',
+    en: 'SHOPNEXA MERIDIAN STORE – THE FUTURE OF SHOPPING',
+    bn: 'SHOPNEXA MERIDIAN STORE – কেনাকাটার ভবিষ্যৎ',
   },
   {
     en: 'THE FUTURE OF SHOPPING 🛍️',
@@ -620,8 +620,8 @@ const KNOWN_SITE_DEFAULTS: Array<{ en: string; bn: string }> = [
     bn: 'সংগ্রহীত লাক্সারি, সরাসরি পণ্য এবং বিশ্বস্ত গ্লোবাল পার্টনার কালেকশন',
   },
   {
-    en: 'A global shopping destination uniting direct-from-vault SHOPNEXA ROBI HUB editions with verified international partner collections.',
-    bn: 'একটি বিশ্বব্যাপী শপিং গন্তব্য যেখানে SHOPNEXA ROBI HUB-এর নিজস্ব প্রিমিয়াম কালেকশন ও যাচাইকৃত আন্তর্জাতিক পার্টনার পণ্য একসাথে পাওয়া যায়।',
+    en: 'A global shopping destination uniting direct-from-vault SHOPNEXA MERIDIAN STORE editions with verified international partner collections.',
+    bn: 'একটি বিশ্বব্যাপী শপিং গন্তব্য যেখানে SHOPNEXA MERIDIAN STORE-এর নিজস্ব প্রিমিয়াম কালেকশন ও যাচাইকৃত আন্তর্জাতিক পার্টনার পণ্য একসাথে পাওয়া যায়।',
   },
   {
     en: 'Explore Collection',
@@ -632,8 +632,8 @@ const KNOWN_SITE_DEFAULTS: Array<{ en: string; bn: string }> = [
     bn: 'রংপুর, বাংলাদেশ · বিশ্বব্যাপী ডেলিভারি',
   },
   {
-    en: 'Shop direct luxury goods and verified international trusted partner discoveries on SHOPNEXA ROBI HUB.',
-    bn: 'SHOPNEXA ROBI HUB-এ সরাসরি প্রিমিয়াম পণ্য এবং যাচাইকৃত আন্তর্জাতিক বিশ্বস্ত পার্টনার পণ্য কিনুন।',
+    en: 'Shop direct luxury goods and verified international trusted partner discoveries on SHOPNEXA MERIDIAN STORE.',
+    bn: 'SHOPNEXA MERIDIAN STORE-এ সরাসরি প্রিমিয়াম পণ্য এবং যাচাইকৃত আন্তর্জাতিক বিশ্বস্ত পার্টনার পণ্য কিনুন।',
   },
   {
     en: 'Message @ShoponexaMarketplaceSuport on Telegram with your Order ID or product question for priority assistance.',
@@ -644,36 +644,36 @@ const KNOWN_SITE_DEFAULTS: Array<{ en: string; bn: string }> = [
     bn: 'অর্ডার আইডি বা পণ্য বিষয়ক যেকোনো প্রশ্নে দ্রুত সহায়তার জন্য টেলিগ্রামে @ShoponexaMarketplaceSuport-এ মেসেজ করুন।',
   },
   {
-    en: 'SHOPNEXA ROBI HUB bridges curated direct-selling craftsmanship with global marketplace discovery. Direct items ship from verified inventory with localized checkout, while trusted partner items connect you directly to official merchant checkout.',
-    bn: 'SHOPNEXA ROBI HUB সরাসরি বিক্রয়ের মানসম্মত পণ্য এবং গ্লোবাল মার্কেটপ্লেসের বিশ্বস্ত পণ্যকে একত্রে যুক্ত করেছে। নিজস্ব পণ্য স্থানীয় চেকআউট ও দ্রুত ডেলিভারিতে পাঠানো হয়, আর পার্টনার পণ্য সরাসরি অফিসিয়াল মার্চেন্ট চেকআউটে নিয়ে যায়।',
+    en: 'SHOPNEXA MERIDIAN STORE bridges curated direct-selling craftsmanship with global marketplace discovery. Direct items ship from verified inventory with localized checkout, while trusted partner items connect you directly to official merchant checkout.',
+    bn: 'SHOPNEXA MERIDIAN STORE সরাসরি বিক্রয়ের মানসম্মত পণ্য এবং গ্লোবাল মার্কেটপ্লেসের বিশ্বস্ত পণ্যকে একত্রে যুক্ত করেছে। নিজস্ব পণ্য স্থানীয় চেকআউট ও দ্রুত ডেলিভারিতে পাঠানো হয়, আর পার্টনার পণ্য সরাসরি অফিসিয়াল মার্চেন্ট চেকআউটে নিয়ে যায়।',
   },
   {
     en: 'Orders inside Dhaka arrive within 24–48 hours; nationwide Bangladesh deliveries arrive in 2–5 business days. International express delivery spans 5–12 business days depending on destination.',
     bn: 'ঢাকার ভেতরে ২৪–৪৮ ঘণ্টার মধ্যে এবং সারা বাংলাদেশে ২–৫ কর্মদিবসে ডেলিভারি পৌঁছে যায়। আন্তর্জাতিক এক্সপ্রেস ডেলিভারি গন্তব্যভেদে ৫–১২ কর্মদিবস সময় নেয়।',
   },
   {
-    en: 'Unused direct SHOPNEXA ROBI HUB items in original packaging are eligible for return or exchange within 7 days of delivery.',
-    bn: 'SHOPNEXA ROBI HUB-এর সরাসরি কেনা অব্যবহৃত পণ্য মূল প্যাকেজিংসহ ডেলিভারির ৭ দিনের মধ্যে রিটার্ন বা এক্সচেঞ্জের যোগ্য।',
+    en: 'Unused direct SHOPNEXA MERIDIAN STORE items in original packaging are eligible for return or exchange within 7 days of delivery.',
+    bn: 'SHOPNEXA MERIDIAN STORE-এর সরাসরি কেনা অব্যবহৃত পণ্য মূল প্যাকেজিংসহ ডেলিভারির ৭ দিনের মধ্যে রিটার্ন বা এক্সচেঞ্জের যোগ্য।',
   },
   {
     en: 'Verified refunds for bKash, Nagad, and card orders are processed back to the original payment method within 3–7 business days after inspection.',
     bn: 'বিকাশ, নগদ ও কার্ড পেমেন্টের যাচাইকৃত রিফান্ড পণ্য পরিদর্শনের পর ৩–৭ কর্মদিবসের মধ্যে মূল পেমেন্ট মাধ্যমে ফেরত পাঠানো হয়।',
   },
   {
-    en: 'Customer addresses, contact numbers, and order records are encrypted in transit and never sold to third parties. Payment PINs and OTPs are never collected by SHOPNEXA ROBI HUB.',
-    bn: 'ক্রেতার ঠিকানা, মোবাইল নম্বর ও অর্ডারের তথ্য এনক্রিপ্টেড থাকে এবং কখনোই তৃতীয় পক্ষের কাছে বিক্রি করা হয় না। SHOPNEXA ROBI HUB কখনোই পেমেন্ট পিন বা ওটিপি সংগ্রহ করে না।',
+    en: 'Customer addresses, contact numbers, and order records are encrypted in transit and never sold to third parties. Payment PINs and OTPs are never collected by SHOPNEXA MERIDIAN STORE.',
+    bn: 'ক্রেতার ঠিকানা, মোবাইল নম্বর ও অর্ডারের তথ্য এনক্রিপ্টেড থাকে এবং কখনোই তৃতীয় পক্ষের কাছে বিক্রি করা হয় না। SHOPNEXA MERIDIAN STORE কখনোই পেমেন্ট পিন বা ওটিপি সংগ্রহ করে না।',
   },
   {
-    en: 'Direct SHOPNEXA ROBI HUB purchases are fulfilled under SHOPNEXA ROBI HUB warranty. Partner items redirect to official merchant checkout and are governed by verified partner terms and buyer protection.',
-    bn: 'SHOPNEXA ROBI HUB-এর সরাসরি পণ্য SHOPNEXA ROBI HUB ওয়ারেন্টির আওতায় ডেলিভারি হয়। পার্টনার পণ্যগুলো অফিসিয়াল মার্চেন্ট চেকআউটে পাঠায় এবং তাদের নিজস্ব নীতিমালা ও ক্রেতা সুরক্ষা দ্বারা পরিচালিত হয়।',
+    en: 'Direct SHOPNEXA MERIDIAN STORE purchases are fulfilled under SHOPNEXA MERIDIAN STORE warranty. Partner items redirect to official merchant checkout and are governed by verified partner terms and buyer protection.',
+    bn: 'SHOPNEXA MERIDIAN STORE-এর সরাসরি পণ্য SHOPNEXA MERIDIAN STORE ওয়ারেন্টির আওতায় ডেলিভারি হয়। পার্টনার পণ্যগুলো অফিসিয়াল মার্চেন্ট চেকআউটে পাঠায় এবং তাদের নিজস্ব নীতিমালা ও ক্রেতা সুরক্ষা দ্বারা পরিচালিত হয়।',
   },
   {
-    en: 'Partner Checkout Notice: Items marked Trusted Partner redirect via verified partner links. SHOPNEXA ROBI HUB may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
-    bn: 'পার্টনার চেকআউট বিজ্ঞপ্তি: বিশ্বস্ত পার্টনার চিহ্নিত পণ্যগুলো যাচাইকৃত পার্টনার লিংকে নিয়ে যায়। আপনার অতিরিক্ত কোনো খরচ ছাড়াই SHOPNEXA ROBI HUB কমিশন পেতে পারে, এবং পেমেন্ট, ডেলিভারি ও ক্রেতা সুরক্ষা অফিসিয়াল পার্টনার মার্চেন্ট পরিচালনা করে।',
+    en: 'Partner Checkout Notice: Items marked Trusted Partner redirect via verified partner links. SHOPNEXA MERIDIAN STORE may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
+    bn: 'পার্টনার চেকআউট বিজ্ঞপ্তি: বিশ্বস্ত পার্টনার চিহ্নিত পণ্যগুলো যাচাইকৃত পার্টনার লিংকে নিয়ে যায়। আপনার অতিরিক্ত কোনো খরচ ছাড়াই SHOPNEXA MERIDIAN STORE কমিশন পেতে পারে, এবং পেমেন্ট, ডেলিভারি ও ক্রেতা সুরক্ষা অফিসিয়াল পার্টনার মার্চেন্ট পরিচালনা করে।',
   },
   {
-    en: 'Partner Checkout Notice: Items marked Affiliate Partner redirect via verified partner links. SHOPNEXA ROBI HUB may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
-    bn: 'পার্টনার চেকআউট বিজ্ঞপ্তি: বিশ্বস্ত পার্টনার চিহ্নিত পণ্যগুলো যাচাইকৃত পার্টনার লিংকে নিয়ে যায়। আপনার অতিরিক্ত কোনো খরচ ছাড়াই SHOPNEXA ROBI HUB কমিশন পেতে পারে, এবং পেমেন্ট, ডেলিভারি ও ক্রেতা সুরক্ষা অফিসিয়াল পার্টনার মার্চেন্ট পরিচালনা করে।',
+    en: 'Partner Checkout Notice: Items marked Affiliate Partner redirect via verified partner links. SHOPNEXA MERIDIAN STORE may earn a commission at no additional cost to you, while the official partner merchant handles payment, fulfillment, and buyer protection.',
+    bn: 'পার্টনার চেকআউট বিজ্ঞপ্তি: বিশ্বস্ত পার্টনার চিহ্নিত পণ্যগুলো যাচাইকৃত পার্টনার লিংকে নিয়ে যায়। আপনার অতিরিক্ত কোনো খরচ ছাড়াই SHOPNEXA MERIDIAN STORE কমিশন পেতে পারে, এবং পেমেন্ট, ডেলিভারি ও ক্রেতা সুরক্ষা অফিসিয়াল পার্টনার মার্চেন্ট পরিচালনা করে।',
   },
 ];
 
@@ -683,7 +683,7 @@ export function translateSiteDefault(
   bnDefault: string,
   lang: LanguageCode
 ): string {
-  const clean = (value || '').trim();
+  const clean = (value || '').trim().replace(/SHOPNEXA\s+ROBI\s+HUB/gi, 'SHOPNEXA MERIDIAN STORE');
   if (lang === 'bn') {
     if (!clean) return bnDefault;
     if (clean === enDefault.trim()) return bnDefault;
@@ -748,7 +748,7 @@ export function translateProductVerifyDetail(key: string, detail: string, lang: 
       .replace(/\bSGD\b/g, 'সিঙ্গাপুর ডলার')
       .replace(/\bCAD\b/g, 'কানাডিয়ান ডলার')
       .replace(/\bAUD\b/g, 'অস্ট্রেলিয়ান ডলার')
-      .replace(/\bSHOPNEXA নিজস্ব পণ্য/g, 'SHOPNEXA ROBI HUB নিজস্ব পণ্য');
+      .replace(/\bSHOPNEXA নিজস্ব পণ্য/g, 'SHOPNEXA MERIDIAN STORE নিজস্ব পণ্য');
   }
   switch (key) {
     case 'db_record':
@@ -799,8 +799,8 @@ export function translateProductVerifyDetail(key: string, detail: string, lang: 
         .replace('অ্যাফিলিয়েট লিংক অনুপস্থিত বা অকার্যকর!', 'Trusted Partner link missing or invalid!')
         .replace('বিশ্বস্ত পার্টনার লিংক অনুপস্থিত বা অকার্যকর!', 'Trusted Partner link missing or invalid!')
         .replace(
-          /SHOPNEXA(?: ROBI HUB)? নিজস্ব পণ্য হিসেবে মূল পেজে প্রকাশিত \(সরাসরি চেকআউট সক্রিয়\)/,
-          'Published as SHOPNEXA ROBI HUB direct product (direct checkout active)'
+          /(?:SHOPNEXA(?: ROBI HUB)?|SHOPNEXA MERIDIAN STORE) নিজস্ব পণ্য হিসেবে মূল পেজে প্রকাশিত \(সরাসরি চেকআউট সক্রিয়\)/i,
+          'Published as SHOPNEXA MERIDIAN STORE direct product (direct checkout active)'
         )
         .replace('মূল ওয়েবসাইটের তালিকায় পাওয়া যায়নি', 'Not visible on public storefront');
     default:
@@ -849,7 +849,7 @@ const EXACT_API_EN_TO_BN: Record<string, string> = {
   'Coupon usage limit reached.': 'এই কুপন ব্যবহারের সীমা শেষ হয়ে গেছে।',
   'Coupon code is required.': 'কুপন কোড দেওয়া আবশ্যক।',
   'Please enter a valid email address.': 'দয়া করে একটি সঠিক ইমেইল ঠিকানা লিখুন।',
-  'Subscribed to SHOPNEXA ROBI HUB releases and private offers.': 'SHOPNEXA ROBI HUB-এর নতুন সংগ্রহ ও বিশেষ অফার আপডেটে যুক্ত হয়েছেন।',
+  'Subscribed to SHOPNEXA MERIDIAN STORE releases and private offers.': 'SHOPNEXA MERIDIAN STORE-এর নতুন সংগ্রহ ও বিশেষ অফার আপডেটে যুক্ত হয়েছেন।',
   'Category name is required.': 'ক্যাটাগরির নাম দেওয়া আবশ্যক।',
   'Cannot delete a category that currently holds products.': 'যে ক্যাটাগরিতে পণ্য রয়েছে সেটি মুছে ফেলা যাবে না।',
   'Valid product IDs and status are required.': 'সঠিক পণ্য তালিকা ও অবস্থা নির্বাচন করা আবশ্যক।',
@@ -878,7 +878,7 @@ const EXACT_API_EN_TO_BN: Record<string, string> = {
   'Verification code expired. Please sign in again.': 'যাচাইকরণ কোডের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার সাইন ইন করুন।',
   'Invalid or expired code': 'কোডটি ভুল অথবা মেয়াদ শেষ হয়ে গেছে।',
   'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set in server environment Secrets.': 'টেলিগ্রাম সতর্কতা চালু করতে সার্ভারে টেলিগ্রাম বট টোকেন ও চ্যাট আইডি যুক্ত করতে হবে।',
-  'Gateway reference verified via SHOPNEXA ROBI HUB sandbox rules.': 'পেমেন্ট রেফারেন্স যাচাইকৃত হয়েছে।',
+  'Gateway reference verified via SHOPNEXA MERIDIAN STORE sandbox rules.': 'পেমেন্ট রেফারেন্স যাচাইকৃত হয়েছে।',
   'Cash on Delivery scheduled. Pay upon arrival.': 'ক্যাশ অন ডেলিভারি নির্ধারিত হয়েছে। পণ্য হাতে পেয়ে পরিশোধ করুন।',
   'Order recorded with pending manual verification.': 'অর্ডারটি সংরক্ষিত হয়েছে এবং পেমেন্ট যাচাইয়ের অপেক্ষায় আছে।',
   'Product, author name, and review comment or question are required.': 'পণ্য, আপনার নাম এবং রিভিউ বা প্রশ্ন লেখা আবশ্যক।',
@@ -981,7 +981,7 @@ export function translateApiMessage(raw: string | undefined | null, lang: Langua
     }
     const affiliateCheckoutMatch = clean.match(/^(.+) is (?:an affiliate|a trusted) partner product/);
     if (affiliateCheckoutMatch) {
-      return `${affiliateCheckoutMatch[1]} একটি বিশ্বস্ত পার্টনার পণ্য; এটি SHOPNEXA ROBI HUB সরাসরি চেকআউটে অর্ডার করা যাবে না।`;
+      return `${affiliateCheckoutMatch[1]} একটি বিশ্বস্ত পার্টনার পণ্য; এটি SHOPNEXA MERIDIAN STORE সরাসরি চেকআউটে অর্ডার করা যাবে না।`;
     }
     const invalidUrlMatch = clean.match(/^Invalid URL provided for (.+)$/);
     if (invalidUrlMatch) {
@@ -995,9 +995,9 @@ export function translateApiMessage(raw: string | undefined | null, lang: Langua
     if (orderUpdatedMatch) {
       return `অর্ডার ${orderUpdatedMatch[1]} আপডেট হয়েছে`;
     }
-    const welcomeMatch = clean.match(/^Welcome to SHOPNEXA ROBI HUB$/i);
+    const welcomeMatch = clean.match(/^Welcome to SHOPNEXA MERIDIAN STORE$/i);
     if (welcomeMatch) {
-      return 'SHOPNEXA ROBI HUB-এ স্বাগতম';
+      return 'SHOPNEXA MERIDIAN STORE-এ স্বাগতম';
     }
     const statusChangedMatch = clean.match(/^Status changed to ([^·]+)(?:\s*·\s*Tracking:\s*(.+))?\.$/);
     if (statusChangedMatch) {
@@ -1078,7 +1078,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     addToCart: 'Add to Cart',
     buyNowDirect: 'Buy Now — Direct Checkout',
     buyOnAliExpress: 'BUY NOW',
-    ownProductLabel: 'SHOPNEXA ROBI HUB Direct',
+    ownProductLabel: 'SHOPNEXA MERIDIAN STORE Direct',
     affiliateProductLabel: 'Trusted Partner',
     featuredProducts: 'Featured Products',
     newArrivals: 'New Arrivals',
@@ -1094,8 +1094,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     featuredCollections: 'Featured Collections',
     recommendedProducts: 'Recommended For You',
     customerReviews: 'Verified Customer Reviews',
-    shoppingBenefits: 'Why Shop With SHOPNEXA ROBI HUB',
-    newsletterTitle: 'Join the SHOPNEXA ROBI HUB Private List',
+    shoppingBenefits: 'Why Shop With SHOPNEXA MERIDIAN STORE',
+    newsletterTitle: 'Join the SHOPNEXA MERIDIAN STORE Private List',
     newsletterSubtitle: 'Receive curated collection launches, direct vault releases, and seasonal offers.',
     subscribe: 'Subscribe',
     telegramSupport: 'Telegram Support',
@@ -1116,7 +1116,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     addToCart: 'কার্টে যোগ করুন',
     buyNowDirect: 'এখনই কিনুন — সরাসরি চেকআউট',
     buyOnAliExpress: 'এখনই কিনুন',
-    ownProductLabel: 'SHOPNEXA ROBI HUB সরাসরি পণ্য',
+    ownProductLabel: 'SHOPNEXA MERIDIAN STORE সরাসরি পণ্য',
     affiliateProductLabel: 'বিশ্বস্ত পার্টনার',
     featuredProducts: 'ফিচার্ড পণ্য',
     newArrivals: 'নতুন আগমন',
@@ -1132,8 +1132,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     featuredCollections: 'বিশেষ সংগ্রহ',
     recommendedProducts: 'আপনার জন্য প্রস্তাবিত',
     customerReviews: 'ক্রেতাদের যাচাইকৃত রিভিউ',
-    shoppingBenefits: 'কেন SHOPNEXA ROBI HUB থেকে কিনবেন',
-    newsletterTitle: 'SHOPNEXA ROBI HUB নিউজলেটারে যুক্ত হন',
+    shoppingBenefits: 'কেন SHOPNEXA MERIDIAN STORE থেকে কিনবেন',
+    newsletterTitle: 'SHOPNEXA MERIDIAN STORE নিউজলেটারে যুক্ত হন',
     newsletterSubtitle: 'নতুন কালেকশন, সরাসরি রিলিজ এবং মৌসুমি অফার সবার আগে জানতে ইমেইল যুক্ত করুন।',
     subscribe: 'সাবস্ক্রাইব',
     telegramSupport: 'টেলিগ্রাম সাপোর্ট',
@@ -1154,7 +1154,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     addToCart: 'أضف إلى السلة',
     buyNowDirect: 'اشترِ الآن — الدفع المباشر',
     buyOnAliExpress: 'اشترِ الآن',
-    ownProductLabel: 'SHOPNEXA ROBI HUB مباشر',
+    ownProductLabel: 'SHOPNEXA MERIDIAN STORE مباشر',
     affiliateProductLabel: 'شريك موثوق',
     featuredProducts: 'منتجات مميزة',
     newArrivals: 'وصل حديثاً',
@@ -1170,8 +1170,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     featuredCollections: 'تشكيلات مختارة',
     recommendedProducts: 'مقترحة لك',
     customerReviews: 'تقييمات العملاء',
-    shoppingBenefits: 'مزايا التسوق في SHOPNEXA ROBI HUB',
-    newsletterTitle: 'انضم إلى قائمة SHOPNEXA ROBI HUB',
+    shoppingBenefits: 'مزايا التسوق في SHOPNEXA MERIDIAN STORE',
+    newsletterTitle: 'انضم إلى قائمة SHOPNEXA MERIDIAN STORE',
     newsletterSubtitle: 'احصل على أحدث الإصدارات والعروض الحصرية.',
     subscribe: 'اشتراك',
     telegramSupport: 'دعم تيليجرام',
@@ -1192,7 +1192,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     addToCart: 'Añadir al Carrito',
     buyNowDirect: 'Comprar Ahora — Pago Directo',
     buyOnAliExpress: 'COMPRAR AHORA',
-    ownProductLabel: 'SHOPNEXA ROBI HUB Directo',
+    ownProductLabel: 'SHOPNEXA MERIDIAN STORE Directo',
     affiliateProductLabel: 'Socio de Confianza',
     featuredProducts: 'Productos Destacados',
     newArrivals: 'Novedades',
@@ -1208,8 +1208,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     featuredCollections: 'Colecciones Destacadas',
     recommendedProducts: 'Recomendado para Ti',
     customerReviews: 'Reseñas de Clientes',
-    shoppingBenefits: 'Por Qué Comprar en SHOPNEXA ROBI HUB',
-    newsletterTitle: 'Únete a SHOPNEXA ROBI HUB',
+    shoppingBenefits: 'Por Qué Comprar en SHOPNEXA MERIDIAN STORE',
+    newsletterTitle: 'Únete a SHOPNEXA MERIDIAN STORE',
     newsletterSubtitle: 'Recibe lanzamientos exclusivos y ofertas de temporada.',
     subscribe: 'Suscribirse',
     telegramSupport: 'Soporte Telegram',

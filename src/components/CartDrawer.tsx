@@ -93,8 +93,8 @@ export function CartDrawer() {
                 <BrandWordmark
                   text={tr(
                     language,
-                    'Your SHOPNEXA ROBI HUB bag is currently empty.',
-                    'আপনার SHOPNEXA ROBI HUB শপিং ব্যাগটি বর্তমানে খালি।'
+                    'Your SHOPNEXA MERIDIAN STORE bag is currently empty.',
+                    'আপনার SHOPNEXA MERIDIAN STORE শপিং ব্যাগটি বর্তমানে খালি।'
                   )}
                 />
               </p>

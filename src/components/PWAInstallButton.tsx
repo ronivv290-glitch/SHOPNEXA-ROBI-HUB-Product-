@@ -118,14 +118,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
                 <img
-                  src="/pwa-192x192.png"
-                  alt={tr(language, 'SHOPNEXA ROBI HUB App Icon', 'SHOPNEXA ROBI HUB অ্যাপ আইকন')}
+                  src="/shopnexa-bag-icon.png"
+                  alt={tr(language, 'SHOPNEXA MERIDIAN STORE App Icon', 'SHOPNEXA MERIDIAN STORE অ্যাপ আইকন')}
                   referrerPolicy="no-referrer"
-                  className="w-14 h-14 rounded-2xl border border-[#11245C]/30 shadow-lg shrink-0 object-cover"
+                  className="w-14 h-14 rounded-2xl bg-white border border-[#11245C]/30 shadow-lg shrink-0 object-contain"
                 />
                 <div>
                   <p className="text-[11px] font-semibold tracking-[0.18em] text-[#11245C]">
-                    <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB APP', 'SHOPNEXA ROBI HUB অ্যাপ')} />
+                    <BrandWordmark text={tr(language, 'SHOPNEXA MERIDIAN STORE APP', 'SHOPNEXA MERIDIAN STORE অ্যাপ')} />
                   </p>
                   <h3 id="pwa-install-title" className="font-display text-2xl font-bold text-zinc-900 leading-tight">
                     {tr(language, 'Install Full Mobile & Desktop App', 'ফোনের স্ক্রিনে পরিপূর্ণ অ্যাপ যুক্ত করুন')}
@@ -155,7 +155,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-700 flex items-center gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                 <span>
-                  <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB is already installed on this device with full Admin & Store access.', 'SHOPNEXA ROBI HUB ইতিমধ্যেই এই ডিভাইসে স্টোর ও অ্যাডমিন অপশনসহ ইনস্টল করা আছে।')} />
+                  <BrandWordmark text={tr(language, 'SHOPNEXA MERIDIAN STORE is already installed on this device with full Admin & Store access.', 'SHOPNEXA MERIDIAN STORE ইতিমধ্যেই এই ডিভাইসে স্টোর ও অ্যাডমিন অপশনসহ ইনস্টল করা আছে।')} />
                 </span>
               </div>
             )}
@@ -248,7 +248,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     </div>
                     <a
                       href={apkUrl}
-                      download="SHOPNEXA-ROBI-HUB.apk"
+                      download="SHOPNEXA-MERIDIAN-STORE.apk"
                       className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold transition-colors whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -274,8 +274,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     <BrandWordmark
                       text={tr(
                         language,
-                        'Chrome packages SHOPNEXA ROBI HUB as a full WebAPK on your Android app drawer & home screen — with Admin Dashboard included in the menu and icon shortcuts.',
-                        'ক্রোম আপনার ফোনের অ্যাপ তালিকা ও হোম স্ক্রিনে SHOPNEXA ROBI HUB-কে পরিপূর্ণ অ্যাপ (WebAPK) হিসেবে সেভ করে — যার মেনু এবং শর্টকাটে অ্যাডমিন অপশনও থাকবে।'
+                        'Chrome packages SHOPNEXA MERIDIAN STORE as a full WebAPK on your Android app drawer & home screen — with Admin Dashboard included in the menu and icon shortcuts.',
+                        'ক্রোম আপনার ফোনের অ্যাপ তালিকা ও হোম স্ক্রিনে SHOPNEXA MERIDIAN STORE-কে পরিপূর্ণ অ্যাপ (WebAPK) হিসেবে সেভ করে — যার মেনু এবং শর্টকাটে অ্যাডমিন অপশনও থাকবে।'
                       )}
                     />
                   </p>
@@ -286,7 +286,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             {activeTab === 'ios' && (
               <ol className="space-y-2.5 text-xs text-zinc-600 leading-relaxed list-decimal pl-4">
                 <li>
-                  <BrandWordmark text={tr(language, 'Open SHOPNEXA ROBI HUB in Safari on your iPhone or iPad.', 'আইফোন বা আইপ্যাডের সাফারি ব্রাউজারে SHOPNEXA ROBI HUB খুলুন।')} />
+                  <BrandWordmark text={tr(language, 'Open SHOPNEXA MERIDIAN STORE in Safari on your iPhone or iPad.', 'আইফোন বা আইপ্যাডের সাফারি ব্রাউজারে SHOPNEXA MERIDIAN STORE খুলুন।')} />
                 </li>
                 <li>
                   {tr(language, 'Tap the Share button on the Safari toolbar:', 'সাফারি টুলবারের শেয়ার বাটনে ট্যাপ করুন:')}{' '}
@@ -308,7 +308,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   {tr(language, 'Look for the Install icon on the right side of your Chrome or Edge address bar.', 'ক্রোম বা এজ অ্যাড্রেস বারের ডান পাশে ইনস্টল আইকন দেখুন।')}
                 </li>
                 <li>
-                  <BrandWordmark text={tr(language, 'Or open the browser menu → Cast, save, and share → Install SHOPNEXA ROBI HUB.', 'অথবা ব্রাউজার মেনু → ইনস্টল SHOPNEXA ROBI HUB-এ ক্লিক করুন।')} />
+                  <BrandWordmark text={tr(language, 'Or open the browser menu → Cast, save, and share → Install SHOPNEXA MERIDIAN STORE.', 'অথবা ব্রাউজার মেনু → ইনস্টল SHOPNEXA MERIDIAN STORE-এ ক্লিক করুন।')} />
                 </li>
                 <li>
                   {tr(language, 'The app launches in its own dedicated window with quick desktop shortcut access and Admin Console.', 'অ্যাপটি আলাদা ডেস্কটপ উইন্ডোতে ওপেন হবে এবং অ্যাডমিন অপশনও থাকবে।')}

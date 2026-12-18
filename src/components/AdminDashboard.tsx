@@ -1015,7 +1015,7 @@ export function AdminDashboard() {
               )}
               <div>
                 <p className="text-[11px] font-semibold tracking-[0.2em] text-[#11245C]">
-                  <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB CONSOLE', 'SHOPNEXA ROBI HUB অ্যাডমিন প্যানেল')} />
+                  <BrandWordmark text={tr(language, 'SHOPNEXA MERIDIAN STORE CONSOLE', 'SHOPNEXA MERIDIAN STORE অ্যাডমিন প্যানেল')} />
                 </p>
                 <h1 className="font-display text-2xl sm:text-3xl font-semibold text-zinc-900">
                   {authStatus?.needsInitialSetup
@@ -1832,7 +1832,7 @@ export function AdminDashboard() {
       <div className="bg-white text-zinc-900 border-b border-zinc-200 px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold tracking-[0.2em] text-[#11245C]">
-            <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB CONTROL CENTER', 'SHOPNEXA ROBI HUB কন্ট্রোল সেন্টার')} />
+            <BrandWordmark text={tr(language, 'SHOPNEXA MERIDIAN STORE CONTROL CENTER', 'SHOPNEXA MERIDIAN STORE কন্ট্রোল সেন্টার')} />
           </p>
           <h1 className="font-display text-2xl font-semibold text-zinc-900">
             {tr(language, 'Administrator Dashboard', 'অ্যাডমিনিস্ট্রেটর ড্যাশবোর্ড')}
@@ -2640,7 +2640,7 @@ export function AdminDashboard() {
                             <td className="px-3 py-2.5">
                               <div className="font-semibold text-zinc-900">{getLocalizedProductContent(p, language).name}</div>
                               <div className="text-[10px] text-zinc-500">
-                                <BrandWordmark text={p.brand || 'SHOPNEXA ROBI HUB'} /> · {translateCategory(p.category_name, language)}
+                                <BrandWordmark text={p.brand || 'SHOPNEXA MERIDIAN STORE'} /> · {translateCategory(p.category_name, language)}
                               </div>
                               <div className="mt-1 flex items-center gap-1.5 text-[10px] font-mono text-[#11245C]">
                                 <Link2 className="w-3 h-3 shrink-0" />
@@ -2705,7 +2705,7 @@ export function AdminDashboard() {
                                   ) : p.product_type === 'affiliate' ? (
                                     tr(language, 'Live · Buy Now -> AliExpress ✓', 'লাইভ · এখনই কিনুন -> আলিএক্সপ্রেস ✓')
                                   ) : (
-                                    <BrandWordmark text={tr(language, 'Live · SHOPNEXA ROBI HUB Checkout ✓', 'লাইভ · নিজস্ব চেকআউট ✓')} />
+                                    <BrandWordmark text={tr(language, 'Live · SHOPNEXA MERIDIAN STORE Checkout ✓', 'লাইভ · নিজস্ব চেকআউট ✓')} />
                                   )
                                 ) : (
                                   tr(language, 'Draft (Hidden from Main Page)', 'খসড়া — মেইন পেজে নেই')
@@ -3033,7 +3033,7 @@ export function AdminDashboard() {
                     <BrandWordmark
                       text={tr(
                         language,
-                        'Active Trusted Partner products appear live on SHOPNEXA ROBI HUB. Clicking Buy Now redirects shoppers directly to your partner link.',
+                        'Active Trusted Partner products appear live on SHOPNEXA MERIDIAN STORE. Clicking Buy Now redirects shoppers directly to your partner link.',
                         'সক্রিয় বিশ্বস্ত পার্টনার পণ্যগুলো ওয়েবসাইটে লাইভ প্রদর্শিত হয় এবং ক্রেতা এখনই কিনুন চাপলে সরাসরি আপনার পার্টনার লিংকে চলে যায়।'
                       )}
                     />
@@ -4134,8 +4134,8 @@ export function AdminDashboard() {
                     <BrandWordmark
                       text={tr(
                         language,
-                        'Update all five official SHOPNEXA ROBI HUB social and customer support URLs shown in the website footer, homepage, and floating support widget.',
-                        'ওয়েবসাইটের ফুটার, হোমপেজ ও ফ্লোটিং সাপোর্ট বাটনে প্রদর্শিত SHOPNEXA ROBI HUB-এর ৫টি অফিশিয়াল সোশ্যাল ও টেলিগ্রাম লিংক এখান থেকে আপডেট করুন।'
+                        'Update all five official SHOPNEXA MERIDIAN STORE social and customer support URLs shown in the website footer, homepage, and floating support widget.',
+                        'ওয়েবসাইটের ফুটার, হোমপেজ ও ফ্লোটিং সাপোর্ট বাটনে প্রদর্শিত SHOPNEXA MERIDIAN STORE-এর ৫টি অফিশিয়াল সোশ্যাল ও টেলিগ্রাম লিংক এখান থেকে আপডেট করুন।'
                       )}
                     />
                   </p>
@@ -4886,23 +4886,23 @@ export function AdminDashboard() {
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
                     <img
-                      src="/pwa-192x192.png"
-                      alt="SHOPNEXA ROBI HUB App Icon"
-                      className="w-14 h-14 rounded-2xl border border-[#11245C]/30 shadow-lg shrink-0 object-cover"
+                      src="/shopnexa-bag-icon.png"
+                      alt="SHOPNEXA MERIDIAN STORE App Icon"
+                      className="w-14 h-14 rounded-2xl bg-white border border-[#11245C]/30 shadow-lg shrink-0 object-contain"
                     />
                     <div>
                       <p className="text-[11px] font-semibold tracking-[0.2em] text-[#11245C]">
                         {tr(language, 'COMPLETE MOBILE & DESKTOP APP (WITH ADMIN)', 'পরিপূর্ণ মোবাইল ও ডেস্কটপ অ্যাপ (অ্যাডমিনসহ)')}
                       </p>
                       <h3 className="font-display text-xl font-semibold text-zinc-900 mt-0.5">
-                        <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB Full App', 'SHOPNEXA ROBI HUB পরিপূর্ণ অ্যাপ')} />
+                        <BrandWordmark text={tr(language, 'SHOPNEXA MERIDIAN STORE Full App', 'SHOPNEXA MERIDIAN STORE পরিপূর্ণ অ্যাপ')} />
                       </h3>
                       <p className="text-zinc-700 mt-0.5 leading-relaxed">
                         <BrandWordmark
                           text={tr(
                             language,
-                            'Install SHOPNEXA ROBI HUB as a standalone full-screen app on Android, iPhone, or Desktop. Includes full Storefront + Admin Dashboard menu & app-icon Admin shortcut.',
-                            'কাস্টম সোনালি অ্যাপ আইকনসহ SHOPNEXA ROBI HUB সরাসরি আপনার ফোন বা কম্পিউটারে পরিপূর্ণ অ্যাপ হিসেবে ইনস্টল করুন — এতে স্টোরফ্রন্টের পাশাপাশি অ্যাডমিন ড্যাশবোর্ড অপশনটিও সক্রিয় থাকবে।'
+                            'Install SHOPNEXA MERIDIAN STORE as a standalone full-screen app on Android, iPhone, or Desktop. Includes full Storefront + Admin Dashboard menu & app-icon Admin shortcut.',
+                            'কাস্টম সোনালি অ্যাপ আইকনসহ SHOPNEXA MERIDIAN STORE সরাসরি আপনার ফোন বা কম্পিউটারে পরিপূর্ণ অ্যাপ হিসেবে ইনস্টল করুন — এতে স্টোরফ্রন্টের পাশাপাশি অ্যাডমিন ড্যাশবোর্ড অপশনটিও সক্রিয় থাকবে।'
                           )}
                         />
                       </p>
@@ -4945,7 +4945,7 @@ export function AdminDashboard() {
                     {siteForm.android_apk_url?.trim() ? (
                       <a
                         href={siteForm.android_apk_url.trim()}
-                        download="SHOPNEXA-ROBI-HUB.apk"
+                        download="SHOPNEXA-MERIDIAN-STORE.apk"
                         className="px-4 py-3 border border-emerald-300 bg-emerald-50 hover:bg-emerald-700 text-emerald-800 hover:text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                       >
                         <Download className="w-3.5 h-3.5" />
@@ -5061,8 +5061,8 @@ export function AdminDashboard() {
                       <BrandWordmark
                         text={tr(
                           language,
-                          'Download the complete SHOPNEXA ROBI HUB website package (.zip), export your standalone SQLite database (.db), or restore a previously saved .zip (products + images) or .db backup so all your settings, products, images & orders stay intact after redeploying.',
-                          'সম্পূর্ণ SHOPNEXA ROBI HUB ওয়েবসাইট প্যাকেজ অথবা একক ডাটাবেজ ব্যাকআপ ডাউনলোড করুন, অথবা রি-ডিপ্লয় করার পর পূর্বের সংরক্ষিত জিপ (পণ্য ও ছবি) বা ডাটাবেজ ব্যাকআপ রিস্টোর করে সব পণ্য, ছবি, সেটিংস ও অর্ডার অক্ষুণ্ণ রাখুন।'
+                          'Download the complete SHOPNEXA MERIDIAN STORE website package (.zip), export your standalone SQLite database (.db), or restore a previously saved .zip (products + images) or .db backup so all your settings, products, images & orders stay intact after redeploying.',
+                          'সম্পূর্ণ SHOPNEXA MERIDIAN STORE ওয়েবসাইট প্যাকেজ অথবা একক ডাটাবেজ ব্যাকআপ ডাউনলোড করুন, অথবা রি-ডিপ্লয় করার পর পূর্বের সংরক্ষিত জিপ (পণ্য ও ছবি) বা ডাটাবেজ ব্যাকআপ রিস্টোর করে সব পণ্য, ছবি, সেটিংস ও অর্ডার অক্ষুণ্ণ রাখুন।'
                         )}
                       />
                     </p>
@@ -5388,7 +5388,7 @@ export function AdminDashboard() {
                 type="button"
                 onClick={() => {
                   const blob = new Blob(
-                    [`SHOPNEXA ROBI HUB Admin One-Time Recovery Codes\n\n${freshRecoveryCodes.join('\n')}\n`],
+                    [`SHOPNEXA MERIDIAN STORE Admin One-Time Recovery Codes\n\n${freshRecoveryCodes.join('\n')}\n`],
                     { type: 'text/plain;charset=utf-8' }
                   );
                   const url = URL.createObjectURL(blob);

@@ -152,7 +152,7 @@ export function Footer() {
       <div className="border-t border-zinc-200 bg-[#F5F7FA] py-5 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-600">
           <p className="text-zinc-800 font-medium">
-            © {new Date().getFullYear()} <BrandWordmark text={settings?.brand_name || 'SHOPNEXA ROBI HUB'} />.{' '}
+            © {new Date().getFullYear()} <BrandWordmark text={settings?.brand_name || 'SHOPNEXA MERIDIAN STORE'} />.{' '}
             {tr(language, 'All rights reserved.', 'সর্বস্বত্ব সংরক্ষিত।')}
           </p>
           <p className="text-center sm:text-right text-zinc-600">

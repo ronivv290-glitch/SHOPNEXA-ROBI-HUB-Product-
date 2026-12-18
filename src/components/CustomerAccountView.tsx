@@ -390,7 +390,7 @@ export function CustomerAccountView({
             </p>
             <h1 className="font-display text-3xl font-bold text-zinc-900 mt-1">
               {authMode === 'login' && (
-                <BrandWordmark text={tr(language, 'Sign In to SHOPNEXA ROBI HUB', 'অ্যাকাউন্টে লগইন করুন')} />
+                <BrandWordmark text={tr(language, 'Sign In to SHOPNEXA MERIDIAN STORE', 'অ্যাকাউন্টে লগইন করুন')} />
               )}
               {authMode === 'register' && tr(language, 'Create Customer Account', 'নতুন ক্রেতা অ্যাকাউন্ট খুলুন')}
               {authMode === 'forgot' && tr(language, 'Forgot Password', 'পাসওয়ার্ড ভুলে গেছেন?')}
@@ -693,7 +693,7 @@ export function CustomerAccountView({
                       )}
                     </p>
                   </div>
-                  <PWAInstallButton variant="banner" label={tr(language, 'Download SHOPNEXA ROBI HUB App', 'অ্যাপ ডাউনলোড করুন')} />
+                  <PWAInstallButton variant="banner" label={tr(language, 'Download SHOPNEXA MERIDIAN STORE App', 'অ্যাপ ডাউনলোড করুন')} />
                 </div>
               )}
               {orders.length === 0 ? (

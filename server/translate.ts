@@ -124,9 +124,9 @@ function getConfiguredGeminiApiKey(): string {
 
 function protectBrandText(input: string): { masked: string; restore: (out: string) => string } {
   const tokens: Array<{ placeholder: string; value: string }> = [
-    { placeholder: 'SNRH_BRAND_TAG', value: 'SHOPNEXA ROBI HUB' },
+    { placeholder: 'SNRH_BRAND_TAG', value: 'SHOPNEXA MERIDIAN STORE' },
   ];
-  const masked = input.replace(/SHOPNEXA\s*ROBI\s*HUB/gi, 'SNRH_BRAND_TAG');
+  const masked = input.replace(/Shopnexa\s*Meridian\s*Store|SHOPNEXA\s*ROBI\s*HUB/gi, 'SNRH_BRAND_TAG');
   return {
     masked,
     restore: (out: string) => {
@@ -504,7 +504,7 @@ async function translateProductViaGemini(
       model: 'gemini-4-hydrogen',
       contents: `Translate the following e-commerce product details accurately and naturally into ${targetLabel}.
 Rules:
-1. Keep brand names (like SHOPNEXA ROBI HUB, Intel, Windows, Apple, Samsung, LNGXO), model codes, and technical measurements (like 32GB RAM, 2TB SSD, UPF50+, 14.1-inch) clear and recognizable in ${targetLabel}.
+1. Keep brand names (like SHOPNEXA MERIDIAN STORE, Intel, Windows, Apple, Samsung, LNGXO), model codes, and technical measurements (like 32GB RAM, 2TB SSD, UPF50+, 14.1-inch) clear and recognizable in ${targetLabel}.
 2. Preserve line breaks and bullet structure in full_description and highlights.
 3. If a field is empty string or empty array, keep it empty. Preserve color_names and variation_names array lengths in the exact same order.
 4. Translate both keys and values inside specs.
@@ -512,7 +512,7 @@ Rules:
 Product JSON:
 ${JSON.stringify(sourceData)}`,
       config: {
-        systemInstruction: `You are a professional e-commerce localization translator for SHOPNEXA ROBI HUB. Translate accurately into ${targetLabel} and output valid JSON matching the exact schema.`,
+        systemInstruction: `You are a professional e-commerce localization translator for SHOPNEXA MERIDIAN STORE. Translate accurately into ${targetLabel} and output valid JSON matching the exact schema.`,
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,

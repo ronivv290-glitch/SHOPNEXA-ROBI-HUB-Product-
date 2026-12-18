@@ -122,7 +122,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
   );
   const heroSubtitleText = translateSiteDefault(
     settings?.hero_subtitle,
-    'A global shopping destination uniting direct-from-vault SHOPNEXA ROBI HUB editions with verified international partner collections.',
+    'A global shopping destination uniting direct-from-vault SHOPNEXA MERIDIAN STORE editions with verified international partner collections.',
     t(language, 'globalMessage'),
     language
   );
@@ -137,15 +137,17 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
     <div className="bg-[#F5F7FA] text-zinc-800 overflow-x-clip w-full">
       {/* 1. HERO SECTION — Clean White, Navy & Brand Red */}
       <section className="bg-white text-zinc-900 border-b border-zinc-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-y-5 lg:gap-y-6 lg:gap-x-12 items-stretch">
+          <div className="lg:col-span-12 space-y-2 min-w-0">
+            <p className="font-brand text-[clamp(15px,4vw,23px)] sm:text-[28px] lg:text-[36px] font-black tracking-[0.01em] text-[#00228F] whitespace-nowrap leading-none">
+              <BrandWordmark text={settings?.brand_name || 'SHOPNEXA MERIDIAN STORE'} /> – {taglineText}
+            </p>
+            <p className="font-brand text-[clamp(14px,3.5vw,19px)] sm:text-[20px] lg:text-[23px] font-extrabold tracking-[0.08em] sm:tracking-[0.12em] text-[#00228F] whitespace-nowrap leading-none">
+              <BrandWordmark text={sloganText} />
+            </p>
+          </div>
           <div className="lg:col-span-6 flex flex-col justify-center space-y-5 min-w-0">
             <div className="space-y-3">
-              <p className="text-xs sm:text-sm font-semibold tracking-[0.14em] text-[#11245C]">
-                <BrandWordmark text={settings?.brand_name || 'SHOPNEXA ROBI HUB'} /> – {taglineText}
-              </p>
-              <p className="text-xs font-semibold tracking-[0.2em] text-zinc-600">
-                <BrandWordmark text={sloganText} />
-              </p>
               <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold leading-[1.08] text-balance text-zinc-900">
                 {heroTitleText}
               </h1>
@@ -205,7 +207,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
           <div className="lg:col-span-6 relative min-h-[290px] sm:min-h-[390px] rounded-2xl overflow-hidden border border-zinc-200 bg-zinc-900 shadow-sm">
             <HeroStoryVideo
               language={language}
-              brandName={settings?.brand_name || 'SHOPNEXA ROBI HUB'}
+              brandName={settings?.brand_name || 'SHOPNEXA MERIDIAN STORE'}
             />
           </div>
         </div>
@@ -317,8 +319,8 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
                 <BrandWordmark
                   text={tr(
                     language,
-                    'Checkout directly on SHOPNEXA ROBI HUB with bKash, Nagad, or Cash on Delivery in Bangladesh, or worldwide express shipping.',
-                    'বাংলাদেশে বিকাশ, নগদ বা ক্যাশ অন ডেলিভারি অথবা বিশ্বব্যাপী এক্সপ্রেস শিপিংয়ের মাধ্যমে সরাসরি SHOPNEXA ROBI HUB থেকে অর্ডার করুন।'
+                    'Checkout directly on SHOPNEXA MERIDIAN STORE with bKash, Nagad, or Cash on Delivery in Bangladesh, or worldwide express shipping.',
+                    'বাংলাদেশে বিকাশ, নগদ বা ক্যাশ অন ডেলিভারি অথবা বিশ্বব্যাপী এক্সপ্রেস শিপিংয়ের মাধ্যমে সরাসরি SHOPNEXA MERIDIAN STORE থেকে অর্ডার করুন।'
                   )}
                 />
               </p>
@@ -494,8 +496,8 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
                 <BrandWordmark
                   text={tr(
                     language,
-                    'SHOPNEXA ROBI HUB displays only authentic reviews submitted by customers. Open any product page to leave the first rating or ask a question.',
-                    'SHOPNEXA ROBI HUB শুধুমাত্র ক্রেতাদের দেওয়া আসল রিভিউ প্রকাশ করে। প্রথম রিভিউ দিতে বা প্রশ্ন করতে যেকোনো পণ্যের পেজ খুলুন।'
+                    'SHOPNEXA MERIDIAN STORE displays only authentic reviews submitted by customers. Open any product page to leave the first rating or ask a question.',
+                    'SHOPNEXA MERIDIAN STORE শুধুমাত্র ক্রেতাদের দেওয়া আসল রিভিউ প্রকাশ করে। প্রথম রিভিউ দিতে বা প্রশ্ন করতে যেকোনো পণ্যের পেজ খুলুন।'
                   )}
                 />
               </p>
@@ -550,7 +552,7 @@ export function HomeView({ initialSection }: { initialSection?: string }) {
           {/* Official Social Media Buttons */}
           <div className="space-y-4">
             <p className="text-xs font-semibold tracking-[0.18em] text-[#11245C]">
-              <BrandWordmark text={tr(language, 'CONNECT WITH SHOPNEXA ROBI HUB', 'SHOPNEXA ROBI HUB-এর সাথে যুক্ত থাকুন')} />
+              <BrandWordmark text={tr(language, 'CONNECT WITH SHOPNEXA MERIDIAN STORE', 'SHOPNEXA MERIDIAN STORE-এর সাথে যুক্ত থাকুন')} />
             </p>
             <h2 className="font-display text-3xl font-bold text-zinc-900">
               {tr(language, 'Follow Our Official Global Channels', 'আমাদের অফিসিয়াল চ্যানেলগুলো ফলো করুন')}

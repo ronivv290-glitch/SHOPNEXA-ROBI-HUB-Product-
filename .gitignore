@@ -3,10 +3,11 @@ build/
 dist/
 dev-dist/
 coverage/
+backups/
+data/
+uploads/
+bun.lock
 .DS_Store
 *.log
 .env*
 !.env.example
-data/*.db*
-uploads/
-public/assets/aistudio/

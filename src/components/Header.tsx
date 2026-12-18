@@ -24,6 +24,7 @@ import {
 } from '../i18n.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { BrandWordmark } from './BrandWordmark.tsx';
+import { ShopnexaLogo } from './ShopnexaLogo.tsx';
 
 interface HeaderProps {
   mobileOpen?: boolean;
@@ -142,27 +143,25 @@ export function Header({ mobileOpen: controlledOpen, onMobileOpenChange }: Heade
             className="flex items-center gap-1.5 sm:gap-2.5 text-left whitespace-nowrap min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#11245C] rounded-lg"
           >
             {settings?.logo_url ? (
-              <img
-                src={settings.logo_url}
-                alt={settings.brand_name || 'SHOPNEXA ROBI HUB'}
-                className="h-8 sm:h-10 w-auto object-contain shrink-0 rounded-lg"
-                referrerPolicy="no-referrer"
-              />
+              <>
+                <img
+                  src={settings.logo_url}
+                  alt={settings.brand_name || 'SHOPNEXA MERIDIAN STORE'}
+                  className="h-8 sm:h-10 w-auto object-contain shrink-0 rounded-lg"
+                  referrerPolicy="no-referrer"
+                />
+                <div className="flex flex-col leading-none min-w-0">
+                  <span className="font-brand text-[clamp(12px,3.6vw,20px)] sm:text-[22px] lg:text-[24px] font-black tracking-[0.01em] leading-[0.95] truncate">
+                    <BrandWordmark text={settings?.brand_name || 'SHOPNEXA MERIDIAN STORE'} variant="header" surface="light" />
+                  </span>
+                  <span className="text-[8px] sm:text-[9.5px] font-bold tracking-[0.09em] sm:tracking-[0.16em] text-[#E11D48]/85 mt-0.5 truncate uppercase">
+                    {sloganText}
+                  </span>
+                </div>
+              </>
             ) : (
-              <img
-                src="/pwa-192x192.png"
-                alt={settings?.brand_name || 'SHOPNEXA ROBI HUB'}
-                className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg border border-zinc-200 object-cover shrink-0 shadow-sm"
-              />
+              <ShopnexaLogo size="header" />
             )}
-            <div className="flex flex-col leading-none min-w-0">
-              <span className="font-brand text-[clamp(16px,4.5vw,22px)] sm:text-[25px] font-black tracking-[0.01em] leading-[0.95] truncate">
-                <BrandWordmark text={settings?.brand_name || 'SHOPNEXA ROBI HUB'} variant="header" surface="light" />
-              </span>
-              <span className="text-[8px] sm:text-[9.5px] font-bold tracking-[0.09em] sm:tracking-[0.16em] text-[#E11D48]/85 mt-0.5 truncate uppercase">
-                {sloganText}
-              </span>
-            </div>
           </button>
         </div>
 

@@ -18,8 +18,8 @@ const STORY_STEPS = [
     img: orderSceneImg,
     enTitle: '01. Order via Mobile',
     bnTitle: '০১. মোবাইলে অর্ডার',
-    enSub: 'Browse & place your order seamlessly on SHOPNEXA',
-    bnSub: 'সহজেই মোবাইল থেকে SHOPNEXA-তে পছন্দের পণ্য অর্ডার করুন',
+    enSub: 'Browse & place your order seamlessly on SHOPNEXA MERIDIAN STORE',
+    bnSub: 'সহজেই মোবাইল থেকে SHOPNEXA MERIDIAN STORE-এ পছন্দের পণ্য অর্ডার করুন',
   },
   {
     id: 1,
@@ -36,12 +36,12 @@ const STORY_STEPS = [
     img: receivedSceneImg,
     enTitle: '03. Received in Hand',
     bnTitle: '০৩. হাতে পেলেন',
-    enSub: 'Unbox authentic SHOPNEXA products with confidence',
+    enSub: 'Unbox authentic SHOPNEXA MERIDIAN STORE products with confidence',
     bnSub: 'নিশ্চিন্তে যাচাইকৃত আসল পণ্য নিজের হাতে বুঝে নিন',
   },
 ] as const;
 
-export function HeroStoryVideo({ language, brandName = 'SHOPNEXA ROBI HUB' }: HeroStoryVideoProps) {
+export function HeroStoryVideo({ language, brandName = 'SHOPNEXA MERIDIAN STORE' }: HeroStoryVideoProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [activeStep, setActiveStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);

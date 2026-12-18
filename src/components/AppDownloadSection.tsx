@@ -11,7 +11,7 @@ export function AppDownloadSection() {
   const { isInstallable, isInstalled, platform, install } = usePWAInstall();
   const [apkGuideOpen, setApkGuideOpen] = useState(false);
 
-  const brandName = settings?.brand_name || 'SHOPNEXA ROBI HUB';
+  const brandName = settings?.brand_name || 'SHOPNEXA MERIDIAN STORE';
   const apkUrl = settings?.android_apk_url?.trim() || '';
 
   const taglineText = translateSiteDefault(
@@ -117,7 +117,7 @@ export function AppDownloadSection() {
             {apkUrl ? (
               <a
                 href={apkUrl}
-                download="SHOPNEXA-ROBI-HUB.apk"
+                download="SHOPNEXA-MERIDIAN-STORE.apk"
                 className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 py-3 rounded-xl border border-[#11245C]/45 hover:bg-[#11245C] text-[#11245C] hover:text-white text-xs sm:text-sm font-semibold transition-all duration-200 whitespace-nowrap shrink-0"
               >
                 <Download className="w-4 h-4 shrink-0" />
@@ -175,10 +175,10 @@ export function AppDownloadSection() {
               {/* Stylish App Icon Emblem */}
               <div className="relative pt-1">
                 <img
-                  src="/pwa-192x192.png"
+                  src="/shopnexa-bag-icon.png"
                   alt={`${brandName} Mobile App Icon`}
                   referrerPolicy="no-referrer"
-                  className="w-24 h-24 rounded-2xl border border-zinc-200 shadow-lg shadow-zinc-900/10 object-cover"
+                  className="w-24 h-24 rounded-2xl bg-white border border-zinc-200 shadow-lg shadow-zinc-900/10 object-contain"
                 />
               </div>
 
@@ -214,7 +214,7 @@ export function AppDownloadSection() {
                 {apkUrl ? (
                   <a
                     href={apkUrl}
-                    download="SHOPNEXA-ROBI-HUB.apk"
+                    download="SHOPNEXA-MERIDIAN-STORE.apk"
                     className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-[#11245C] hover:bg-[#0B1A44] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -252,10 +252,10 @@ export function AppDownloadSection() {
           <div className="w-full max-w-md rounded-2xl bg-white text-zinc-800 border border-zinc-200 p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3">
               <img
-                src="/pwa-192x192.png"
+                src="/shopnexa-bag-icon.png"
                 alt={tr(language, `${brandName} Icon`, `${brandName} আইকন`)}
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-xl border border-[#11245C]/30 object-cover shrink-0"
+                className="w-12 h-12 rounded-xl bg-white border border-[#11245C]/30 object-contain shrink-0"
               />
               <div>
                 <p className="text-[11px] font-semibold tracking-[0.18em] text-[#11245C]">

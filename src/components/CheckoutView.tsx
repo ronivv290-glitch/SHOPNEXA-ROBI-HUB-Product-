@@ -436,13 +436,13 @@ export function CheckoutView() {
                 <BrandWordmark
                   text={tr(
                     language,
-                    'Download the SHOPNEXA ROBI HUB Buyer App to browse products and track your order in one tap.',
-                    'সহজেই পণ্য দেখতে ও অর্ডার ট্র্যাক করতে SHOPNEXA ROBI HUB অ্যাপটি ডাউনলোড করুন।'
+                    'Download the SHOPNEXA MERIDIAN STORE Buyer App to browse products and track your order in one tap.',
+                    'সহজেই পণ্য দেখতে ও অর্ডার ট্র্যাক করতে SHOPNEXA MERIDIAN STORE অ্যাপটি ডাউনলোড করুন।'
                   )}
                 />
               </p>
             </div>
-            <PWAInstallButton variant="banner" label={tr(language, 'Download SHOPNEXA ROBI HUB App', 'অ্যাপ ডাউনলোড করুন')} />
+            <PWAInstallButton variant="banner" label={tr(language, 'Download SHOPNEXA MERIDIAN STORE App', 'অ্যাপ ডাউনলোড করুন')} />
           </div>
 
           <div className="flex gap-3 pt-2">
@@ -984,7 +984,7 @@ export function CheckoutView() {
                   className="accent-[#11245C]"
                 />
                 <span>
-                  <BrandWordmark text={tr(language, 'Save this delivery address to my SHOPNEXA ROBI HUB account', 'ভবিষ্যতের জন্য এই ঠিকানাটি অ্যাকাউন্টে সংরক্ষণ করুন')} />
+                  <BrandWordmark text={tr(language, 'Save this delivery address to my SHOPNEXA MERIDIAN STORE account', 'ভবিষ্যতের জন্য এই ঠিকানাটি অ্যাকাউন্টে সংরক্ষণ করুন')} />
                 </span>
               </label>
             )}

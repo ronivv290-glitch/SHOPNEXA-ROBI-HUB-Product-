@@ -93,8 +93,8 @@ function splitChunks(text: string, maxChars: number): string[] {
 
 function protectBrand(input: string): { masked: string; restore: (s: string) => string } {
   return {
-    masked: input.replace(/SHOPNEXA\s*ROBI\s*HUB/gi, 'SNRH_BRAND_TAG'),
-    restore: (s: string) => s.replace(/SNRH_BRAND_TAG/gi, 'SHOPNEXA ROBI HUB'),
+    masked: input.replace(/Shopnexa\s*Meridian\s*Store|SHOPNEXA\s*ROBI\s*HUB/gi, 'SNRH_BRAND_TAG'),
+    restore: (s: string) => s.replace(/SNRH_BRAND_TAG/gi, 'SHOPNEXA MERIDIAN STORE'),
   };
 }
 

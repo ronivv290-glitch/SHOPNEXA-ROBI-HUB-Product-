@@ -132,7 +132,7 @@ function resolveAllMailTransports(): MailTransportCandidate[] {
     const from =
       process.env.RESEND_FROM?.trim() ||
       process.env.SMTP_FROM?.trim() ||
-      'SHOPNEXA ROBI HUB <onboarding@resend.dev>';
+      'SHOPNEXA MERIDIAN STORE <onboarding@resend.dev>';
     candidates.push({
       provider: 'resend',
       source: 'env',
@@ -150,7 +150,7 @@ function resolveAllMailTransports(): MailTransportCandidate[] {
   if (envUser && envPass) {
     const host = process.env.SMTP_HOST?.trim() || 'smtp.gmail.com';
     const port = Number(process.env.SMTP_PORT || 465);
-    const from = process.env.SMTP_FROM?.trim() || `SHOPNEXA ROBI HUB <${envUser}>`;
+    const from = process.env.SMTP_FROM?.trim() || `SHOPNEXA MERIDIAN STORE <${envUser}>`;
     candidates.push({
       provider: 'smtp',
       source: 'env',
@@ -168,7 +168,7 @@ function resolveAllMailTransports(): MailTransportCandidate[] {
       const host = row.smtp_host?.trim() || 'smtp.gmail.com';
       const port = Number(row.smtp_port || 465);
       const user = row.smtp_user.trim();
-      const from = row.smtp_from?.trim() || `SHOPNEXA ROBI HUB <${user}>`;
+      const from = row.smtp_from?.trim() || `SHOPNEXA MERIDIAN STORE <${user}>`;
       candidates.push({
         provider: 'smtp',
         source: 'db',
@@ -255,11 +255,11 @@ export async function sendAdminVerificationEmail(params: {
   }
 
   const subject = params.isTest
-    ? 'SHOPNEXA ROBI HUB — Gmail Verification Test Successful'
-    : `${params.otpCode} — SHOPNEXA ROBI HUB Admin Verification Code`;
+    ? 'SHOPNEXA MERIDIAN STORE — Gmail Verification Test Successful'
+    : `${params.otpCode} — SHOPNEXA MERIDIAN STORE Admin Verification Code`;
 
   const textBody = params.isTest
-    ? `Hello ${params.adminUsername},\n\nYour SHOPNEXA ROBI HUB Gmail verification service is working properly.\n\nTest Code: ${params.otpCode}`
+    ? `Hello ${params.adminUsername},\n\nYour SHOPNEXA MERIDIAN STORE Gmail verification service is working properly.\n\nTest Code: ${params.otpCode}`
     : `Hello ${params.adminUsername},\n\nYour 6-digit Admin Login Gmail Verification Code is:\n\n${params.otpCode}\n\nThis code expires in 30 minutes. Do not share this code with anyone.\nIf you did not request this login, ignore this message and check your Admin Security Logs.`;
 
   const escapeHtml = (s: string) =>
@@ -269,7 +269,7 @@ export async function sendAdminVerificationEmail(params: {
     <div style="font-family:Arial,sans-serif;background:#09090b;color:#f4f4f5;padding:32px;border:1px solid #c9a227;">
       <div style="max-width:480px;margin:0 auto;background:#141417;border:1px solid #27272a;padding:28px;">
         <p style="font-size:12px;letter-spacing:0.2em;color:#e4c76b;margin:0 0 8px 0;font-weight:bold;">
-          SHOPNEXA ROBI HUB ADMIN SECURITY
+          SHOPNEXA MERIDIAN STORE ADMIN SECURITY
         </p>
         <h2 style="margin:0 0 12px 0;color:#ffffff;font-size:20px;">
           ${params.isTest ? 'Gmail Verification Test' : 'Verify Your Admin Gmail Login'}
@@ -279,7 +279,7 @@ export async function sendAdminVerificationEmail(params: {
           ${
             params.isTest
               ? 'Your Gmail verification delivery is connected and ready for 4-step Admin Verification.'
-              : 'Enter the 6-digit verification code below to complete Step 4 and unlock the SHOPNEXA ROBI HUB Admin Dashboard.'
+              : 'Enter the 6-digit verification code below to complete Step 4 and unlock the SHOPNEXA MERIDIAN STORE Admin Dashboard.'
           }
         </p>
         <div style="background:#09090b;border:1px solid #c9a227;padding:18px;text-align:center;margin:0 0 20px 0;">
@@ -333,7 +333,7 @@ export async function sendAdminVerificationEmail(params: {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            sender: { name: 'SHOPNEXA ROBI HUB', email: cfg.from || params.toEmail },
+            sender: { name: 'SHOPNEXA MERIDIAN STORE', email: cfg.from || params.toEmail },
             to: [{ email: params.toEmail }],
             subject,
             textContent: textBody,

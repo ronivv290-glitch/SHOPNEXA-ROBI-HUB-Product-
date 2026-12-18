@@ -1898,8 +1898,8 @@ export function AdminProductEditor({
                   <BrandWordmark
                     text={tr(
                       language,
-                      'Use this link in Facebook, Google, WhatsApp, or Telegram ads. Anyone clicking it opens straight to this product and can explore all SHOPNEXA ROBI HUB products.',
-                      'ফেসবুক, গুগল, হোয়াটসঅ্যাপ বা টেলিগ্রাম বিজ্ঞাপনে সরাসরি এই লিংকটি ব্যবহার করুন। লিংকে চাপলে ক্রেতা সরাসরি এই পণ্যের পেজে যাবে এবং সেখান থেকে SHOPNEXA ROBI HUB-এর সব পণ্যও ঘুরে দেখতে পারবে।'
+                      'Use this link in Facebook, Google, WhatsApp, or Telegram ads. Anyone clicking it opens straight to this product and can explore all SHOPNEXA MERIDIAN STORE products.',
+                      'ফেসবুক, গুগল, হোয়াটসঅ্যাপ বা টেলিগ্রাম বিজ্ঞাপনে সরাসরি এই লিংকটি ব্যবহার করুন। লিংকে চাপলে ক্রেতা সরাসরি এই পণ্যের পেজে যাবে এবং সেখান থেকে SHOPNEXA MERIDIAN STORE-এর সব পণ্যও ঘুরে দেখতে পারবে।'
                     )}
                   />
                 </p>
@@ -2061,7 +2061,7 @@ export function AdminProductEditor({
                   <BrandWordmark
                     text={tr(
                       language,
-                      'Trusted Partner Mode: Live on Website. Clicking Buy Now redirects customers directly to your partner link (never SHOPNEXA ROBI HUB checkout).',
+                      'Trusted Partner Mode: Live on Website. Clicking Buy Now redirects customers directly to your partner link (never SHOPNEXA MERIDIAN STORE checkout).',
                       'বিশ্বস্ত পার্টনার মোড: ওয়েবসাইটে লাইভ দেখাবে এবং ক্রেতা এখনই কিনুন চাপলে সরাসরি আপনার পার্টনার লিংকে চলে যাবে।'
                     )}
                   />
@@ -2074,8 +2074,8 @@ export function AdminProductEditor({
                   <BrandWordmark
                     text={tr(
                       language,
-                      'Own SHOPNEXA ROBI HUB Product: Live on Website. Customers purchase via direct checkout, and you can set optional validity (months/years or permanent).',
-                      'নিজস্ব SHOPNEXA ROBI HUB পণ্য: ওয়েবসাইটে লাইভ দেখাবে, ক্রেতা সরাসরি চেকআউটে অর্ডার করবেন এবং চাইলে নিচে মেয়াদ (মাস/বছর বা স্থায়ী) সেট করতে পারবেন।'
+                      'Own SHOPNEXA MERIDIAN STORE Product: Live on Website. Customers purchase via direct checkout, and you can set optional validity (months/years or permanent).',
+                      'নিজস্ব SHOPNEXA MERIDIAN STORE পণ্য: ওয়েবসাইটে লাইভ দেখাবে, ক্রেতা সরাসরি চেকআউটে অর্ডার করবেন এবং চাইলে নিচে মেয়াদ (মাস/বছর বা স্থায়ী) সেট করতে পারবেন।'
                     )}
                   />
                 </span>
@@ -2156,7 +2156,7 @@ export function AdminProductEditor({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-xs sm:text-sm">
-                      <BrandWordmark text={tr(language, 'My Own SHOPNEXA ROBI HUB Product', 'নিজস্ব SHOPNEXA ROBI HUB পণ্য')} />
+                      <BrandWordmark text={tr(language, 'My Own SHOPNEXA MERIDIAN STORE Product', 'নিজস্ব SHOPNEXA MERIDIAN STORE পণ্য')} />
                     </span>
                     <span
                       className={`text-[10px] font-mono uppercase px-1.5 py-0.5 border ${
@@ -2172,8 +2172,8 @@ export function AdminProductEditor({
                     <BrandWordmark
                       text={tr(
                         language,
-                        'Opens SHOPNEXA ROBI HUB checkout, collects delivery address & saves orders in Admin.',
-                        'ক্রেতা SHOPNEXA ROBI HUB চেকআউটে ঠিকানা দিয়ে অর্ডার করবেন এবং ড্যাশবোর্ডে সেভ হবে।'
+                        'Opens SHOPNEXA MERIDIAN STORE checkout, collects delivery address & saves orders in Admin.',
+                        'ক্রেতা SHOPNEXA MERIDIAN STORE চেকআউটে ঠিকানা দিয়ে অর্ডার করবেন এবং ড্যাশবোর্ডে সেভ হবে।'
                       )}
                     />
                   </p>
@@ -2453,7 +2453,7 @@ export function AdminProductEditor({
                     className="w-full border border-zinc-300 px-3 py-2 bg-white text-zinc-900 font-semibold focus:border-[#11245C] focus:outline-none"
                   >
                     <option value="own" className="bg-white text-zinc-900">
-                      {tr(language, 'Own Product (SHOPNEXA ROBI HUB Checkout)', 'নিজস্ব পণ্য (SHOPNEXA ROBI HUB চেকআউট)')}
+                      {tr(language, 'Own Product (SHOPNEXA MERIDIAN STORE Checkout)', 'নিজস্ব পণ্য (SHOPNEXA MERIDIAN STORE চেকআউট)')}
                     </option>
                     <option value="affiliate" className="bg-white text-zinc-900">
                       {tr(language, 'Trusted Partner Product (Partner Link)', 'বিশ্বস্ত পার্টনার পণ্য (পার্টনার লিংক)')}
@@ -2499,7 +2499,7 @@ export function AdminProductEditor({
                     type="text"
                     value={brand}
                     onChange={(e) => setBrand(e.target.value)}
-                    placeholder={tr(language, 'e.g. Apex, Lotto, Robi Hub', 'যেমন: অ্যাপেক্স, লোটো, রবি হাব')}
+                    placeholder={tr(language, 'e.g. Apex, Lotto, Meridian Store', 'যেমন: অ্যাপেক্স, লোটো, মেরিডিয়ান স্টোর')}
                     className="w-full border border-zinc-300 bg-white text-zinc-900 placeholder:text-zinc-400 px-3 py-2 focus:border-[#11245C] focus:outline-none"
                   />
                 </div>

@@ -24,7 +24,7 @@ export function FloatingTelegramSupport() {
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-bold text-[#11245C]">
-                <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB Customer Support', 'SHOPNEXA ROBI HUB কাস্টমার সাপোর্ট')} />
+                <BrandWordmark text={tr(language, 'SHOPNEXA MERIDIAN STORE Customer Support', 'SHOPNEXA MERIDIAN STORE কাস্টমার সাপোর্ট')} />
               </p>
               <p className="text-xs font-mono text-zinc-600 mt-0.5">{supportUser}</p>
             </div>

@@ -29,7 +29,7 @@ export const HomeScreenInstallModal: React.FC = () => {
 
   if (!open) return null;
 
-  const brandName = settings?.brand_name || 'SHOPNEXA ROBI HUB';
+  const brandName = settings?.brand_name || 'SHOPNEXA MERIDIAN STORE';
   const apkUrl = settings?.android_apk_url?.trim() || '';
   const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
   const androidChromeIntentUrl =
@@ -51,9 +51,9 @@ export const HomeScreenInstallModal: React.FC = () => {
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3.5">
             <img
-              src="/pwa-192x192.png"
+              src="/shopnexa-bag-icon.png"
               alt={`${brandName} Icon`}
-              className="w-16 h-16 rounded-2xl border border-[#11245C]/45 shadow-lg object-cover shrink-0"
+              className="w-16 h-16 rounded-2xl bg-white border border-[#11245C]/45 shadow-lg object-contain shrink-0"
             />
             <div>
               <p className="text-[11px] font-semibold tracking-[0.18em] text-[#11245C]">
@@ -86,8 +86,8 @@ export const HomeScreenInstallModal: React.FC = () => {
             <span>
               {tr(
                 language,
-                'SHOPNEXA ROBI HUB is already added to your device home screen!',
-                'SHOPNEXA ROBI HUB ইতিমধ্যেই আপনার ফোনের হোম স্ক্রিনে যুক্ত করা হয়েছে!'
+                'SHOPNEXA MERIDIAN STORE is already added to your device home screen!',
+                'SHOPNEXA MERIDIAN STORE ইতিমধ্যেই আপনার ফোনের হোম স্ক্রিনে যুক্ত করা হয়েছে!'
               )}
             </span>
           </div>
@@ -118,7 +118,7 @@ export const HomeScreenInstallModal: React.FC = () => {
             {apkUrl && (
               <a
                 href={apkUrl}
-                download="SHOPNEXA-ROBI-HUB.apk"
+                download="SHOPNEXA-MERIDIAN-STORE.apk"
                 className="w-full py-3 px-4 rounded-xl border border-emerald-400 bg-emerald-50 hover:bg-emerald-700 text-emerald-800 hover:text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
               >
                 <Download className="w-4 h-4" />

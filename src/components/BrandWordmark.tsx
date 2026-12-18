@@ -15,43 +15,33 @@ export function BrandWordmark({
 }: BrandWordmarkProps) {
   if (!text) return null;
 
-  const parts = text.split(/(SHOPNEXA ROBI HUB|SHOPNEXA)/g);
+  const parts = text.split(/(Shopnexa\s+Meridian\s+Store|SHOPNEXA\s+ROBI\s+HUB|SHOPNEXA)/gi);
   const weightClass =
     variant === 'header'
       ? 'font-brand font-black uppercase tracking-[0.01em] leading-none'
-      : 'font-extrabold tracking-[0.01em]';
+      : 'font-extrabold uppercase tracking-[0.01em]';
+
+  const redClass = surface === 'dark' ? 'text-[#FB3768]' : 'text-[#D80000]';
+  const blueClass = surface === 'dark' ? 'text-[#60A5FA]' : 'text-[#002BB8]';
 
   return (
     <span className={className}>
       {parts.map((part, idx) => {
-        if (part === 'SHOPNEXA ROBI HUB') {
-          if (surface === 'dark') {
-            return (
-              <span key={idx} className={weightClass}>
-                <span className="text-[#FB3768]">SHOPNEXA</span>
-                <span className="text-white"> ROBI HUB</span>
-              </span>
-            );
-          }
+        if (/^(?:Shopnexa\s+Meridian\s+Store|SHOPNEXA\s+ROBI\s+HUB)$/i.test(part)) {
           return (
             <span key={idx} className={weightClass}>
-              <span className="text-[#E11D48]">SHOPNEXA</span>
-              <span className="text-[#11245C]"> ROBI HUB</span>
+              <span className={blueClass}>SHOP</span>
+              <span className={redClass}>NEXA</span>
+              <span className={blueClass}> MERIDIAN STORE</span>
             </span>
           );
         }
 
-        if (part === 'SHOPNEXA') {
-          if (surface === 'dark') {
-            return (
-              <span key={idx} className={weightClass}>
-                <span className="text-[#FB3768]">SHOPNEXA</span>
-              </span>
-            );
-          }
+        if (/^SHOPNEXA$/i.test(part)) {
           return (
             <span key={idx} className={weightClass}>
-              <span className="text-[#E11D48]">SHOPNEXA</span>
+              <span className={blueClass}>SHOP</span>
+              <span className={redClass}>NEXA</span>
             </span>
           );
         }

@@ -12,6 +12,7 @@ import { Footer } from './components/Footer.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { HomeScreenInstallModal } from './components/HomeScreenInstallModal.tsx';
 import { BrandWordmark } from './components/BrandWordmark.tsx';
+import { ShopnexaLogo } from './components/ShopnexaLogo.tsx';
 
 const ShopCatalogView = React.lazy(() =>
   import('./components/ShopCatalogView.tsx').then((m) => ({ default: m.ShopCatalogView }))
@@ -55,26 +56,26 @@ function StorefrontShell() {
     if (route.page === 'product') return;
     const baseTitle = translateSiteDefault(
       settings?.seo_title,
-      'SHOPNEXA ROBI HUB – THE FUTURE OF SHOPPING',
-      'SHOPNEXA ROBI HUB – কেনাকাটার ভবিষ্যৎ',
+      'SHOPNEXA MERIDIAN STORE – THE FUTURE OF SHOPPING',
+      'SHOPNEXA MERIDIAN STORE – কেনাকাটার ভবিষ্যৎ',
       language
     );
     const routeTitleMap: Partial<Record<typeof route.page, string>> = {
-      shop: tr(language, 'Shop All Products | SHOPNEXA ROBI HUB', 'সব পণ্য | SHOPNEXA ROBI HUB'),
-      categories: tr(language, 'Categories | SHOPNEXA ROBI HUB', 'ক্যাটাগরি | SHOPNEXA ROBI HUB'),
-      track: tr(language, 'Track Your Order | SHOPNEXA ROBI HUB', 'অর্ডার ট্র্যাক করুন | SHOPNEXA ROBI HUB'),
-      account: tr(language, 'My Account | SHOPNEXA ROBI HUB', 'আমার অ্যাকাউন্ট | SHOPNEXA ROBI HUB'),
-      checkout: tr(language, 'Checkout | SHOPNEXA ROBI HUB', 'চেকআউট | SHOPNEXA ROBI HUB'),
-      admin: tr(language, 'Admin Dashboard | SHOPNEXA ROBI HUB', 'অ্যাডমিন ড্যাশবোর্ড | SHOPNEXA ROBI HUB'),
-      upload: tr(language, 'Product Upload | SHOPNEXA ROBI HUB', 'প্রোডাক্ট আপলোড | SHOPNEXA ROBI HUB'),
+      shop: tr(language, 'Shop All Products | SHOPNEXA MERIDIAN STORE', 'সব পণ্য | SHOPNEXA MERIDIAN STORE'),
+      categories: tr(language, 'Categories | SHOPNEXA MERIDIAN STORE', 'ক্যাটাগরি | SHOPNEXA MERIDIAN STORE'),
+      track: tr(language, 'Track Your Order | SHOPNEXA MERIDIAN STORE', 'অর্ডার ট্র্যাক করুন | SHOPNEXA MERIDIAN STORE'),
+      account: tr(language, 'My Account | SHOPNEXA MERIDIAN STORE', 'আমার অ্যাকাউন্ট | SHOPNEXA MERIDIAN STORE'),
+      checkout: tr(language, 'Checkout | SHOPNEXA MERIDIAN STORE', 'চেকআউট | SHOPNEXA MERIDIAN STORE'),
+      admin: tr(language, 'Admin Dashboard | SHOPNEXA MERIDIAN STORE', 'অ্যাডমিন ড্যাশবোর্ড | SHOPNEXA MERIDIAN STORE'),
+      upload: tr(language, 'Product Upload | SHOPNEXA MERIDIAN STORE', 'প্রোডাক্ট আপলোড | SHOPNEXA MERIDIAN STORE'),
     };
     const title = routeTitleMap[route.page] || baseTitle;
     document.title = title;
 
     const desc = translateSiteDefault(
       settings?.seo_description,
-      'Shop direct luxury goods and verified international trusted partner discoveries on SHOPNEXA ROBI HUB.',
-      'SHOPNEXA ROBI HUB-এ সরাসরি প্রিমিয়াম পণ্য এবং ভেরিফায়েড আন্তর্জাতিক বিশ্বস্ত পার্টনার কালেকশন কেনাকাটা করুন।',
+      'Shop direct luxury goods and verified international trusted partner discoveries on SHOPNEXA MERIDIAN STORE.',
+      'SHOPNEXA MERIDIAN STORE-এ সরাসরি প্রিমিয়াম পণ্য এবং ভেরিফায়েড আন্তর্জাতিক বিশ্বস্ত পার্টনার কালেকশন কেনাকাটা করুন।',
       language
     );
     const setMeta = (selector: string, value: string) => {
@@ -101,14 +102,7 @@ function StorefrontShell() {
   if (loading) {
     return (
       <div className="min-h-screen bg-white text-zinc-900 flex flex-col items-center justify-center gap-3 px-4">
-        <img
-          src="/pwa-192x192.png"
-          alt="SHOPNEXA ROBI HUB"
-          className="w-16 h-16 rounded-2xl border border-zinc-200 shadow-md object-cover"
-        />
-        <span className="font-brand text-3xl sm:text-4xl font-black tracking-[0.04em] text-center">
-          <BrandWordmark text="SHOPNEXA ROBI HUB" variant="header" surface="light" />
-        </span>
+        <ShopnexaLogo size="splash" />
         <p className="text-xs sm:text-sm font-medium tracking-[0.18em] text-zinc-500">{t(language, 'tagline')}</p>
       </div>
     );

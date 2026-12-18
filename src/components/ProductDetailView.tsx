@@ -104,11 +104,11 @@ export function ProductDetailView({ productId }: { productId: number }) {
 
   useEffect(() => {
     if (!product || !localized) return;
-    const pageTitle = `${localized.name} | SHOPNEXA ROBI HUB`;
+    const pageTitle = `${localized.name} | SHOPNEXA MERIDIAN STORE`;
     document.title = pageTitle;
     const descText =
       (localized.short_description || localized.full_description || '').replace(/\s+/g, ' ').trim().slice(0, 160) ||
-      'Shop curated products on SHOPNEXA ROBI HUB.';
+      'Shop curated products on SHOPNEXA MERIDIAN STORE.';
     const setMeta = (selector: string, value: string) => {
       const el = document.querySelector(selector);
       if (el) el.setAttribute('content', value);
@@ -240,7 +240,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
             >
               <BrandWordmark
                 surface="gold"
-                text={tr(language, 'Browse All SHOPNEXA ROBI HUB Products', 'SHOPNEXA ROBI HUB-এর সব পণ্য দেখুন')}
+                text={tr(language, 'Browse All SHOPNEXA MERIDIAN STORE Products', 'SHOPNEXA MERIDIAN STORE-এর সব পণ্য দেখুন')}
               />
             </button>
           <button
@@ -404,7 +404,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
             <ArrowLeft className="w-4 h-4" />
             <Store className="w-3.5 h-3.5" />
             <span>
-              <BrandWordmark text={tr(language, 'View All SHOPNEXA ROBI HUB Products', 'SHOPNEXA ROBI HUB-এর সব পণ্য দেখুন')} />
+              <BrandWordmark text={tr(language, 'View All SHOPNEXA MERIDIAN STORE Products', 'SHOPNEXA MERIDIAN STORE-এর সব পণ্য দেখুন')} />
             </span>
           </button>
           <button
@@ -537,7 +537,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
               <span className="text-xs font-semibold text-[#11245C]">
                 {product.product_type === 'affiliate'
                   ? tr(language, 'Verified Partner Product', 'যাচাইকৃত পার্টনার পণ্য')
-                  : <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB Direct Vault', 'SHOPNEXA ROBI HUB নিজস্ব পণ্য')} />}
+                  : <BrandWordmark text={tr(language, 'SHOPNEXA MERIDIAN STORE Direct Vault', 'SHOPNEXA MERIDIAN STORE নিজস্ব পণ্য')} />}
               </span>
             </div>
 
@@ -944,8 +944,8 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 <BrandWordmark
                   text={tr(
                     language,
-                    'Explore Full SHOPNEXA ROBI HUB Store',
-                    'SHOPNEXA ROBI HUB-এর সম্পূর্ণ স্টোর দেখুন'
+                    'Explore Full SHOPNEXA MERIDIAN STORE Store',
+                    'SHOPNEXA MERIDIAN STORE-এর সম্পূর্ণ স্টোর দেখুন'
                   )}
                 />
               </p>
@@ -953,8 +953,8 @@ export function ProductDetailView({ productId }: { productId: number }) {
                 <BrandWordmark
                   text={tr(
                     language,
-                    'Want to browse more products? Explore the entire SHOPNEXA ROBI HUB collection anytime.',
-                    'এই পণ্যটি ছাড়াও SHOPNEXA ROBI HUB ওয়েবসাইটের আরও সব পণ্য ও কালেকশন একসাথে ঘুরে দেখুন।'
+                    'Want to browse more products? Explore the entire SHOPNEXA MERIDIAN STORE collection anytime.',
+                    'এই পণ্যটি ছাড়াও SHOPNEXA MERIDIAN STORE ওয়েবসাইটের আরও সব পণ্য ও কালেকশন একসাথে ঘুরে দেখুন।'
                   )}
                 />
               </p>
@@ -1338,7 +1338,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
                   {rev.answer && (
                     <div className="bg-[#F5F7FA] border border-zinc-200 p-3 text-xs text-zinc-600">
                       <span className="font-semibold text-[#11245C]">
-                        <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB Response:', 'SHOPNEXA ROBI HUB উত্তর:')} />{' '}
+                        <BrandWordmark text={tr(language, 'SHOPNEXA MERIDIAN STORE Response:', 'SHOPNEXA MERIDIAN STORE উত্তর:')} />{' '}
                       </span>
                       {rev.answer}
                     </div>
@@ -1357,7 +1357,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
         </div>
       </div>
 
-      {/* More Products from SHOPNEXA ROBI HUB */}
+      {/* More Products from SHOPNEXA MERIDIAN STORE */}
       <div className="mt-16 pt-12 border-t border-zinc-200 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -1365,8 +1365,8 @@ export function ProductDetailView({ productId }: { productId: number }) {
               <BrandWordmark
                 text={tr(
                   language,
-                  'More Products from SHOPNEXA ROBI HUB',
-                  'SHOPNEXA ROBI HUB-এর আরও পণ্যসমূহ'
+                  'More Products from SHOPNEXA MERIDIAN STORE',
+                  'SHOPNEXA MERIDIAN STORE-এর আরও পণ্যসমূহ'
                 )}
               />
             </h2>
@@ -1388,7 +1388,7 @@ export function ProductDetailView({ productId }: { productId: number }) {
             >
               <BrandWordmark
                 surface="gold"
-                text={tr(language, 'View All SHOPNEXA ROBI HUB Products', 'SHOPNEXA ROBI HUB-এর সব পণ্য দেখুন')}
+                text={tr(language, 'View All SHOPNEXA MERIDIAN STORE Products', 'SHOPNEXA MERIDIAN STORE-এর সব পণ্য দেখুন')}
               />
               <ArrowRight className="w-3.5 h-3.5" />
             </button>

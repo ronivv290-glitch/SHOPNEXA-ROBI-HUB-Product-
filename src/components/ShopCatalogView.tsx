@@ -111,7 +111,7 @@ export function ShopCatalogView({
       <div className="border-b border-zinc-200 pb-6 mb-8 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <p className="text-xs sm:text-sm font-semibold tracking-[0.18em] text-[#11245C]">
-            <BrandWordmark text={tr(language, 'SHOPNEXA ROBI HUB CATALOG', 'SHOPNEXA ROBI HUB পণ্যের ক্যাটালগ')} />
+            <BrandWordmark text={tr(language, 'SHOPNEXA MERIDIAN STORE CATALOG', 'SHOPNEXA MERIDIAN STORE পণ্যের ক্যাটালগ')} />
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-zinc-900 mt-1">
             {activeCategoryName}

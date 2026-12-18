@@ -33,7 +33,7 @@ export const ProductCard = React.memo(function ProductCard({ product }: ProductC
     localized.collection_tag?.trim() ||
     (product.category_name ? translateCategory(product.category_name, language) : '') ||
     product.brand?.trim() ||
-    'SHOPNEXA ROBI HUB';
+    'SHOPNEXA MERIDIAN STORE';
 
   return (
     <article className="group bg-white text-zinc-900 rounded-2xl border border-zinc-200 hover:border-[#11245C]/35 shadow-[0_1px_3px_rgba(17,36,92,0.04)] hover:shadow-md transition-all duration-200 flex flex-col min-w-0">
